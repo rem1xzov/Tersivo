@@ -1,0 +1,16 @@
+# Build a two-level game
+
+Open **TwinBeacons.tersivo** (in the samples folder). Expand **Project levels** in the Hierarchy.
+1. **Play** previews the selected level in the editor. In East dock, walk right (D) to the blue beacon. Winning switches to West dock. Walk left (A) to the orange beacon to win the campaign. **Stop** returns to the original editable scene, not the current in-game position.
+2. Enter a name, choose **Add 3D** or **Add 2D**. Each level has its own hierarchy. Switch with **Active level**, set the entry point with **Set starting level**, and choose the next level under **On victory** (or **End game**). The new 2D level is a playable side-view template. Saving stores all levels, their links and the shared asset library in one local file.
+3. To save a prefab, select its root object, enter a name and click **Save selection**. Select the destination level and **Place prefab**. The subtree, scripts, components and references to embedded assets are copied with new IDs. Copies are independent; changing a prefab does not update earlier instances. Placement is an undoable edit; a captured child becomes a prefab root in its local coordinates.
+4. Check **Enable start menu**, set the game title and press **Apply menu**. Export HTML5 or, **on Windows**, the Windows game folder. **Start game** begins at the entry level; **Continue level** resumes the most recently entered level on that device. Escape pauses/resumes. Checkpoints do not include mid-level transforms, inventory or timers, and are not synced; browser storage policy & file location can affect availability. Hosted HTML5 with a consistent origin is preferable for reliable persistence.
+5. **Choose WAV** imports local PCM audio and assigns it as that level’s looping music. **Preview sound** auditions the selection. Change tracks or select **No music** in **Level music**. The export only contains referenced assets. Audio starts after the player's interaction if the browser blocks autoplay; use the sound toggle to enable it. Files: PCM WAV, mono/stereo, 8/16-bit, 8–48 kHz, ≤ 4 MiB and ≤ 120 seconds. No URL, remote API, or audio server.
+
+Single-scene v1/v2 projects open as a one-level project, with instant play by default. Saving writes v3: keep a copy before opening in Tersivo 0.0.6 or earlier. Per project: 24 levels (2,000 objects per level, 10,000 total), 64 prefabs (64 objects each). End conditions still come from level gameplay. Starting a new level resets local counters and flags; there is no cross-level scripting or cloud save in this version.
+
+## Коротко
+
+Откройте **TwinBeacons.tersivo**. В иерархии раскройте **Уровни проекта**. Введите название, добавьте уровень (2D/3D), назначьте начальный и выберите, куда перейти **При победе**. В редакторе «Играть» проверяет текущий уровень; «Стоп» возвращает исходную сцену. В экспортированной игре меню предлагает начать сначала или продолжить с последнего достигнутого уровня. Прогресс хранится на этом устройстве, без сервера; позиции и инвентарь посреди уровня не сохраняются.
+
+Чтобы переиспользовать объект, выделите его, введите имя, нажмите **Сохранить объект**, затем **Вставить префаб** в нужном уровне. В разделе **Музыка уровня** можно выбрать локальный PCM WAV (до 4 МиБ и 120 секунд). Старые проекты читаются, но после сохранения в формате v3 для возврата к 0.0.6 понадобится копия исходного файла.

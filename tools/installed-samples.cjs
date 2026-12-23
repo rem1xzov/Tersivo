@@ -1,0 +1,59 @@
+// Exercise shipped sample files through the installed editor's native Open path.
+// Picker interaction is stubbed only to select files without user input. Do not
+// save over samples: the tests open read-only copies inside the application.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+module.exports = async function checkInstalledSamples(app, page, tool) {
+  const resources = await app.evaluate(() => process.resourcesPath);
+  const call = (op, value) => page.evaluate(([op, value]) => window.call(op, value), [op, value]);
+  // The preceding tests can leave a dirty disposable scene after Undo.
+  // Never dismiss any unexpected confirmation and never save the test scene.
+  await app.evaluate(({dialog}) => {
+    dialog.showMessageBoxSync = (_win, options) => {
+      if (["Discard unsaved changes?", "Сбросить несохранённые изменения?", "Отменить несохранённые изменения?"].includes(options?.message) ||
+          ["Discard", "Отбросить"].includes(options?.buttons?.[1])) return 1;
+      throw new Error("Unexpected confirmation while opening a shipped sample");
+    };
+  });
+  for (const name of ["Keygate","BatteryVault","TwinBeacons","RailRunner"]) {
+    const file = name + ".tersivo";
+    const source = path.resolve(__dirname, "..", "samples", file);
+    const shipped = path.join(resources, "samples", file);
+    assert.deepEqual(fs.readFileSync(shipped), fs.readFileSync(source), "Wrong packaged sample: " + file);
+    await app.evaluate(({dialog}, selection) => {dialog.showOpenDialogSync = () => [selection];}, shipped);
+    const opened = await call("open");
+    assert.equal(opened, true, "Cannot open " + file + ": " + JSON.stringify(await call("errors")));
+    const state = await call("state");
+    assert.equal(state.project, file);
+    assert.equal(state.native, true);
+    assert(state.count > 0);
+    if (name === "TwinBeacons") assert(state.campaign.levels.length > 1, "Missing linked levels");
+    if (name === "RailRunner") assert(state.objects.some(o => o.sprite2d), "Missing packaged sprites");
+    assert.equal((await call("play")).ok, true);
+    await page.waitForFunction(async () => (await window.call("state")).frame > 1, null, {timeout: 10000});
+    assert.equal((await call("stop")).ok, true);
+    assert.equal((await call("state")).playing, false);
+  }
+  // The externally connected stdio client acts on the exact packaged editor scene.
+  // Never save over a shipped project or dismiss a real file-picker here.
+  const before = await tool("project_state");
+  const level = await tool("project_edit", {op:"addScene", mode:"2d", name:"Plugin test level"});
+  const visible = await call("state");
+  assert.equal(visible.campaign.levels.length, before.levels.length + 1);
+  assert.equal(visible.campaign.current, level.id);
+  assert(visible.objects.some(o => o.role === "Player" && o.sprite2d));
+  await app.evaluate(({dialog}) => {dialog.showMessageBox = async () => ({response:0});});
+  const request = await tool("project_file", {action:"new"});
+  assert.equal(request.status, "awaiting_user");
+  let status = request;
+  for (let i=0; i<20 && status.status==="awaiting_user"; i++) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+    status = await tool("project_file", {action:"status", requestId:request.requestId});
+  }
+  assert.equal(status.status, "cancelled");
+  assert.equal((await call("state")).campaign.current, level.id);
+  console.log("PASS external project tools: authored playable 2D level is visible in the packaged editor; declined file request made no changes.");
+  console.log("PASS installed samples: old and new projects match the source, open into C++/WASM, Play/Stop.");
+};

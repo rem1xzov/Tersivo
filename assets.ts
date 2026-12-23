@@ -1,19 +1,37 @@
+import { checkWav, maxWav } from "./wav";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-export const library = z.record(
-  z.string().uuid(),
-  z.object({
+const media = z.object({
+  name: z.string().max(255),
+  type: z.enum(["Model", "Texture"]),
+  data: z
+    .string()
+    .max(100000000)
+    .regex(
+      /^data:(model\/gltf(-binary|[+]json)|image\/(png|jpeg));base64,[A-Za-z0-9+/=]+$/,
+    ),
+});
+const sound = z
+  .object({
     name: z.string().max(255),
-    type: z.enum(["Model", "Texture"]),
+    type: z.literal("Audio"),
     data: z
       .string()
-      .max(100000000)
-      .regex(
-        /^data:(model\/gltf(-binary|[+]json)|image\/(png|jpeg));base64,[A-Za-z0-9+/=]+$/,
-      ),
-  }),
-);
+      .max(32 + 4 * Math.ceil(maxWav / 3))
+      .regex(/^data:audio\/wav;base64,[A-Za-z0-9+/]+={0,2}$/),
+  })
+  .superRefine((a, ctx) => {
+    try {
+      const body = a.data.slice("data:audio/wav;base64,".length);
+      const bytes = Buffer.from(body, "base64");
+      if (bytes.toString("base64") !== body) throw Error();
+      checkWav(bytes);
+    } catch {
+      ctx.addIssue({ code: "custom", message: "Invalid PCM WAV" });
+    }
+  });
+export const library = z.record(z.string().uuid(), z.union([media, sound]));
 function read(f) {
   if (fs.statSync(f).size > 48 * 1024 * 1024)
     throw Error("Maximum file size is 48 MiB");
@@ -21,6 +39,17 @@ function read(f) {
 }
 export function loadAsset(f, type) {
   const ext = path.extname(f).toLowerCase();
+  if (type === "Audio") {
+    if (ext !== ".wav" || fs.statSync(f).size > maxWav)
+      throw Error("Use a PCM WAV up to 4 MiB and 120 seconds");
+    const bytes = fs.readFileSync(f);
+    checkWav(bytes);
+    return {
+      name: path.basename(f),
+      data: "data:audio/wav;base64," + bytes.toString("base64"),
+      type,
+    };
+  }
   if (
     !(
       type === "Model" ? [".glb", ".gltf"] : [".png", ".jpg", ".jpeg"]

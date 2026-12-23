@@ -1,7 +1,13 @@
+import { createAutonomousAgent } from "./autonomous-agent";
+import { requestPlan } from "./autonomous-provider";
+import {saveProjectDocument} from "./project-io";
+import { Project } from "./project";
+import { platformerTemplate } from "./platformer2d";
+import { createFileRequests } from "./project-files";
 import { updateNativeMenu } from "./native-locale";
 import { setLanguage, detectLanguage, language, t } from "./i18n";
 import { evidenceTracker } from "./mcp-evidence";
-import { sessionFile, ensureBridge } from "./platform";
+import { sessionFile, ensureBridge, installPluginBridge } from "./platform";
 import { queryScene, batch, playtest, editContext } from "./harness";
 import { loadAsset, library } from "./assets";
 function catalog() {
@@ -33,11 +39,30 @@ let core,
   pending,
   revision = 0,
   updates;
-let scene,
+let studio: Project, scene,
   file = "",
   errors = [],
   dirty = false,
   win;
+const autonomous = createAutonomousAgent({
+  capture() {
+    if (!scene || scene.backup) throw Error("Stop live playback before starting the agent.");
+    return {scene, revision, rows:scene.rows(), next:scene.next, assets:scene.assets};
+  },
+  unchanged(base) { return base.scene===scene && base.revision===revision && !scene.backup && updates?.state.phase!=="installing"; },
+  context(rows,prompt) {
+    // No original scripts, textures, models, filesystem paths or asset bytes leave the app.
+    const safe=rows.map(({script,...o})=>o);
+    return editContext(safe,prompt,catalog(),[],false);
+  },
+  stage(base) { const staged=new Scene(core,base.rows,base.assets);staged.next=base.next;return staged; },
+  test:playtest,
+  model(cfg,kind,input,signal,count) { return requestPlan(cfg,kind,input,signal,count,vault); },
+  commit(base, actions) {
+    if(base.scene!==scene || revision!==base.revision || scene.backup) throw Error("Scene changed before commit.");
+    scene.batch(actions);revision++;dirty=true;pending=null;askId++;
+  },
+});
 function error(e) {
   errors.push(String(e).slice(0, 300));
   errors = errors.slice(-10);
@@ -49,6 +74,14 @@ function run(op, a) {
       !["state", "errors"].includes(op)
     )
       throw Error("Editor is restarting");
+    if (op === "project_state") return studio.info();
+    if (op === "project_edit") {
+      const result = studio.edit(a); scene=studio.active; revision++; dirty=true; return {ok:true,...result};
+    }
+    if(op==="play" || op==="stop") {
+      if(op==="play")studio.play();else studio.stop();
+      scene=studio.active;revision++;return {ok:true};
+    }
     if (op === "scene_query") return queryScene(scene.rows(), revision, a);
     if (op === "apply_batch") {
       const result = batch(scene, revision, a);
@@ -88,6 +121,7 @@ function run(op, a) {
         undo: !!scene.past.length,
         redo: !!scene.future.length,
         project: path.basename(file) || "Untitled",
+        campaign: studio.info(),
         dirty,
         playing: !!scene.backup,
         frame: scene.frame,
@@ -107,8 +141,32 @@ function run(op, a) {
     return { error: String(e) };
   }
 }
-ipcMain.handle("call", async (event, op, a) => {
+// Only this tightly scoped dispatcher is reachable from project_file. The MCP client
+// never supplies filenames, URLs, dialog options, method names or output locations.
+const requestFile = createFileRequests({
+  context: () => !win || win.isDestroyed() || scene.backup || updates?.state.phase === "installing" ? null : JSON.stringify([file,revision]),
+  confirm: async action => {
+    const labels={new:"Create a new project?",open:"Open a project?",save:"Save the active project?",export_web:"Export the active project as HTML5?",export_win:"Export the active project for Windows?"};
+    const result = await dialog.showMessageBox(win,{type:"question",title:t("Tersivo plugin"),message:t(labels[action]),detail:t("A connected agent requested this action. You choose any file or destination."),buttons:[t("Cancel"),t("Continue")],defaultId:0,cancelId:0});
+    return result.response===1;
+  },
+  perform: async action => {
+    const result=action==="export_web" || action==="export_win"
+      ? await editorCall(null,"export",action==="export_win"?"win":"web")
+      : await editorCall(null,action,undefined);
+    return result?.error ? "failed" : result===true || result?.entry ? "done" : "cancelled";
+  },
+});
+ipcMain.handle("call", (event,op,a)=>editorCall(event,op,a));
+async function editorCall(event, op, a) {
   try {
+    if (["autoPlan","autoApprove","autoStop","autoStatus"].includes(op)) {
+      if (!win || event.sender!==win.webContents || event.senderFrame!==win.webContents.mainFrame) throw Error("Agent controls require the editor window.");
+      if (op==="autoStatus") return autonomous.status();
+      if (op==="autoStop") return autonomous.stop(a);
+      if (updates?.state.phase==="installing") throw Error("Editor is restarting");
+      return op==="autoPlan" ? autonomous.start(a) : autonomous.approve(a);
+    }
     if (op === "uiLanguage") {
       if (a !== "en" && a !== "ru") return { ok:false };
       if (a !== language()) { setLanguage(a); updateNativeMenu(); }
@@ -148,6 +206,14 @@ ipcMain.handle("call", async (event, op, a) => {
           };
     }
     if (op === "asset") return scene.assets[a]?.data;
+    if(op==="importAudio"){
+      if(scene.backup)throw Error("Stop playback first");
+      const f=dialog.showOpenDialogSync(win,{title:t("Import level music"),properties:["openFile"],filters:[{name:"PCM WAV",extensions:["wav"]}]})?.[0];
+      if(!f)return {};
+      const value=loadAsset(f,"Audio"),id=randomUUID(),assets={...scene.assets,[id]:value};
+      if(Object.keys(assets).length>1024 || Object.values(assets).reduce((n,x)=>n+x.data.length,0)>140000000)throw Error("Project asset limit reached");
+      scene.assets=library.parse(assets);studio.edit({op:"music",id:studio.info().current,asset:id});revision++;dirty=true;return {ok:true,id};
+    }
     if (op === "import") {
       if (scene.backup) return;
       const type = a.id ? "Texture" : "Model";
@@ -211,7 +277,7 @@ ipcMain.handle("call", async (event, op, a) => {
         buttonLabel: t("Choose folder"),
         properties: ["openDirectory", "createDirectory"],
       })?.[0];
-      return dir ? await exportGame(dir, a, scene) : {};
+      return dir ? await exportGame(dir, a, scene, studio.serialize()) : {};
     }
     if (op === "mcp") {
       const file = path.join(
@@ -329,8 +395,7 @@ ipcMain.handle("call", async (event, op, a) => {
     )
       return;
     if (op === "new") {
-      scene.close();
-      scene = new Scene(core);
+      const next=new Project(core,undefined,platformerTemplate); studio.close(); studio=next;scene=studio.active;
       revision++;
       file = "";
       dirty = false;
@@ -343,14 +408,8 @@ ipcMain.handle("call", async (event, op, a) => {
       if (fs.statSync(f).size > 160000000)
         throw Error("Project exceeds 160 MB");
       const project = JSON.parse(fs.readFileSync(f, "utf8"));
-      if (!Array.isArray(project.objects)) throw Error("Invalid scene");
-      const next = new Scene(
-        core,
-        project.objects,
-        library.parse(project.assets || {}),
-      );
-      scene.close();
-      scene = next;
+      const next=new Project(core,project,platformerTemplate);
+      studio.close();studio=next;scene=studio.active;
       revision++;
       file = f;
     } else {
@@ -362,22 +421,16 @@ ipcMain.handle("call", async (event, op, a) => {
           defaultPath: "Studio.tersivo",
         });
       if (!f) return;
-      fs.writeFileSync(
-        f,
-        JSON.stringify(
-          { version: 2, assets: scene.assets, objects: scene.rows() },
-          null,
-          2,
-        ),
-      );
+      saveProjectDocument(f, studio.serialize());
       file = f;
     }
     dirty = false;
     return true;
   } catch (e) {
     error(e);
+    return {error:"Project file operation failed."};
   }
-});
+}
 app.setAppUserModelId("io.github.rem1xzov.tersivo");
 if (!app.requestSingleInstanceLock()) app.quit();
 else
@@ -391,11 +444,11 @@ else
     core = await factory({
       wasmBinary: fs.readFileSync(path.join(__dirname, "esengine.wasm")),
     });
-    scene = new Scene(core);
-    if (app.isPackaged && process.platform === "linux") {
+    studio = new Project(core,undefined,platformerTemplate); scene=studio.active;
+    if (["linux","win32"].includes(process.platform)) {
       // AppImage mount paths are ephemeral. Refresh the bridge at its stable profile path.
       try {
-        ensureBridge(path.join(process.resourcesPath, "mcp.js"));
+        installPluginBridge(path.join(app.isPackaged ? process.resourcesPath : __dirname, "mcp.js"));
       } catch (e) {
         error("Could not refresh the local MCP bridge: " + e.message);
       }
@@ -433,10 +486,10 @@ else
     setInterval(() => {
       let now = performance.now();
       try {
-        scene.tick(Math.min(0.1, (now - last) / 1000));
+        if(studio.tick(Math.min(0.1, (now - last) / 1000))){scene=studio.active;revision++;}
       } catch (e) {
         error(e);
-        scene.run("stop");
+        studio.stop();scene=studio.active;revision++;
       }
       last = now;
     }, 16);
@@ -462,7 +515,7 @@ else
           }
           mcpEvidence.observe(peer, op);
           lastMcp = Date.now();
-          res.end(JSON.stringify(run(op, a)));
+          res.end(JSON.stringify(op === "project_file" ? requestFile(a) : run(op, a)));
         } catch {
           res.writeHead(400).end();
         }

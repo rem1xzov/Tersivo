@@ -30,6 +30,7 @@ async function test() {
       dialog.showSaveDialogSync = () => f;
       dialog.showOpenDialogSync = () => [f];
     }, file);
+    await require("./autonomous-e2e.cjs").inEditor(page);
     await client.connect(
       new StdioClientTransport({
         command: process.execPath,
@@ -105,6 +106,7 @@ async function test() {
     await testProtocols(page);
     await require("./features.cjs")(app, page, tool);
     await require("./harness-e2e.cjs")(page, tool);
+    if (process.env.TERSIVO_EXE) await require("./tools/installed-samples.cjs")(app,page,tool);
     console.log("PASS", state.frame);
   } finally {
     await client.close();

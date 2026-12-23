@@ -1,0 +1,23 @@
+{
+  "name": "tersivo",
+  "version": "0.0.7",
+  "description": "Build and playtest local 2D and 3D games with the Tersivo desktop editor.",
+  "author": {
+    "name": "Tersivo contributors"
+  },
+  "homepage": "https://github.com/rem1xzov/Tersivo",
+  "license": "MIT",
+  "skills": "./skills/",
+  "mcpServers": "./codex-mcp.json",
+  "interface": {
+    "displayName": "Tersivo",
+    "shortDescription": "Build and playtest local 2D and 3D games with the Tersivo desktop editor.",
+    "longDescription": "Inspect, edit, playtest and save a game through the local Tersivo editor. Windows and Linux; Node.js 24 and a running editor required.",
+    "category": "Developer Tools",
+    "defaultPrompt": [
+      "Create a small playable game in my open Tersivo project, then run a playtest."
+    ],
+    "logo": "./assets/icon.png",
+    "composerIcon": "./assets/icon.png"
+  }
+}

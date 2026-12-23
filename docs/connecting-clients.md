@@ -1,6 +1,9 @@
 # Connecting a local MCP client
 
-1. Open a project in Tersivo, install Node 24, and open **Connect MCP**. A bridge check starts a separate stdio process, discovers the 15 tools, and reads one object from the live scene. It makes no edits, does not contact a model, and does **not** prove that an external client is connected.
+For the installable game-authoring plugins (rather than a manual MCP entry), see [Tersivo for Codex and Claude Code](../plugins/tersivo/README.md). Do not register both methods in one client.
+
+
+1. Open a project in Tersivo, install Node 24, and open **Connect MCP**. A bridge check starts a separate stdio process, discovers the scene and project tools, and reads one object from the live scene. It makes no edits, does not contact a model, and does **not** prove that an external client is connected.
 2. Select your installed client to register Tersivo in its user settings. Node is registered by absolute path so a desktop-launched client need not share your terminal PATH. Restart the client. An existing matching entry is not added twice.
 3. In the client, ask it to call `scene_query` with `{"limit":1}` (or invoke the tool directly). Reopen **Connect MCP**. The editor distinguishes the external client's last observed protocol initialization from its last actual tool call. The name is self-reported, not an authenticated user/model identity. It is not a permanent or always-online indicator. Only recent names, times and tool names are kept in process memory. Prompts, results and keys are not recorded here.
 4. MCP means external clients can read scripts and edit the active project. Only register clients you trust. No hosted account, new model, or billing connection is created by registration.

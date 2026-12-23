@@ -1,22 +1,37 @@
+import { tileRects } from "./plane2d";
 import * as C from "cannon-es";
 import { Quaternion, Euler } from "three";
 export class Physics {
   world = new C.World({ gravity: new C.Vec3(0, -9.81, 0), allowSleep: true });
   bodies = new Map();
   hits = [];
-  constructor(rows) {
+  constructor(rows, planar = false) {
     for (const o of rows) {
       if (o.body === "Off") continue;
       const [x, y, z] = o.s.map((v) => Math.max(0.001, Math.abs(v) / 2));
       const body = new C.Body({
         mass: o.body === "Dynamic" ? o.mass : 0,
-        shape:
-          o.kind === "Sphere"
+        shape: o.tilemap2d
+          ? undefined
+          : o.kind === "Sphere"
             ? new C.Sphere(Math.max(x, y, z))
             : new C.Box(new C.Vec3(x, y, z)),
         material: new C.Material({ friction: 0.6, restitution: o.bounce }),
       });
-      body.position.set(...o.p);
+      if (o.tilemap2d) {
+        const size = o.tilemap2d.size;
+        for (const a of tileRects(o.tilemap2d.cells))
+          body.addShape(
+            new C.Box(new C.Vec3((a.w * size) / 2, (a.h * size) / 2, 0.5)),
+            new C.Vec3((a.x + a.w / 2) * size, (a.y + a.h / 2) * size, 0),
+          );
+        if (!body.shapes.length) continue;
+      }
+      body.position.set(o.p[0], o.p[1], planar ? 0 : o.p[2]);
+      if (planar) {
+        body.linearFactor.set(1, 1, 0);
+        body.angularFactor.set(0, 0, 1);
+      }
       body.quaternion.setFromEuler(
         ...o.r.map((v) => (v * Math.PI) / 180),
         "YXZ",

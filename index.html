@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8" /><meta
   http-equiv="Content-Security-Policy"
-  content="default-src 'self';img-src 'self' data: blob:;connect-src 'self' data: blob:;style-src 'self' 'unsafe-inline'"
-/><title>Tersivo 0.0.6</title>
+  content="default-src 'self';img-src 'self' data: blob:;media-src 'self' data:;connect-src 'self' data: blob:;style-src 'self' 'unsafe-inline'"
+/><title>Tersivo 0.0.7</title>
 <link rel="stylesheet" href="out/view.css" />
 <header>
   <strong><img width="28" height="28" alt="" src="out/logo.png" /> Tersivo</strong
@@ -141,11 +141,29 @@
       <select id="task">
         <option value="edit">Edit scene</option>
         <option value="game">Generate game</option>
+        <option value="auto">Auto · build and test</option>
       </select>
       <label title="If the plan is invalid, send one more model request with the diagnostic. Uses your provider quota."><input type="checkbox" id="repairOnce"> Retry invalid plan once</label>
       </div>
       <div id="agentThread" role="region" aria-label="Agent conversation" tabindex="0">
       <details id="agentRequest" open><summary>Your request</summary><div id="question" hidden></div></details>
+      <div id="agentRun" hidden>
+        <div id="runStatus" role="status" aria-live="polite">
+          <span class="run-mark" aria-hidden="true"></span><strong id="runLabel"></strong>
+        </div>
+        <p id="runMessage"></p><p id="runMeta"></p>
+        <div id="runReview" hidden>
+          <p id="runGoal"></p>
+          <p id="runConsent"></p>
+          <details><summary>Proposed edits</summary><pre id="runActions" dir="auto"></pre></details>
+          <details><summary>Acceptance test</summary><pre id="runTest" dir="auto"></pre></details>
+          <details><summary>Repair permissions</summary><pre id="runScope" dir="auto"></pre></details>
+        </div>
+        <details id="runHistory" hidden><summary>Run history</summary><ol id="runEvents"></ol></details>
+        <details id="runAttempts" hidden><summary>Attempted edits</summary><pre id="runAttemptsText"></pre></details>
+        <details id="runResult" hidden><summary>Test report</summary><pre id="runReport"></pre></details>
+        <button id="runRefresh" type="button" hidden>Refresh status</button>
+      </div>
       <pre id="reply" role="status" aria-live="polite">Ask for a game or describe a scene edit.</pre>
       <details id="plan" hidden>
         <summary id="summary"></summary>
@@ -158,6 +176,7 @@
         placeholder="Make a game about collecting crystals"
       ></textarea>
       <div class="agent-footer">
+      <button id="runStop" type="button" hidden>Stop run</button><button id="runApprove" type="button" hidden>Approve run</button>
       <button id="discard" hidden>Dismiss</button
       ><button id="apply" hidden>Apply plan</button
       ><button id="ask">Send</button

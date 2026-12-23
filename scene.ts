@@ -1,3 +1,4 @@
+import { validate2D } from "./plane2d";
 import { validateDoor } from "./components";
 import { props } from "./props";
 import { Game } from "./simulation";
@@ -67,6 +68,7 @@ export class Scene {
     this.registry.delete();
   }
   validate(id, o, items = this.items) {
+    validate2D(id, o, items);
     validateDoor(o);
     if (
       o.trigger &&

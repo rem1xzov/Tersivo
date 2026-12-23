@@ -1,6 +1,6 @@
 {
   "name": "tersivo",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "description": "Build worlds. Bring your own AI.",
   "main": "out/main.js",
   "scripts": {
@@ -11,8 +11,11 @@
     "test:game": "node game-test.cjs",
     "pack:linux": "electron-builder --linux AppImage tar.gz --x64 --publish never",
     "test:platform": "node --test platform-test.cjs",
-    "test:core": "node gameplay-test.cjs && node harness-test.cjs && node --test viewport-cache.test.mjs && npm run test:platform && node components-test.cjs && node --test updates.test.cjs mcp-client-test.cjs tools/verify-release.test.cjs && node tools/update-feed-smoke.cjs",
-    "test:viewport": "node viewport-test.cjs && node tools/update-ui-smoke.cjs && node components-panel-test.cjs"
+    "test:core": "node gameplay-test.cjs && node harness-test.cjs && node --test viewport-cache.test.mjs && npm run test:platform && node components-test.cjs && node --test updates.test.cjs mcp-client-test.cjs tools/verify-release.test.cjs && node tools/update-feed-smoke.cjs && npm run test:agent && npm run test:projects && npm run test:plugin",
+    "test:viewport": "node viewport-test.cjs && node tools/update-ui-smoke.cjs && node components-panel-test.cjs && node auto-ui-test.cjs && node project-browser-test.cjs && node tools/platformer2d-export-test.cjs",
+    "test:agent": "node --test autonomous-agent.test.cjs && node autonomous-native.test.cjs",
+    "test:projects": "node project-test.cjs && node platformer2d-test.cjs",
+    "test:plugin": "node --test plugin-test.cjs && node file-first-test.cjs"
   },
   "keywords": [],
   "author": "Tersivo contributors",
@@ -49,12 +52,11 @@
         "to": "mcp.js"
       },
       {
-        "from": "samples/Keygate.tersivo",
-        "to": "samples/Keygate.tersivo"
-      },
-      {
-        "from": "samples/BatteryVault.tersivo",
-        "to": "samples/BatteryVault.tersivo"
+        "from": "samples",
+        "to": "samples",
+        "filter": [
+          "*.tersivo"
+        ]
       }
     ],
     "asarUnpack": [

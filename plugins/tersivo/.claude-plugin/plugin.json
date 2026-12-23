@@ -1,0 +1,19 @@
+{
+  "name": "tersivo",
+  "version": "0.0.7",
+  "description": "Build and playtest local 2D and 3D games with the Tersivo desktop editor.",
+  "author": {
+    "name": "Tersivo contributors"
+  },
+  "homepage": "https://github.com/rem1xzov/Tersivo",
+  "license": "MIT",
+  "mcpServers": {
+    "tersivo": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/server/bridge.cjs"
+      ]
+    }
+  },
+  "icon": "./assets/icon.png"
+}

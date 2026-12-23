@@ -1,3 +1,4 @@
+import { setupRunUI, setClassicActivity } from "./agent-run-ui";
 import {
   diagnostic,
   initLocale,
@@ -111,9 +112,13 @@ function revealLatestAgentReply() {
     thread.scrollTop += start;
   });
 }
+const autoRun = setupRunUI(config);
 let activeReply: () => string = () => "";
 $("ask").onclick = async () => {
   if (!$("prompt").value.trim()) return;
+  if ($("task").value === "auto") return autoRun.start($("prompt").value.trim());
+  setClassicActivity(true);
+  $("task").disabled = true;
   $("discard").hidden = $("apply").hidden = true;
   $("ask").disabled = true;
   $("plan").hidden = true;
@@ -182,7 +187,11 @@ $("ask").onclick = async () => {
       $("apply").hidden =
       $("plan").hidden =
         !result.actions.length;
+  } catch (e) {
+    showReply(() => diagnostic(e));
   } finally {
+    setClassicActivity(false);
+    $("task").disabled = false;
     $("ask").disabled = false;
   }
 };
@@ -309,17 +318,18 @@ for (const target of ["web", "win"])
 
 const refreshTask = () => {
   const design = $("task").value === "game";
+  const auto = $("task").value === "auto";
   $("prompt").placeholder = t(
-    design
+    auto ? "Describe an edit and how to verify it" : design
       ? "Describe a collection game"
       : "Describe an edit or ask a question",
   );
   $("sharing").textContent = t(
-    design ? "Shares prompt" : "Shares scene + prompt",
+    auto ? "Shares prompt + scene metadata" : design ? "Shares prompt" : "Shares scene + prompt",
   );
 };
 
-$("task").onchange = refreshTask;
+$("task").onchange = () => { refreshTask(); autoRun.select(); };
 onLanguageChange(refreshTask);
 refreshTask();
 

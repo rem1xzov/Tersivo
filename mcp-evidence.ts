@@ -15,6 +15,9 @@ export const TOOL_NAMES = [
   "delete",
   "scene_query",
   "apply_batch",
+  "project_state",
+  "project_edit",
+  "project_file",
   "playtest",
 ];
 export function evidenceTracker(now = Date.now) {

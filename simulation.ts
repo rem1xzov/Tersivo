@@ -15,6 +15,7 @@ export class Game {
   physics;
   total;
   player;
+  planar: boolean;
   triggers: Triggers;
   vm;
   deadline = 0;
@@ -22,6 +23,7 @@ export class Game {
     public rows,
     code,
   ) {
+    this.planar = rows.some((o) => o.kind === "Camera" && o.camera2d);
     this.total = rows.filter((o) => o.role === "Pickup").length;
     this.player = rows.find((o) => o.role === "Player");
     if (rows.filter((o) => o.role === "Player").length > 1)
@@ -35,6 +37,7 @@ export class Game {
             ? { ...o, body: "Off" }
             : o,
       ),
+      this.planar,
     );
     if (this.player) {
       const b = this.physics.bodies.get(this.player.id);
@@ -90,6 +93,8 @@ export class Game {
       objective: this.triggers.objective,
       hidden: [...this.hidden],
       player: this.player?.id,
+      planar: this.planar,
+      time: this.time,
     };
   }
   step(dt) {
@@ -100,7 +105,7 @@ export class Game {
       const b = this.physics.bodies.get(player.id),
         key = (k) => Number(this.keys.has(k));
       const x = key("KeyD") - key("KeyA"),
-        z = key("KeyS") - key("KeyW"),
+        z = this.planar ? 0 : key("KeyS") - key("KeyW"),
         speed = (player.speed || 4) / Math.max(1, Math.hypot(x, z));
       b.velocity.x = x * speed;
       b.velocity.z = z * speed;
@@ -149,7 +154,12 @@ export class Game {
         )
           throw Error("Invalid script transform");
         [o.p, o.r, o.s] = vectors;
-      } else if (o.kind === "Cube" && o.body === "Off" && o !== player)
+      } else if (
+        !this.planar &&
+        o.kind === "Cube" &&
+        o.body === "Off" &&
+        o !== player
+      )
         o.r[1] = (o.r[1] + dt * 45) % 360;
       if (player && ["Pickup", "Hazard"].includes(o.role)) {
         const d = Math.hypot(...o.p.map((n, i) => n - player.p[i]));
@@ -182,7 +192,11 @@ export class Game {
 }
 export function hud(status, translate = (text: string) => text) {
   return [
-    status.player ? translate("WASD · Space to jump") : "",
+    status.player
+      ? translate(
+          status.planar ? "A/D · Space to jump" : "WASD · Space to jump",
+        )
+      : "",
     status.total ? status.score + " / " + status.total : "",
     ...(status.readouts || []),
     status.objective,

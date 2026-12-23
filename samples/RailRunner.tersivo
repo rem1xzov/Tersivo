@@ -1,0 +1,450 @@
+{
+  "version": 2,
+  "objects": [
+    {
+      "id": 1,
+      "kind": "Camera",
+      "name": "Side camera",
+      "p": [
+        5,
+        2.1,
+        14
+      ],
+      "s": [
+        1,
+        1,
+        1
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "body": "Off",
+      "role": "None",
+      "mass": 1,
+      "bounce": 0,
+      "camera2d": {
+        "height": 7.4
+      }
+    },
+    {
+      "id": 2,
+      "kind": "Cube",
+      "name": "Rail bed",
+      "p": [
+        -1,
+        0,
+        0
+      ],
+      "s": [
+        1,
+        1,
+        1
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "body": "Static",
+      "role": "None",
+      "mass": 1,
+      "bounce": 0,
+      "tilemap2d": {
+        "size": 1,
+        "cells": [
+          ".............",
+          "..........###",
+          "#############"
+        ]
+      },
+      "color": "#39666a"
+    },
+    {
+      "id": 3,
+      "kind": "Cube",
+      "name": "Courier",
+      "p": [
+        0.65,
+        1.58,
+        0
+      ],
+      "s": [
+        0.7,
+        1,
+        0.65
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "body": "Off",
+      "role": "Player",
+      "mass": 1,
+      "bounce": 0,
+      "speed": 4,
+      "texture": "23cbed76-32a9-477f-ad08-8860685e8a77",
+      "sprite2d": {
+        "columns": 4,
+        "rows": 1,
+        "frames": 4,
+        "fps": 8
+      }
+    },
+    {
+      "id": 4,
+      "kind": "Cube",
+      "name": "Signal token 1",
+      "p": [
+        2.7,
+        1.63,
+        0
+      ],
+      "s": [
+        0.55,
+        0.55,
+        0.3
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "body": "Off",
+      "role": "Pickup",
+      "mass": 1,
+      "bounce": 0,
+      "texture": "6f0496bc-2b35-49e1-9ae8-3882ed5c72f8",
+      "sprite2d": {
+        "columns": 4,
+        "rows": 1,
+        "frames": 4,
+        "fps": 5
+      }
+    },
+    {
+      "id": 5,
+      "kind": "Cube",
+      "name": "Signal token 2",
+      "p": [
+        5.25,
+        1.63,
+        0
+      ],
+      "s": [
+        0.55,
+        0.55,
+        0.3
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "body": "Off",
+      "role": "Pickup",
+      "mass": 1,
+      "bounce": 0,
+      "texture": "6f0496bc-2b35-49e1-9ae8-3882ed5c72f8",
+      "sprite2d": {
+        "columns": 4,
+        "rows": 1,
+        "frames": 4,
+        "fps": 5
+      }
+    },
+    {
+      "id": 6,
+      "kind": "Cube",
+      "name": "Signal token 3",
+      "p": [
+        8.0,
+        1.63,
+        0
+      ],
+      "s": [
+        0.55,
+        0.55,
+        0.3
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "body": "Off",
+      "role": "Pickup",
+      "mass": 1,
+      "bounce": 0,
+      "texture": "6f0496bc-2b35-49e1-9ae8-3882ed5c72f8",
+      "sprite2d": {
+        "columns": 4,
+        "rows": 1,
+        "frames": 4,
+        "fps": 5
+      }
+    },
+    {
+      "id": 7,
+      "kind": "Cube",
+      "name": "Depot skyline 1",
+      "p": [
+        -1,
+        1.6,
+        -1
+      ],
+      "s": [
+        1.5,
+        3.8,
+        1
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "body": "Off",
+      "role": "None",
+      "mass": 1,
+      "bounce": 0,
+      "sprite2d": {
+        "columns": 1,
+        "rows": 1,
+        "frames": 1,
+        "fps": 1
+      },
+      "color": "#243d48"
+    },
+    {
+      "id": 8,
+      "kind": "Cube",
+      "name": "Depot skyline 2",
+      "p": [
+        1.0,
+        1.7,
+        -1
+      ],
+      "s": [
+        1.2,
+        3.6,
+        1
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "body": "Off",
+      "role": "None",
+      "mass": 1,
+      "bounce": 0,
+      "sprite2d": {
+        "columns": 1,
+        "rows": 1,
+        "frames": 1,
+        "fps": 1
+      },
+      "color": "#283f4f"
+    },
+    {
+      "id": 9,
+      "kind": "Cube",
+      "name": "Depot skyline 3",
+      "p": [
+        3.2,
+        1.0,
+        -1
+      ],
+      "s": [
+        2.1,
+        2.4,
+        1
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "body": "Off",
+      "role": "None",
+      "mass": 1,
+      "bounce": 0,
+      "sprite2d": {
+        "columns": 1,
+        "rows": 1,
+        "frames": 1,
+        "fps": 1
+      },
+      "color": "#293d47"
+    },
+    {
+      "id": 10,
+      "kind": "Cube",
+      "name": "Depot skyline 4",
+      "p": [
+        5.3,
+        1.4,
+        -1
+      ],
+      "s": [
+        1.4,
+        3.2,
+        1
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "body": "Off",
+      "role": "None",
+      "mass": 1,
+      "bounce": 0,
+      "sprite2d": {
+        "columns": 1,
+        "rows": 1,
+        "frames": 1,
+        "fps": 1
+      },
+      "color": "#29414c"
+    },
+    {
+      "id": 11,
+      "kind": "Cube",
+      "name": "Depot skyline 5",
+      "p": [
+        8.7,
+        1.9,
+        -1
+      ],
+      "s": [
+        1.7,
+        4.3,
+        1
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "body": "Off",
+      "role": "None",
+      "mass": 1,
+      "bounce": 0,
+      "sprite2d": {
+        "columns": 1,
+        "rows": 1,
+        "frames": 1,
+        "fps": 1
+      },
+      "color": "#28414c"
+    },
+    {
+      "id": 12,
+      "kind": "Cube",
+      "name": "Depot skyline 6",
+      "p": [
+        11.5,
+        1.5,
+        -1
+      ],
+      "s": [
+        2.7,
+        3.3,
+        1
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "body": "Off",
+      "role": "None",
+      "mass": 1,
+      "bounce": 0,
+      "sprite2d": {
+        "columns": 1,
+        "rows": 1,
+        "frames": 1,
+        "fps": 1
+      },
+      "color": "#243c48"
+    },
+    {
+      "id": 13,
+      "kind": "Cube",
+      "name": "Depot skyline 7",
+      "p": [
+        8.7,
+        3.9,
+        -1
+      ],
+      "s": [
+        0.12,
+        0.8,
+        1
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "body": "Off",
+      "role": "None",
+      "mass": 1,
+      "bounce": 0,
+      "sprite2d": {
+        "columns": 1,
+        "rows": 1,
+        "frames": 1,
+        "fps": 1
+      },
+      "color": "#39545a"
+    },
+    {
+      "id": 14,
+      "kind": "Cube",
+      "name": "Depot skyline 8",
+      "p": [
+        1,
+        3.6,
+        -1
+      ],
+      "s": [
+        0.12,
+        0.5,
+        1
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "body": "Off",
+      "role": "None",
+      "mass": 1,
+      "bounce": 0,
+      "sprite2d": {
+        "columns": 1,
+        "rows": 1,
+        "frames": 1,
+        "fps": 1
+      },
+      "color": "#39545a"
+    }
+  ],
+  "assets": {
+    "23cbed76-32a9-477f-ad08-8860685e8a77": {
+      "type": "Texture",
+      "name": "Courier walk · 4 frames.png",
+      "data": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAPCAYAAACiLkz/AAAAtklEQVR42mNgQAPypjb/YZiBCDCo1IMU/V4VAMeENA0q9eiKCWkabOrBGk4WWKNgfJoGm3q4j428Iv9v+v8cBeOyYDCpR9GArAnEJmTBYFAP13T4wjYUjC/jDCr1IAmXyf1gXP3qJBiD2Pgy2aBRj6yYGE2DTT28skBWCFOMy4LBpB6nr2GKcWWywaQew+fEVN+DTT2Gr4mxAKQOxCZFPU3Mx+ZDQr5Gl6emepLdMxAeICRGjFoAF3plawFiEc8AAAAASUVORK5CYII="
+    },
+    "6f0496bc-2b35-49e1-9ae8-3882ed5c72f8": {
+      "type": "Texture",
+      "name": "Signal token · 4 frames.png",
+      "data": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAKCAYAAADGmhxQAAAAbElEQVR42mNgGEpA3tTm/6+Dfv9vttr+B7HxqUPGhMwkVg1etTDHwRyIz5Ho6vBZDlNHSA1e85Ad9//LdrhCbI6EqUVWh8sjIHGYOnxqCJo36kBqOhA5LeBzIDFplZhMR7R5gzqTDIliZrACANCfc4CN87+KAAAAAElFTkSuQmCC"
+    }
+  }
+}

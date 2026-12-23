@@ -77,7 +77,7 @@ async function main() {
       page.evaluate(([op, a]) => window.call(op, a), [op, a]);
     const self = await call("connect", "test");
     assert.equal(self.code, "bridge", self.error);
-    assert.equal(self.count, 15);
+    assert(self.count >= 18, "Editor self-check must discover the original and project tools");
     assert.deepEqual((await call("mcpEvidence")).external, []);
     const registered = await call("connect", "opencode");
     assert.equal(
@@ -108,7 +108,7 @@ async function main() {
     );
     const names = (await call("mcpEvidence")).external.map((e) => e.name);
     console.log(
-      "PASS actual OpenCode CLI initialized packaged Tersivo (user-scoped registration repeated, independent SDK self-probe: 15 tools and live scene):",
+      `PASS actual OpenCode CLI initialized packaged Tersivo (idempotent registration, independent SDK self-probe: ${self.count} tools and live scene):`,
       names,
     );
   } finally {

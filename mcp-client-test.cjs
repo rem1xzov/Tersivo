@@ -110,7 +110,8 @@ test("Resolve global config/overrides only; never disclose arbitrary env to meta
   assert.equal(e.SOME_API_KEY, undefined);
 });
 test("Internal probe never counts as external MCP; a handshake is distinct from a tool call", () => {
-  assert.equal(TOOL_NAMES.length, 15);
+  assert.equal(new Set(TOOL_NAMES).size, TOOL_NAMES.length);
+  for (const required of ["state","scene_query","apply_batch","playtest","project_state","project_edit","project_file"]) assert(TOOL_NAMES.includes(required), required);
   let time = 10;
   const t = evidenceTracker(() => ++time);
   t.observe(SELF_NAME);

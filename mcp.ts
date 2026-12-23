@@ -1,3 +1,4 @@
+import { projectDocs, projectTools } from "./project-mcp-schema";
 import { props } from "./props";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -49,6 +50,7 @@ const v = z.tuple([z.number(), z.number(), z.number()]).optional();
 const tr = { ...props, p: v, r: v, s: v };
 const describe = {
   ...extraDescriptions,
+  ...projectDocs,
   state:
     "Full scene with transforms, script sources, frame, game and errors. Prefer scene_query for compact discovery.",
   errors: "Read the last ten editor errors.",
@@ -69,6 +71,7 @@ const describe = {
 };
 for (const [op, inputSchema] of Object.entries({
   ...extraTools,
+  ...projectTools,
   state: {},
   errors: {},
   input: {
@@ -99,7 +102,7 @@ for (const [op, inputSchema] of Object.entries({
     op,
     {
       description: describe[op],
-      inputSchema,
+      inputSchema: op === "project_file" || op === "project_edit" ? z.object(inputSchema).strict() : inputSchema,
     },
     async (a) => {
       let data;

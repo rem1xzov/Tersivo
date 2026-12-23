@@ -86,6 +86,7 @@ async function main() {
     );
     const win = await call("export", "win");
     assert(win.error, "Linux should not emit a fake Windows executable");
+    await require("./installed-samples.cjs")(app, page, invoke);
     console.log(
       "PASS packaged Linux editor " +
         version +

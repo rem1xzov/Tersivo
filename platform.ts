@@ -31,6 +31,9 @@ export function ensureBridge(
   platform = process.platform,
 ) {
   if (platform !== "linux") return source;
+  return installPluginBridge(source, dir);
+}
+export function installPluginBridge(source:string, dir=path.dirname(sessionFile())) {
   const dest = path.join(dir, "mcp-bridge.cjs");
   if (source === dest) return dest;
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });

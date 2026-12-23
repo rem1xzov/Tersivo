@@ -10,6 +10,9 @@ function visualKey(o) {
     o.metalness,
     o.light,
     o.intensity,
+    o.camera2d,
+    o.sprite2d,
+    o.tilemap2d,
   ]);
 }
 export function reconcileSceneNodes(rows, nodes, root, create, dispose) {

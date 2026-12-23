@@ -1,3 +1,4 @@
+import { props2d } from "./plane2d";
 import { z } from "zod";
 const unit = z.number().min(0).max(1);
 const flag = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,31}$/);
@@ -37,6 +38,7 @@ export const trigger = z
     },
   );
 export const props = {
+  ...props2d,
   trigger: trigger.nullable().optional(),
   door: z.object({ flag }).strict().nullable().optional(),
   role: z.enum(["None", "Player", "Pickup", "Hazard"]).optional(),

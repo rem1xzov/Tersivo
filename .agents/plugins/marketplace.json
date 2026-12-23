@@ -1,0 +1,20 @@
+{
+  "name": "tersivo-tools",
+  "interface": {
+    "displayName": "Tersivo Tools"
+  },
+  "plugins": [
+    {
+      "name": "tersivo",
+      "source": {
+        "source": "local",
+        "path": "./plugins/tersivo"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

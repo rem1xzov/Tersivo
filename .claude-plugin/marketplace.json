@@ -1,0 +1,16 @@
+{
+  "name": "tersivo-tools",
+  "owner": {
+    "name": "Tersivo contributors"
+  },
+  "plugins": [
+    {
+      "name": "tersivo",
+      "source": "./plugins/tersivo",
+      "description": "Build and playtest local 2D and 3D games with the Tersivo desktop editor."
+    }
+  ],
+  "metadata": {
+    "description": "Local editor plugins for building and testing games in Tersivo."
+  }
+}

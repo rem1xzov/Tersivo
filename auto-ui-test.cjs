@@ -1,0 +1,217 @@
+// Exercise the bundled production renderer. Only the local IPC transport below
+// is a fixture: controlled phase boundaries make short-lived states testable.
+const assert = require("node:assert/strict"),
+  fs = require("node:fs"),
+  path = require("node:path"),
+  { chromium } = require("playwright");
+const root = __dirname,
+  assetTypes = {
+    "/index.html": "text/html",
+    "/out/view.css": "text/css",
+    "/out/view.js": "text/javascript",
+    "/out/logo.png": "image/png",
+  };
+async function scenario(browser, lang, width, height) {
+  const page = await browser.newPage({
+    locale: lang,
+    viewport: { width, height },
+    reducedMotion: lang.startsWith("ru") ? "reduce" : "no-preference",
+  });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("http://auto.test/**", (r) => {
+    const f = new URL(r.request().url()).pathname;
+    return assetTypes[f]
+      ? r.fulfill({
+          contentType: assetTypes[f],
+          body: fs.readFileSync(path.join(root, f.slice(1))),
+        })
+      : r.fulfill({ status: 404 });
+  });
+  await page.addInitScript(() => {
+    const initial = { phase: "idle", id: null },
+      snapshot = {
+        objects: [],
+        assets: [],
+        errors: [],
+        collisions: [],
+        project: "Test",
+        native: true,
+        platform: "linux",
+        dirty: false,
+        playing: false,
+        count: 0,
+        undo: false,
+        redo: false,
+        frame: 0,
+        game: null,
+      };
+    window.polls = 0;
+    window.requests = [];
+    window.ctrl = { ...initial };
+    const run = () => structuredClone(window.ctrl);
+    window.call = async (op, a) => {
+      if (op === "viewState")
+        return a === "rev"
+          ? { token: "rev", unchanged: true }
+          : { token: "rev", revision: 1, snapshot: structuredClone(snapshot) };
+      if (op === "state") return structuredClone(snapshot);
+      if (op === "key") return { saved: false };
+      if (op === "report") throw Error(String(a));
+      if (op === "autoStatus") {
+        window.polls++;
+        return run();
+      }
+      if (op === "autoPlan") {
+        window.requests.push({ op, a });
+        window.ctrl = {
+          id: "id-1",
+          revision: 8,
+          phase: "planning",
+          events: [
+            {
+              seq: 1,
+              phase: "planning",
+              detail: "Requesting a scoped plan from the selected provider.",
+            },
+          ],
+          provider: {
+            model: "Qwen fixture",
+            host: "localhost",
+            format: "Chat",
+            local: true,
+          },
+          usage: {
+            calls: 1,
+            reportedCalls: 0,
+            inputTokens: 0,
+            outputTokens: 0,
+          },
+          limits: { calls: 3, actions: 25, outputTotal: 5400 },
+          actionsUsed: 0,
+        };
+        return run();
+      }
+      if (op === "autoApprove") {
+        window.requests.push({ op, a });
+        window.ctrl.phase = "testing";
+        window.ctrl.events.push({
+          seq: 2,
+          phase: "testing",
+          detail: "Running the original approved inputs and assertions.",
+        });
+        return run();
+      }
+      if (op === "autoStop") {
+        window.requests.push({ op, a });
+        window.ctrl.phase = "stopped";
+        window.ctrl.committed = false;
+        window.ctrl.events.push({
+          seq: 3,
+          phase: "stopped",
+          detail: "Stopped. No live changes were committed.",
+        });
+        return run();
+      }
+      return {};
+    };
+  });
+  await page.goto("http://auto.test/index.html");
+  await page.waitForFunction(() =>
+    document.querySelector("#project").textContent.includes("Test"),
+  );
+  assert.equal(
+    await page.evaluate(() => window.polls),
+    0,
+    "external editor work cannot start auto activity",
+  );
+  await page.selectOption("#task", "auto");
+  await page.fill("#prompt", "Make one collectible and test it.");
+  await page.click("#ask");
+  await page.waitForFunction(
+    () => document.querySelector("#agent").dataset.runPhase === "planning",
+  );
+  assert.equal(
+    await page.locator("#runStatus").getAttribute("data-motion"),
+    "working",
+  );
+  const anim = await page
+    .locator(".run-mark")
+    .evaluate((e) => getComputedStyle(e).animationName);
+  assert.equal(anim, lang.startsWith("ru") ? "none" : "turn-radar");
+  assert.equal(await page.locator("#runEvents li").count(), 1);
+  await page.evaluate(() => {
+    window.ctrl.phase = "review";
+    window.ctrl.proposal = {
+      message: "Plan <tag> literally",
+      actions: [{ op: "create", kind: "Sphere" }],
+      scope: { createKinds: ["Sphere"], deleteIds: [], editable: [] },
+      test: {
+        steps: [{ keys: ["KeyD"], frames: 45 }],
+        expect: { minScore: 1 },
+      },
+    };
+  });
+  await page.waitForSelector("#runApprove");
+  assert.equal(
+    await page.locator("#runStatus").getAttribute("data-motion"),
+    "still",
+  );
+  assert.equal(
+    await page.locator("#runMessage").textContent(),
+    "Plan <tag> literally",
+  );
+  await page.locator("#runReview details:nth-of-type(2) summary").click();
+  assert.match(await page.locator("#runTest").textContent(), /minScore/);
+  for (const id of ["runApprove", "runStop"]) {
+    const b = await page.locator("#" + id).boundingBox();
+    assert(b && b.y >= 0 && b.y + b.height <= height && b.x + b.width <= width);
+  }
+  const idle = await page.evaluate(() => window.polls);
+  await page.waitForTimeout(460);
+  assert.equal(
+    await page.evaluate(() => window.polls),
+    idle,
+    "unnecessary polling while reviewing",
+  );
+  await page.click("#runApprove");
+  await page.waitForFunction(
+    () => document.querySelector("#agent").dataset.runPhase === "testing",
+  );
+  assert.deepEqual(
+    await page.evaluate(
+      () => window.requests.find((r) => r.op === "autoApprove").a,
+    ),
+    { id: "id-1", revision: 8 },
+  );
+  await page.click("#runStop");
+  await page.waitForFunction(
+    () => document.querySelector("#agent").dataset.runPhase === "stopped",
+  );
+  assert.match(
+    await page.locator("#runMeta").textContent(),
+    lang.startsWith("ru") ? /сцена не изменена/ : /Live scene unchanged/,
+  );
+  assert.equal(await page.locator("#runEvents li").count(), 3);
+  assert.equal(await page.locator("#task").isDisabled(), false);
+  await page.selectOption("#task", "edit");
+  assert.equal(await page.locator("#agentRun").isVisible(), false);
+  assert.deepEqual(errors, []);
+  await page.close();
+  console.log("PASS built-in agent UI", lang, width + "×" + height);
+}
+(async () => {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_EXECUTABLE || undefined,
+    args: ["--enable-unsafe-swiftshader"],
+  });
+  try {
+    await scenario(browser, "en-US", 1440, 900);
+    await scenario(browser, "ru-RU", 940, 600);
+  } finally {
+    await browser.close();
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

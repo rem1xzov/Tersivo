@@ -1,3 +1,4 @@
+import { makeCamera2D, makeSprite2D, makeTiles2D } from "./render2d";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
@@ -70,6 +71,7 @@ export function disposeNode(n) {
     if (child.userData.editorId) n.remove(child);
   n.userData.expired = true;
   n.shadow?.dispose();
+  n.userData.ownedSpriteTexture?.dispose();
   n.traverse((m) => {
     if (m.isMesh) {
       if (!n.userData.imported) m.geometry.dispose();
@@ -106,6 +108,9 @@ function style(m, o, model, changed) {
   if (!model) original.dispose();
 }
 export function makeNode(o, changed = () => {}) {
+  if (o.camera2d) return makeCamera2D(o.camera2d.height);
+  if (o.tilemap2d) return makeTiles2D(o);
+  if (o.sprite2d) return makeSprite2D(o, resource, changed);
   if (o.kind === "Light") {
     const C = {
       Point: T.PointLight,

@@ -1,3 +1,4 @@
+import { syncProjectPanel } from "./project-panel";
 import "./editor.css";
 import {
   diagnostic,
@@ -45,6 +46,8 @@ import {
 } from "lucide";
 import { makeNode, disposeNode, pruneResources, tint } from "./visuals";
 import { reconcileSceneNodes } from "./viewport-cache.mjs";
+import { makeCamera2D, stepSprite, sizeCamera2D } from "./render2d";
+import { syncComponent2D } from "./component2d-panel";
 import { syncTriggerPanel } from "./trigger-panel";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -76,9 +79,32 @@ scene.background = new T.Color(0x30363c);
 const grid = new T.GridHelper(60, 60, 0x617078, 0x464e54);
 grid.position.y = 0.005;
 scene.add(grid, new T.HemisphereLight(0xfffaff, 0xb0c4ef, 1.35));
+const edit2d = makeCamera2D(8);
+const orbit2d = new OrbitControls(edit2d, renderer.domElement);
+orbit2d.enabled = false;
+orbit2d.enableRotate = false;
+orbit2d.minZoom = 0.15;
+orbit2d.maxZoom = 32;
+orbit2d.addEventListener("change", requestDraw);
+let cameraSignature = "",
+  current2d = null;
+function fit2d(o) {
+  edit2d.userData.orthoHeight = o.camera2d.height;
+  edit2d.position.fromArray(o.p);
+  edit2d.zoom = 1;
+  sizeCamera2D(edit2d, port.clientWidth / Math.max(1, port.clientHeight));
+  edit2d.updateProjectionMatrix();
+  orbit2d.target.set(o.p[0], o.p[1], 0);
+  orbit2d.update();
+}
 const orbit = new OrbitControls(camera, renderer.domElement);
 orbit.addEventListener("change", requestDraw);
 function reset() {
+  if (current2d) {
+    fit2d(current2d);
+    requestDraw();
+    return;
+  }
   camera.position.set(5, 4, 6);
   orbit.target.set(0, 0.6, 0);
   orbit.update();
@@ -92,6 +118,9 @@ new ResizeObserver(() => {
     c.aspect = port.clientWidth / port.clientHeight;
     c.updateProjectionMatrix();
   }
+  sizeCamera2D(edit2d, port.clientWidth / port.clientHeight);
+  if (activeCamera)
+    sizeCamera2D(activeCamera, port.clientWidth / port.clientHeight);
   requestDraw();
 }).observe(port);
 let selected = 2,
@@ -174,6 +203,15 @@ onLanguageChange(() => {
 });
 function refresh() {
   const { objects, playing } = state;
+  current2d = objects.find((o) => o.camera2d) || null;
+  const sig = current2d
+    ? JSON.stringify([current2d.id, current2d.p, current2d.camera2d])
+    : "";
+  if (sig !== cameraSignature) {
+    cameraSignature = sig;
+    if (current2d) fit2d(current2d);
+  }
+  syncProjectPanel(state,selected);
   if (dragging && !playing) {
     requestDraw();
     return;
@@ -184,10 +222,15 @@ function refresh() {
       selectionDirty = true;
     }
   }
-  if (playing) $("hint").textContent = t("WASD · Move    Space · Jump");
+  if (playing)
+    $("hint").textContent = t(
+      current2d ? "A/D · Space to jump" : "WASD · Move    Space · Jump",
+    );
   else
     $("hint").textContent = t(
-      "Drag to orbit · Right drag to pan · Wheel to zoom",
+      current2d
+        ? "Right drag to pan · Wheel to zoom"
+        : "Drag to orbit · Right drag to pan · Wheel to zoom",
     );
   const status = state.game;
   $("hud").textContent = status
@@ -281,6 +324,7 @@ function refresh() {
     }
     const o = objects.find((o) => o.id === selected);
     syncTriggerPanel(o, playing);
+    syncComponent2D(o, playing);
     $("extra").hidden = !o;
     if (o) {
       $("surface").hidden = ["Group", "Camera"].includes(o.kind);
@@ -331,7 +375,7 @@ function refresh() {
     }
     $("load").disabled = $("import").disabled = playing;
   }
-  let active = camera;
+  let active = current2d ? edit2d : camera;
   const hidden = new Set(status?.hidden);
   for (const o of objects) {
     const n = nodes.get(o.id) || game;
@@ -339,8 +383,14 @@ function refresh() {
     n.position.fromArray(o.p);
     n.rotation.set(...o.r.map(T.MathUtils.degToRad), "YXZ");
     n.scale.fromArray(o.s);
-    if (n.isCamera && playing) {
-      if (n.aspect !== camera.aspect) {
+    if (o.sprite2d)
+      stepSprite(
+        n,
+        o.sprite2d,
+        playing ? (status?.time ?? state.frame / 60) : 0,
+      );
+    if (n.isCamera && playing && (!current2d || o.camera2d)) {
+      if (!sizeCamera2D(n, camera.aspect) && n.aspect !== camera.aspect) {
         n.aspect = camera.aspect;
         n.updateProjectionMatrix();
       }
@@ -379,7 +429,7 @@ function refresh() {
       "   /   WebGL 2";
   $("mode").textContent = playing
     ? t("Game · Frame {frame}", { frame: state.frame })
-    : t("Perspective");
+    : t(current2d ? "Side view" : "Perspective");
   for (const id of ["play", "new", "open", "save", "add"])
     $(id).disabled = playing;
   if (!playing) keys.clear();
@@ -389,7 +439,13 @@ function refresh() {
     ? diagnostic(state.errors.at(-1))
     : t("Console");
   grid.visible = !playing;
-  orbit.enabled = active === camera;
+  grid.rotation.x = current2d ? Math.PI / 2 : 0;
+  grid.position.y = current2d ? 0 : 0.005;
+  grid.position.z = current2d ? -0.05 : 0;
+  orbit.enabled = !current2d && active === camera;
+  orbit2d.enabled = !!current2d && !playing;
+  gizmo.camera = active;
+  gizmo.showZ = !current2d;
   const target = nodes.get(selected);
   if (playing || !target || target.isCamera || target.isLight) {
     if (gizmo.object) gizmo.detach();
@@ -465,7 +521,8 @@ gizmo.setSize(0.85);
 let dragging = false;
 gizmo.addEventListener("dragging-changed", (e) => {
   dragging = e.value;
-  orbit.enabled = !dragging;
+  orbit.enabled = !current2d && !dragging;
+  orbit2d.enabled = !!current2d && !dragging;
   if (!dragging && gizmo.object) {
     const n = gizmo.object;
     edit("set", {
@@ -506,7 +563,7 @@ port.addEventListener("pointerup", (e) => {
       (2 * (e.clientX - b.left)) / b.width - 1,
       1 - (2 * (e.clientY - b.top)) / b.height,
     ),
-    camera,
+    activeCamera || camera,
   );
   const hit = ray.intersectObjects(
     [...nodes.values()].filter((n) => n.parent === scene),
@@ -543,8 +600,15 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (k === "f" && nodes.has(selected)) {
-    nodes.get(selected).getWorldPosition(orbit.target);
-    orbit.update();
+    if (current2d) {
+      const p = nodes.get(selected).getWorldPosition(new T.Vector3());
+      edit2d.position.set(p.x, p.y, edit2d.position.z);
+      orbit2d.target.set(p.x, p.y, 0);
+      orbit2d.update();
+    } else {
+      nodes.get(selected).getWorldPosition(orbit.target);
+      orbit.update();
+    }
   }
   const op = { w: "translate", e: "rotate", r: "scale", delete: "remove" }[k];
   if (op) $(op).click();
@@ -661,7 +725,7 @@ function renderLibrary() {
           button.firstChild.replaceWith(img);
         }
       });
-    } else
+    } else if(a.type==="Model")
       tile(a.name, Cuboid, async () => {
         const r = await edit("create", {
           kind: "Model",

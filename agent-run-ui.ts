@@ -1,0 +1,409 @@
+import { diagnostic, onLanguageChange, registerRussian, t } from "./i18n";
+import "./agent-run.css";
+
+registerRussian({
+  "Review: {count} edits · {frames} test frames":
+    "План: {count} действий · тест на {frames} кадров",
+  "Must win": "Нужна победа",
+  "Must lose": "Нужно поражение",
+  "Must remain running": "Игра не должна завершиться",
+  "Score ≥ {min}": "Очки ≥ {min}",
+  "Flag: {flag}": "Флаг: {flag}",
+  "Attempted edits": "Выполненные попытки",
+  "Up to two more model requests are allowed within the reviewed scope.":
+    "Разрешено до двух дополнительных запросов к модели в указанных пределах.",
+  "Requesting a scoped plan from the selected provider.":
+    "Запрос плана у выбранной модели.",
+  "Review exact edits, test and permitted repairs.":
+    "Проверьте изменения, условия теста и разрешённые исправления.",
+  "User approved these edits, fixed test and bounded repairs.":
+    "Пользователь подтвердил изменения, фиксированный тест и допустимые исправления.",
+  "Applying proposed edits on a disposable scene.":
+    "Изменения применяются к временной копии сцены.",
+  "Running the original approved inputs and assertions.":
+    "Проверяются исходные подтверждённые действия и условия.",
+  "One or more approved playtest assertions failed.":
+    "Одно или несколько условий проверки не выполнены.",
+  "Approved playtest passed; changes committed in one undo step.":
+    "Проверка пройдена. Изменения применены, доступна отмена в один шаг.",
+  "Stopped. No live changes were committed.":
+    "Остановлено. В рабочую сцену изменения не внесены.",
+  "The scene changed. Nothing was committed.":
+    "Сцена изменилась. План не применён.",
+  "Finish or stop the active run first.":
+    "Сначала завершите или остановите текущую задачу.",
+  "Choose a provider and enter a task of at most 2400 characters.":
+    "Выберите провайдера и введите задачу не длиннее 2400 символов.",
+  "No matching plan awaiting review.":
+    "Нет соответствующего плана для утверждения.",
+  "No matching active run.": "Нет соответствующей запущенной задачи.",
+  "Provider returned invalid plan JSON.":
+    "Модель вернула некорректный JSON плана.",
+  "Auto · build and test": "Авто · изменить и проверить",
+  "Describe an edit and how to verify it":
+    "Опишите изменение и критерий проверки",
+  "Shares prompt + scene metadata": "Запрос и описание сцены",
+  "Create a plan": "Подготовьте план",
+  "Describe a change and a result you can test. You review the plan before any edits.":
+    "Опишите изменение и проверяемый результат. До начала работы вы увидите план.",
+  "Preparing a plan": "Готовится план",
+  "Review required": "Нужно подтверждение",
+  "Editing the test copy": "Редактируется тестовая копия",
+  "Running acceptance checks": "Выполняются проверки",
+  "Requesting a repair": "Запрошено исправление",
+  "Run complete": "Работа завершена",
+  "Run failed": "Не удалось выполнить",
+  "Run stopped": "Работа остановлена",
+  "Sending request": "Отправка запроса",
+  "Requesting stop": "Отправка остановки",
+  "Awaiting confirmation": "Ожидание подтверждения",
+  "Status unavailable": "Статус недоступен",
+  "Stop run": "Остановить",
+  "Approve run": "Разрешить",
+  "Proposed edits": "Изменения",
+  "Acceptance test": "Условия проверки",
+  "Repair permissions": "Разрешённые исправления",
+  "Run history": "Журнал шагов",
+  "Test report": "Отчёт проверки",
+  "Refresh status": "Обновить статус",
+  "Approved changes are made on a copy. The live scene changes only if the agreed checks pass; one Undo restores it.":
+    "Изменения выполняются на копии. Рабочая сцена изменится только после успешных проверок. Достаточно одной отмены.",
+  "Run limits: {calls} provider calls, {actions} edits, {tokens} output tokens total.":
+    "Пределы: запросов к модели — {calls}, действий — {actions}, выходных токенов — {tokens}.",
+  "Provider calls: {calls}/{max} · Edits: {edits}/{cap}":
+    "Запросы: {calls}/{max} · Действия: {edits}/{cap}",
+  "Tokens reported: {input} in / {output} out ({reports}/{calls} calls)":
+    "Токены: {input} вход / {output} выход (данные для {reports} из {calls} запросов)",
+  "Provider has not reported token usage.":
+    "Провайдер не сообщил расход токенов.",
+  "Committed to the scene.": "Изменения применены к сцене.",
+  "Live scene unchanged.": "Рабочая сцена не изменена.",
+  "Local endpoint": "Локальный сервер",
+  "API endpoint": "API-сервер",
+  "Run status not available. Try refreshing.":
+    "Статус недоступен. Попробуйте обновить.",
+  "Waiting for run status": "Получение статуса",
+  "Starting approved run": "Запуск после подтверждения",
+});
+const phases: Record<string, string> = {
+  idle: "Create a plan",
+  planning: "Preparing a plan",
+  review: "Review required",
+  applying: "Editing the test copy",
+  testing: "Running acceptance checks",
+  repairing: "Requesting a repair",
+  done: "Run complete",
+  failed: "Run failed",
+  stopped: "Run stopped",
+};
+const active = new Set(["planning", "applying", "testing", "repairing"]);
+const finished = new Set(["done", "failed", "stopped"]);
+const get = (id: string) => document.getElementById(id) as any;
+function write(id: string, text: string) {
+  const el = get(id);
+  if (el.textContent !== text) el.textContent = text;
+}
+// A single CSS glyph. The classic ask endpoint has no substages: indicate only
+// the actual in-flight call, never emit imagined thoughts or a fake tool feed.
+export function setClassicActivity(busy: boolean) {
+  if (busy) get("agent").dataset.classicRunning = "true";
+  else delete get("agent").dataset.classicRunning;
+}
+export function setupRunUI(config: () => Record<string, unknown>) {
+  let snap: any = null,
+    busy = "",
+    notice = "",
+    timer: ReturnType<typeof setTimeout> | undefined,
+    gen = 0,
+    reading = false,
+    sig = "",
+    esig = "";
+  const enabled = () => get("task").value === "auto";
+  const stopTimer = () => {
+    clearTimeout(timer);
+    timer = undefined;
+  };
+  const j = (v: any) => JSON.stringify(v ?? {}, null, 2);
+  function draw() {
+    const on = enabled(),
+      phase = snap?.phase || "idle",
+      live = active.has(phase),
+      review = phase === "review",
+      locked = !!busy || live || review;
+    const panel = get("agent"),
+      region = get("agentRun");
+    region.hidden = !on;
+    if (!on) {
+      delete panel.dataset.runState;
+      get("runApprove").hidden = get("runStop").hidden = true;
+      return;
+    }
+    panel.dataset.runState = locked ? "busy" : "ready";
+    panel.dataset.runPhase = phase;
+    get("ask").disabled = !!busy;
+    get("task").disabled = locked;
+    get("runRefresh").hidden = !notice;
+    get("runStop").hidden = !snap?.id || (!live && !review);
+    get("runStop").disabled = !!busy;
+    get("runApprove").hidden = !review;
+    get("runApprove").disabled = !!busy || !!notice;
+    const header = notice
+      ? "Status unavailable"
+      : busy || phases[phase] || "Waiting for run status";
+    write("runLabel", t(header));
+    get("runStatus").dataset.motion =
+      !notice && (live || !!busy) ? "working" : "still";
+    const msg =
+      notice ||
+      snap?.error ||
+      snap?.proposal?.message ||
+      (!locked && phase === "idle"
+        ? t(
+            "Describe a change and a result you can test. You review the plan before any edits.",
+          )
+        : "");
+    write(
+      "runMessage",
+      notice ? diagnostic(notice) : snap?.error ? diagnostic(msg) : msg,
+    );
+    get("runMessage").hidden = !msg;
+    const info = [];
+    const { provider, limits, usage } = snap || {};
+    if (provider?.model)
+      info.push(
+        [
+          provider.model,
+          provider.host,
+          t(provider.local ? "Local endpoint" : "API endpoint"),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      );
+    if (limits && usage) {
+      info.push(
+        t("Provider calls: {calls}/{max} · Edits: {edits}/{cap}", {
+          calls: usage.calls,
+          max: limits.calls,
+          edits: snap.actionsUsed ?? 0,
+          cap: limits.actions,
+        }),
+      );
+      if (usage.reportedCalls)
+        info.push(
+          t(
+            "Tokens reported: {input} in / {output} out ({reports}/{calls} calls)",
+            {
+              input: usage.inputTokens,
+              output: usage.outputTokens,
+              reports: usage.reportedCalls,
+              calls: usage.calls,
+            },
+          ),
+        );
+      else if (usage.calls)
+        info.push(t("Provider has not reported token usage."));
+    }
+    if (finished.has(phase))
+      info.push(
+        t(snap.committed ? "Committed to the scene." : "Live scene unchanged."),
+      );
+    write("runMeta", info.join("\n"));
+    get("runMeta").hidden = !info.length;
+    const proposal = snap?.proposal;
+    get("runReview").hidden = !proposal;
+    if (proposal) {
+      const expected = proposal.test?.expect || {};
+      const goals = [
+        t("Review: {count} edits · {frames} test frames", {
+          count: proposal.actions.length,
+          frames: (proposal.test?.steps || []).reduce(
+            (n, s) => n + s.frames,
+            0,
+          ),
+        }),
+        expected.result
+          ? t(
+              {
+                win: "Must win",
+                lose: "Must lose",
+                running: "Must remain running",
+              }[expected.result] || String(expected.result),
+            )
+          : "",
+        expected.minScore !== undefined
+          ? t("Score ≥ {min}", { min: expected.minScore })
+          : "",
+        expected.flag ? t("Flag: {flag}", { flag: expected.flag }) : "",
+        expected.meter ? expected.meter.key + " = " + expected.meter.value : "",
+      ];
+      write("runGoal", goals.filter(Boolean).join(" · "));
+      write(
+        "runConsent",
+        [
+          t(
+            "Approved changes are made on a copy. The live scene changes only if the agreed checks pass; one Undo restores it.",
+          ),
+          t(
+            "Up to two more model requests are allowed within the reviewed scope.",
+          ),
+          limits
+            ? t(
+                "Run limits: {calls} provider calls, {actions} edits, {tokens} output tokens total.",
+                {
+                  calls: limits.calls,
+                  actions: limits.actions,
+                  tokens: limits.outputTotal,
+                },
+              )
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
+      write("runActions", j(proposal.actions));
+      write("runTest", j(proposal.test));
+      write("runScope", j(proposal.scope));
+    }
+    const events = snap?.events || [];
+    get("runHistory").hidden = !events.length;
+    // The engine supplies every event. No generative "thoughts", guessed timestamps, or duplicated entries on polling.
+    const key = JSON.stringify([
+      snap?.id,
+      events.map((e: any) => [e.seq, e.phase, e.detail]),
+      t("Run history"),
+    ]);
+    if (esig !== key) {
+      esig = key;
+      const list = document.createDocumentFragment();
+      for (const e of events) {
+        const li = document.createElement("li"),
+          strong = document.createElement("strong"),
+          small = document.createElement("span");
+        strong.textContent = t(phases[e.phase] || String(e.phase));
+        small.textContent = diagnostic(e.detail || "");
+        li.append(strong, small);
+        list.append(li);
+      }
+      get("runEvents").replaceChildren(list);
+    }
+    get("runAttempts").hidden = !snap?.history?.length;
+    if (snap?.history?.length) write("runAttemptsText", j(snap.history));
+    get("runResult").hidden = !snap?.report;
+    if (snap?.report) write("runReport", j(snap.report));
+  }
+  function schedule() {
+    stopTimer();
+    if (
+      enabled() &&
+      !document.hidden &&
+      !busy &&
+      !notice &&
+      active.has(snap?.phase)
+    )
+      timer = setTimeout(() => void read(), 180);
+  }
+  async function read() {
+    if (reading || busy || !enabled() || document.hidden) return;
+    reading = true;
+    const stamp = gen;
+    try {
+      const r = await (window as any).call("autoStatus");
+      if (stamp !== gen) return;
+      // Terminal error status has its own phase as well as an error string.
+      if (!r?.phase)
+        throw Error(r?.error || t("Run status not available. Try refreshing."));
+      const next = JSON.stringify(r);
+      if (sig !== next || notice) {
+        snap = r;
+        sig = next;
+        notice = "";
+        draw();
+      }
+    } catch (e) {
+      if (stamp === gen) {
+        notice = e instanceof Error ? e.message : String(e);
+        draw();
+      }
+    } finally {
+      reading = false;
+      schedule();
+    }
+  }
+  async function command(op: string, args: any, progress: string) {
+    if (busy || !enabled()) return;
+    const id = ++gen;
+    stopTimer();
+    busy = progress;
+    notice = "";
+    draw();
+    try {
+      const r = await (window as any).call(op, args);
+      if (id !== gen) return;
+      if (!r?.phase)
+        throw Error(r?.error || t("Run status not available. Try refreshing."));
+      snap = r;
+      sig = "";
+      notice = "";
+    } catch (e) {
+      if (id === gen) notice = e instanceof Error ? e.message : String(e);
+    } finally {
+      if (id === gen) {
+        busy = "";
+        draw();
+        schedule();
+      }
+    }
+  }
+  function select() {
+    ++gen;
+    stopTimer();
+    notice = "";
+    sig = "";
+    if (!enabled()) {
+      get("question").hidden = true;
+      draw();
+      return;
+    }
+    // Regular agent history is separate from auto runs.
+    get("discard").hidden = get("apply").hidden = get("plan").hidden = true;
+    get("question").hidden = true;
+    draw();
+    void read();
+  }
+  async function start(prompt: string) {
+    if (
+      !enabled() ||
+      busy ||
+      active.has(snap?.phase) ||
+      snap?.phase === "review"
+    )
+      return;
+    get("question").textContent = prompt;
+    get("question").hidden = false;
+    for (const box of get("agentRun").querySelectorAll("details"))
+      box.open = false;
+    snap = null;
+    esig = "";
+    sig = "";
+    await command("autoPlan", { ...config(), prompt }, "Sending request");
+    if (snap?.id && !notice) get("prompt").value = "";
+    get("agentThread").scrollTop =
+      get("agentRun").offsetTop - get("agentThread").offsetTop;
+  }
+  get("runApprove").onclick = () =>
+    snap?.phase === "review" &&
+    command(
+      "autoApprove",
+      { id: snap.id, revision: snap.revision },
+      "Starting approved run",
+    );
+  get("runStop").onclick = () =>
+    snap?.id && command("autoStop", { id: snap.id }, "Requesting stop");
+  get("runRefresh").onclick = () => void read();
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopTimer();
+    else if (enabled()) void read();
+  });
+  onLanguageChange(draw);
+  return { start, select };
+}

@@ -266,6 +266,9 @@ export const russian: Record<string, string> = {
     "Самопроверка моста не удалась. Проверьте Node.js 24, запущенный редактор и активный профиль системы.",
   "Bridge self-check passed: {count} tools · live state received. No external client was verified by this test.":
     "Самопроверка моста пройдена: инструментов — {count}, текущее состояние сцены получено. Подключение внешнего клиента этот тест не проверяет.",
+  "Tersivo plugin":"Плагин Tersivo","Create a new project?":"Создать новый проект?","Open a project?":"Открыть проект?","Save the active project?":"Сохранить текущий проект?","Export the active project as HTML5?":"Экспортировать текущий проект в HTML5?","Export the active project for Windows?":"Экспортировать текущий проект для Windows?","Continue":"Продолжить","A connected agent requested this action. You choose any file or destination.":"Подключённый агент запросил это действие. Файл или папку выбираете вы.",
+  "A/D · Space to jump":"A/D · Пробел: прыжок",
+  "Invalid project link":"Недопустимая связь уровней","Invalid scene mode":"Неизвестный режим сцены","2D template unavailable":"Шаблон 2D недоступен","Asset ID conflict":"Конфликт идентификаторов ресурсов","Project object limit reached":"Достигнут лимит объектов проекта","At most 24 levels per project":"В проекте может быть не более 24 уровней","Select an imported WAV":"Выберите импортированный WAV-файл","At most 64 prefabs per project":"В проекте может быть не более 64 префабов","Unknown prefab":"Префаб не найден","Unknown project operation":"Неизвестная операция с проектом",
   // Known Tersivo diagnostics, displayed locally; external provider and compiler details remain verbatim.
   "Invalid URL": "Некорректный адрес",
   "Use HTTPS or local HTTP without embedded credentials or query":

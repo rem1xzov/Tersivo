@@ -1,0 +1,54 @@
+#project-levels {
+  margin: 0.5rem 0.3rem;
+  border-block: 1px solid #35424a;
+  font-size: 12px;
+}
+#project-levels > summary {
+  cursor: pointer;
+  padding: 0.5rem 0.15rem;
+  font-weight: 600;
+  list-style: revert;
+}
+#project-levels .project-controls {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0 0.2rem 0.65rem;
+}
+#project-levels label {
+  display: grid;
+  gap: 3px;
+  color: inherit;
+}
+#project-levels input:not([type="checkbox"]),
+#project-levels select {
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  box-sizing: border-box;
+}
+#project-levels .project-controls > div {
+  display: flex;
+  flex-flow: row wrap;
+  gap: 3px;
+}
+#project-levels button {
+  white-space: normal;
+  min-height: 26px;
+  margin: 0;
+  font: inherit;
+}
+#project-levels fieldset {
+  margin: 0;
+  padding: 6px;
+  min-width: 0;
+  border: 1px solid #35424a;
+}
+#project-levels .inline {
+  display: flex;
+  align-items: center;
+  margin-block: 5px;
+}
+#project-levels output {
+  overflow-wrap: anywhere;
+  opacity: 0.85;
+}

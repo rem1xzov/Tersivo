@@ -1,6 +1,6 @@
 <img src="logo.svg" width="72" alt="Tersivo logo">
 
-# Tersivo 0.0.6
+# Tersivo 0.0.7
 
 *Build worlds. Bring your own AI.*
 
@@ -10,7 +10,11 @@ A local Windows and Linux scene editor for people and text agents. The TypeScrip
 
 ## Get started
 
-[Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.6) · [Linux setup](docs/linux.md) · [Release notes](docs/release-notes.md).
+[Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.7) · [Linux setup](docs/linux.md) · [Release notes](docs/release-notes.md).
+
+**[Быстрый старт на русском](docs/start-ru.md).** Open [RailRunner](samples/RailRunner.tersivo) for a [side-scrolling game](docs/2d.md) (A/D + Space), or [TwinBeacons](samples/TwinBeacons.tersivo) for a [two-level campaign](docs/projects.md) with a menu and local checkpoint. These are editable projects, not screenshots. Export HTML5 to play them outside the editor.
+
+Try **Auto · build and test** with your own provider: ask for a change and an observable gameplay goal, review the edits and test, then approve. The editor runs it on a copy, allows bounded repairs, and commits only when the original test passes. You can stop, inspect attempts and undo the result. [Built-in agent behavior and limits](docs/autonomous-agent.md). For external clients, see the [Codex and Claude Code installation commands](plugins/tersivo/README.md) or use the Tersivo plugin archive attached to the release rather than entering their credentials into Tersivo. With the editor closed, the plugin can create a **new** 2D or 3D project file in the chosen workspace; live MCP edits require the editor to be open.
 
 Open [BatteryVault.tersivo](samples/BatteryVault.tersivo) for a timed level: collect two cells to unlock the exit. For a smaller example, open [Keygate.tersivo](samples/Keygate.tersivo) and press **Play**. Try the blue gate first, then find the golden key and return. This level uses [gameplay triggers](docs/gameplay-triggers.md), not collectibles. To edit or test it with a text-only agent, see the [MCP guide](HARNESS.md). The editor and this sample run locally; no AI account is needed.
 
@@ -18,7 +22,7 @@ Open [BatteryVault.tersivo](samples/BatteryVault.tersivo) for a timed level: col
 
 Download the installer from [Releases](https://github.com/rem1xzov/Tersivo/releases). The installer is unsigned. Windows may warn about the unknown publisher. The editor checks this repository for stable updates. On Windows, **Update and restart** downloads, verifies, installs and relaunches in one click on a saved, stopped project. If you resume work, installation waits for a new confirmation. Linux shows the new version and opens the official release for manual installation. Offline editing does not require an account.
 
-New starts a floor, cube, camera and directional light. Select an entity in Hierarchy, edit XYZ fields and press Enter. Drag in the viewport to orbit, right drag to pan and scroll to zoom. Save writes one JSON .tersivo project. Open loads it. Save before closing the window. Play uses the last scene camera and rotates cubes. Stop restores edit transforms.
+New starts a floor, cube, camera and directional light. Select an entity in Hierarchy, edit XYZ fields and press Enter. Drag in the viewport to orbit, right drag to pan and scroll to zoom. Save writes one JSON .tersivo project, including its levels, prefabs and embedded assets. Open loads it. Keep a backup before saving older projects in this version. Save before closing the window. Play uses the last scene camera and rotates cubes. Stop restores edit transforms.
 
 Select a mesh in the viewport. W, E and R switch between translation, rotation and scaling. F focuses the selection. Delete removes an object. Ctrl+Z and Ctrl+Y navigate up to 40 edits. Ctrl+S saves.
 
@@ -38,7 +42,7 @@ self.r[1] += 60 * dt
 
 The mutable XYZ arrays are self.p, self.r and self.s. dt and time are in seconds. keys contains the active keyboard codes. Sucrase strips types without static type checking. QuickJS runs scripts in a separate WASM context with a memory limit and interrupt timer. No imports, filesystem or networking APIs. Up to 32 scripts, 8,000 characters each. Use trusted projects and review generated scripts.
 
-Stop playback and select Export. HTML5 writes a local index.html with an embedded player. Windows EXE writes Game.exe **and required runtime files**. Distribute the complete folder including notices. Both use the same TypeScript simulation, QuickJS, Three.js and cannon-es. Export uses a scene snapshot and does not ship the editor, API credentials or MCP server. Assets referenced by the project and source scripts are readable. R restarts an exported game.
+Stop playback and select Export. HTML5 writes a local index.html with an embedded player. Windows EXE writes Game.exe **and required runtime files**. Distribute the complete folder including notices. Both use the same TypeScript simulation, QuickJS, Three.js and cannon-es. Export bundles the project’s levels and referenced assets, and does not ship the editor, API credentials or MCP server. Assets referenced by the project and source scripts are readable. R restarts an exported game.
 
 ![Orbit in Play](agent-game.png)
 
@@ -54,6 +58,8 @@ Open [Gallery.tersivo](https://github.com/rem1xzov/Tersivo/releases/download/v0.
 - The editor reads earlier project files. Use a copy when upgrading. Older versions do not preserve embedded resources.
 
 ## Scene agent
+
+In addition to the autonomous mode above, two manual modes are available:
 
 **Edit scene** sends your request and a bounded scene summary to the endpoint you chose. **Generate game** initially sends only your prompt. Ask for a collection game (ring, cross or zigzag) or an ordered checkpoint quest, such as “touch the key, then the switch, then the exit.” The second format supports 2–6 named checkpoints and produces editable triggers rather than a fixed script. Neither format generates arbitrary games. Review the actions before replacing your scene; a single Undo restores the previous scene. See the [agent guide](HARNESS.md) for what is sent and how the optional retry works.
 
