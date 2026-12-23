@@ -99,11 +99,13 @@ async function test() {
       { timeout: 10000 },
     );
     await page.keyboard.press("Escape");
+    await page.click("#agentDockTab");
     await page.click("#current");
     await page.selectOption("#provider", "Qwen");
     await page.screenshot({ path: "settings.png" });
     await page.keyboard.press("Escape");
     await testProtocols(page);
+    await page.click("#libraryTab");
     await require("./features.cjs")(app, page, tool);
     await require("./harness-e2e.cjs")(page, tool);
     if (process.env.TERSIVO_EXE) await require("./tools/installed-samples.cjs")(app,page,tool);

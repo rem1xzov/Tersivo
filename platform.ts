@@ -30,7 +30,7 @@ export function ensureBridge(
   dir = path.dirname(sessionFile()),
   platform = process.platform,
 ) {
-  if (platform !== "linux") return source;
+  if (platform !== "linux" && platform !== "win32") return source;
   return installPluginBridge(source, dir);
 }
 export function installPluginBridge(source:string, dir=path.dirname(sessionFile())) {

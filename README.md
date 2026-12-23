@@ -6,11 +6,15 @@
 
 A local Windows and Linux scene editor for people and text agents. The TypeScript ECS connects directly to the Estella C++ registry compiled to WebAssembly. It owns entity lifetimes and transform components. Three.js draws the viewport. The upstream C++ and C sources are pinned as a Git submodule.
 
-![Tersivo editor](gallery.png)
+![Windward Station open in Tersivo, with the hierarchy, 3D viewport, inspector and project assets visible](gallery.png)
+
+*Windward Station sample in the actual editor renderer. [How the screenshot and release were verified](VERIFY.md).*
 
 ## Get started
 
 [Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.8) · [Linux setup](docs/linux.md) · [Release notes](docs/release-notes.md).
+
+**Find your way around.** Select an object in **Hierarchy** or the viewport. The **Inspector** shows its basic properties and the components it already uses. Choose **Add Component** to attach/configure optional behavior: a fresh cube does not need a door or trigger editor. Open the editor's **Settings** from the toolbar (or press **Ctrl+,**) to switch English/Русский or check for updates. Model/provider settings are separate. Keyboard focus stays visible without a glowing ring on ordinary mouse clicks.
 
 **New in 0.0.8**: select an object and ask your model for a change limited to that object and new children. For example, select a cube named Window, choose the selected-object task and ask for red curtains. Inspect the proposed geometry and apply it; the agent doesn't need a screenshot. For multi-level edits choose the project task and review the proposed levels, links and changes before applying. Try the editable [Windward Station](samples/WindwardStation.tersivo) for the new model kit and effects, or the [RailRunner Android demo](https://github.com/rem1xzov/Tersivo/releases/download/v0.0.8/RailRunner-Android-debug.apk) to play a game on a phone. The demo APK is a game, not a mobile editor.
 

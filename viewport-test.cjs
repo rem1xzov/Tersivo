@@ -226,8 +226,15 @@ const { chromium } = require("playwright");
     assert.equal(await page.locator("#win").isVisible(), false);
     assert(await page.locator("#web").isVisible());
     await page.keyboard.press("Escape");
+    const openAgentDock = async () => {
+      if(await page.locator("#agentDockTab").count() && !await page.locator("#current").isVisible())
+        await page.click("#agentDockTab");
+    };
     const switchTo = async (choice) => {
-      await page.click("#current");
+      await page.click("#openPreferences");
+      assert(await page.locator("#preferences").isVisible());
+      assert.equal(await page.locator("#settings #language").count(),0);
+      assert.equal(await page.locator("#preferences #secret").count(),0);
       await page.selectOption("#language", choice);
       await page.waitForFunction(
         (lang) =>
@@ -247,14 +254,15 @@ const { chromium } = require("playwright");
       await page.locator("#repairOnce").locator("..").getAttribute("title"),
       "Если план не прошёл проверку, отправить модели ещё один запрос с описанием ошибки. Это расходует квоту провайдера.",
     );
-    assert.match(
-      await page.locator("#trigger-panel > summary").innerText(),
-      /Игровой триггер/,
-    );
+    assert(await page.locator("#trigger-panel").isHidden());
+    await page.click("#add-component");
+    assert.match(await page.locator('#component-options [data-component="trigger"]').innerText(),/Игровой триггер/);
+    await page.keyboard.press("Escape");
     assert.equal(
       await page.locator("#library button").first().innerText(),
       "Куб",
     );
+    await openAgentDock();
     await page.selectOption("#task", "game");
     assert.equal(
       await page.locator("#prompt").getAttribute("placeholder"),
@@ -323,6 +331,15 @@ const { chromium } = require("playwright");
     await page.reload();
     await page.waitForSelector("#tree button");
     assert.equal(await page.locator("#save").innerText(), "Save");
+    await page.keyboard.press("Control+,");
+    assert(await page.locator("#preferences").isVisible());
+    assert.match(await page.locator("#preferencesTitle").innerText(),/Editor settings/);
+    await page.keyboard.press("Escape");
+    await openAgentDock();
+    await page.click("#current");
+    assert(await page.locator("#settings").isVisible());
+    assert.equal(await page.locator("#settings #updateCheck").count(),0);
+    await page.keyboard.press("Escape");
     await require("./selection-editor-checks.cjs")(page,switchTo);
     assert.deepEqual(errors, []);
     console.log(

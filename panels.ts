@@ -13,6 +13,23 @@ import {
 const $ = (id) => document.getElementById(id);
 initLocale();
 localizeStatic(document);
+// Separate model credentials from editor-wide preferences. The fixed native
+// command and toolbar/menu all open the same dialog without touching a key.
+function openPreferences() {
+  const panel=$("preferences") as HTMLDialogElement;
+  if(panel.open)return;
+  // Do not discard another modal's pending work to satisfy a keyboard shortcut.
+  if(document.querySelector("dialog[open]"))return;
+  panel.showModal();
+  ($("language") as HTMLSelectElement).focus();
+}
+$("openPreferences")?.addEventListener("click",openPreferences);
+(window as any).onEditorPreferences?.(openPreferences);
+window.addEventListener("keydown",event=>{
+  if((event.ctrlKey||event.metaKey)&&!event.shiftKey&&!event.altKey&&event.key===","){
+    event.preventDefault();openPreferences();
+  }
+});
 const languageSelect = $("language") as HTMLSelectElement;
 languageSelect.value = language();
 languageSelect.onchange = () =>
@@ -288,6 +305,7 @@ const connectionButtons = [
   "opencode",
   "claude",
   "copy",
+  "copyCodex",
   "mcpRepair",
 ];
 for (const button of connectionButtons)
@@ -311,7 +329,7 @@ for (const button of connectionButtons)
       );
       if (
         typeof r.repair === "string" &&
-        /^opencode-repair:[a-f0-9]{20}$/.test(r.repair)
+        /^(?:codex|opencode)-repair:[a-f0-9]{20}$/.test(r.repair)
       ) {
         repairMode = r.repair;
         repair.hidden = false;

@@ -1,6 +1,7 @@
+import "./workspace-strings";
 import { syncSelection, captureSelection, setupSelectionControls, patchSelection, confirmedTarget, inputTarget, rememberInput, stale, type SelectionTarget } from "./selection-ui";
 import "./selection.css";
-import { addKitButton,studioInspector } from "./studio-assets-panel";
+import { addKitButton,studioInspector,builtinThumbnail } from "./studio-assets-panel";
 import { SceneFeedback } from "./scene-feedback";
 import { syncProjectPanel } from "./project-panel";
 import "./editor.css";
@@ -51,6 +52,8 @@ import {
 import { makeNode, disposeNode, pruneResources, tint, stepModel } from "./visuals";
 import { reconcileSceneNodes } from "./viewport-cache.mjs";
 import { makeCamera2D, stepSprite, sizeCamera2D } from "./render2d";
+import { syncComponentPicker } from "./inspector-components";
+import "./inspector-components.css";
 import { syncComponent2D } from "./component2d-panel";
 import { syncTriggerPanel } from "./trigger-panel";
 import * as T from "three";
@@ -288,7 +291,7 @@ function refresh() {
         scene,
         (row) => makeNode(row, () => {
           requestDraw();
-          if(state && selected===row.id) studioInspector(state.objects.find(r=>r.id===selected),nodes.get(selected),state.playing,edit);
+          if(state && selected===row.id) studioInspector(state.objects.find(r=>r.id===selected),nodes.get(selected),state.playing);
         }),
         disposeNode,
       );
@@ -333,6 +336,7 @@ function refresh() {
       }
       branch(0, 0);
       $("tree").replaceChildren(fragment);
+      filterHierarchy();
     }
     if (sig !== treeSig || selected !== oldSelected) {
       treeButtons.get(oldSelected)?.classList.remove("active");
@@ -354,9 +358,10 @@ function refresh() {
       $("right").dataset.id = String(selected);
     }
     const o = objects.find((o) => o.id === selected);
-    studioInspector(o,nodes.get(selected),playing,edit);
+    studioInspector(o,nodes.get(selected),playing);
     syncTriggerPanel(o, playing);
     syncComponent2D(o, playing);
+    syncComponentPicker(o, objects, playing, userPatch);
     $("extra").hidden = !o;
     if (o) {
       $("surface").hidden = ["Group", "Camera"].includes(o.kind);
@@ -501,6 +506,7 @@ function refresh() {
     if (gizmo.object) gizmo.detach();
   } else if (gizmo.object !== target) gizmo.attach(target);
   activeCamera = active;
+  workspaceState(playing,objects.find(o=>o.id===selected)?.name||"");
   requestDraw();
 }
 // At rest, the main process only answers with a revision token, never scene
@@ -751,20 +757,13 @@ $("saveScript").onclick = async () => {
   if (result.error) liveText($("scriptError"), () => diagnostic(result.error));
   else $("code").close();
 };
-for (const id of ["libraryTab", "consoleTab"])
-  $(id).onclick = () => {
-    const library = id === "libraryTab";
-    $("library").hidden = $("assetHelp").hidden = !library;
-    $("log").hidden = library;
-    $("libraryTab").classList.toggle("selected", library);
-    $("consoleTab").classList.toggle("selected", !library);
-  };
 function renderLibrary() {
   $("library").replaceChildren();
-  const tile = (title, glyph, action) => {
+  const tile = (title, glyph, action, assetType="primitives") => {
     const button = document.createElement("button"),
       label = document.createElement("span");
     label.textContent = button.title = title;
+    button.dataset.assetType=assetType;
     button.append(icon(glyph), label);
     button.disabled = state.playing;
     button.onclick = action;
@@ -782,6 +781,7 @@ function renderLibrary() {
     if (a.type === "Texture") {
       const button = tile(a.name, Picture, () =>
         userPatch(captureSelection(),{texture:a.id}),
+        "textures",
       );
       call("asset", a.id).then((data) => {
         if (button.isConnected) {
@@ -790,16 +790,21 @@ function renderLibrary() {
           button.firstChild.replaceWith(img);
         }
       });
-    } else if(a.type==="Model")
-      tile(a.name, Cuboid, async () => {
+    } else if(a.type==="Model"){
+      const button=tile(a.name, Cuboid, async () => {
         const r = await edit("create", {
           kind: "Model",
           asset: a.id,
           name: a.name.slice(0, 64),
         });
         if (r.id) selectId(r.id);
-      });
+      },"models");
+      const thumb=builtinThumbnail(a.id);if(thumb)button.firstChild.replaceWith(thumb);
+    }
   }
+  updateAssets();
 }
 
+import {installWorkspace, updateAssets, filterHierarchy, workspaceState} from "./workspace-shell";
+installWorkspace();
 loop();

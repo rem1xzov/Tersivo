@@ -171,6 +171,13 @@ async function main() {
         rev++;
         return { ok: true, id };
       }
+      if (op === "selectionUpdate") return {ok:true};
+      if (op === "selectionSet") {
+        assert.equal(a.target.revision,rev); assert.equal(a.target.projectId,project.info().id);
+        assert.equal(a.target.sceneId,project.info().current);
+        scene.run("set",{id:a.target.objectId,...a.patch});rev++;selectedWrites++;
+        return {ok:true};
+      }
       if (op === "set") {
         scene.run("set", a);
         rev++;
@@ -200,7 +207,10 @@ async function main() {
     const own = scene.rows().at(-1);
     assert.equal(own.animation.clip, 1);
     assert.equal(own.metalness, 0.74);
-    await ed.click("#studioEvents summary");
+    assert(await ed.locator("#studioEvents").isHidden());
+    await ed.click("#add-component");
+    await ed.click('#component-options [data-component="feedback"]');
+    await ed.waitForSelector("#studioEvents summary");
     await ed.selectOption("#studioWhen", "win");
     await ed.selectOption("#studioParticles", "petals");
     await ed.selectOption("#studioSound", "bell");

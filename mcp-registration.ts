@@ -1,3 +1,4 @@
+import { registerCodex,codexCandidates } from "./codex-registration";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -117,7 +118,7 @@ function run(cli, args, home = os.homedir()) {
     env: localCliEnv(),
     cwd: home,
     windowsHide: true,
-    timeout: 14000,
+    timeout: args.length===1 && args[0]==="--version" ? 3500 : 14000,
     maxBuffer: 512 * 1024,
   });
 }
@@ -268,6 +269,10 @@ export function registerOpen(
   return changed || status(old === undefined ? "registered" : "repaired");
 }
 export async function registerClient(mode: string, file: string, node: string) {
+  if(mode==='codex'||/^codex-repair:[0-9a-f]{20}$/.test(mode)){
+    const home=os.homedir();
+    return registerCodex({candidates:codexCandidates(process.env,home,node), run:(c,a)=>run(c,a,home), node,file,profile:process.env.CODEX_HOME||path.join(home,'.codex'),repairKey:mode.split(':')[1]});
+  }
   const name = mode.startsWith("opencode-repair:") ? "opencode" : mode;
   if (!["opencode", "claude", "codex"].includes(name))
     throw Error("Unknown MCP client.");
@@ -292,40 +297,6 @@ export async function registerClient(mode: string, file: string, node: string) {
       node,
       mode.split(":")[1],
     );
-  }
-  if (name === "codex") {
-    const get = async () => {
-      try {
-        const o = JSON.parse(
-          (await run(cli, ["mcp", "get", "tersivo", "--json"])).stdout,
-        );
-        return o;
-      } catch (e) {
-        if (
-          /No MCP server named ['"]?tersivo|not found.*tersivo|Unknown MCP server ['"]?tersivo/i.test(
-            String(e.stderr || ""),
-          )
-        )
-          return null;
-        throw Error(
-          "Could not inspect the Codex MCP entry. Nothing was changed.",
-        );
-      }
-    };
-    const exact = (o) =>
-      o?.enabled !== false &&
-      o?.transport?.type === "stdio" &&
-      exactCommand(o.transport.command, o.transport.args, file, node);
-    const old = await get();
-    if (old) return status(exact(old) ? "existing" : "different");
-    await run(cli, ["mcp", "add", "tersivo", "--", node, file]).catch(() => {
-      throw Error(
-        "Codex registration failed. Check CLI installation and user configuration.",
-      );
-    });
-    if (!exact(await get()))
-      throw Error("Codex did not confirm the requested configuration.");
-    return status("registered");
   }
   // mcp list/get can health-check unrelated or stale servers. Verify ONLY the user-scoped
   // record written by the official CLI, never log or pass the rest of the profile.

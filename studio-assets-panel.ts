@@ -1,4 +1,5 @@
-import { t, localizeStatic, registerRussian, language } from "./i18n";
+import { guardForm, saveForm, inputTarget, patchSelection } from "./selection-ui";
+import { t, localizeStatic, registerRussian, language, liveText, diagnostic } from "./i18n";
 import { kitCatalog, materialPresets } from "./studio-catalog";
 registerRussian({
   "Animation playback requires an imported model":
@@ -63,6 +64,11 @@ const paths = {
   pine: '<path fill="#9d8163" d="M20 24h4v11h-4z"/><path fill="#446d63" d="M22 10 8 27l14 3 14-4z"/><path fill="#648a77" d="M22 5 11 21l11 3 11-4z"/><path fill="#91ab85" d="m22 1-7 14 7 3 8-3z"/>',
   case: '<path fill="#4a6b71" d="M7 15 24 9l13 5v15l-16 5-14-6z"/><path fill="#6c8c8a" d="m7 15 17-6 13 5-16 6z"/><path fill="#d2a866" d="m11 14 4-1 14 5v13l-3 1V19zM21 10l3-1 13 5-3 1z"/><path fill="none" stroke="#a9bfad" stroke-width="2.5" d="M17 13v-3l7-2 3 2"/>',
 };
+// Show the same authored illustration for a known Field Kit model inside the project browser.
+export function builtinThumbnail(assetId:string) {
+  const item=kitCatalog.find(x=>x.id===assetId);
+  return item ? thumbnail(item.key) : null;
+}
 function thumbnail(k) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   s.setAttribute("viewBox", "0 0 44 38");
@@ -134,8 +140,7 @@ export function addKitButton(
 const $ = (id: string) => document.getElementById(id) as any;
 let signature = "";
 let current,
-  active = false,
-  write;
+  active = false;
 function mount() {
   const preset = document.createElement("label");
   preset.id = "studioSurface";
@@ -148,22 +153,31 @@ function mount() {
   const el = document.createElement("div");
   el.id = "studioInspector";
   el.innerHTML =
-    '<details id="studioAnimation"><summary>Model animation</summary><p id="studioHint"></p><label>Clip<select id="studioClip"></select></label><label>Playback speed<input id="studioSpeed" type="number" min=".1" max="4" step=".1" value="1"></label></details><details id="studioEvents"><summary>Event effects</summary><label>When<select id="studioWhen"><option value="collect">On collection</option><option value="win">On level win</option><option value="lose">On level loss</option></select></label><label>Particles<select id="studioParticles"><option value="none">None</option><option value="sparks">Sparks</option><option value="dust">Dust</option><option value="petals">Petals</option></select></label><label>Sound cue<select id="studioSound"><option value="none">None</option><option value="chime">Chime</option><option value="thump">Thump</option><option value="bell">Bell</option></select></label><label>Volume<input type="range" min="0" max="1" step=".05" id="studioVolume"></label><p id="studioEventHint"></p><button id="studioApply">Apply effects</button> <button id="studioClear">Remove effects</button></details>';
+    '<details id="studioAnimation"><summary>Model animation</summary><p id="studioHint"></p><label>Clip<select id="studioClip"></select></label><label>Playback speed<input id="studioSpeed" type="number" min=".1" max="4" step=".1" value="1"></label></details><details id="studioEvents"><summary>Event effects</summary><form><label>When<select id="studioWhen"><option value="collect">On collection</option><option value="win">On level win</option><option value="lose">On level loss</option></select></label><label>Particles<select id="studioParticles"><option value="none">None</option><option value="sparks">Sparks</option><option value="dust">Dust</option><option value="petals">Petals</option></select></label><label>Sound cue<select id="studioSound"><option value="none">None</option><option value="chime">Chime</option><option value="thump">Thump</option><option value="bell">Bell</option></select></label><label>Volume<input type="range" min="0" max="1" step=".05" id="studioVolume"></label><p id="studioEventHint"></p><button type="submit" id="studioApply">Apply effects</button> <button type="button" id="studioClear">Remove effects</button><output role="status"></output></form></details>';
   $("extra").append(el);
   localizeStatic(el);
+  function report(target, result) {
+    if(target && current?.id===target.objectId && result?.error && $("selectionError"))
+      liveText($("selectionError"),()=>diagnostic(result.error));
+  }
+  async function setField(input, patch) {
+    const target=inputTarget(input);
+    if(!target || target.objectId!==current?.id)return;
+    try{ report(target,await patchSelection(target,patch)); }
+    catch(e){report(target,{error:e});}
+  }
   $("studioPreset").onchange = () => {
     const p = materialPresets.find((p) => p.name === $("studioPreset").value);
     if (p && current && !active) {
       const { name, ...fields } = p;
-      write("set", { id: current.id, ...fields });
+      void setField($("studioPreset"),fields);
       $("studioPreset").value = "";
     }
   };
-  const selectClip = () => {
+  const selectClip = (e) => {
     const speed = $("studioSpeed").valueAsNumber;
     if (current && !active && speed >= 0.1 && speed <= 4)
-      write("set", {
-        id: current.id,
+      void setField(e.currentTarget, {
         animation: { clip: Number($("studioClip").value), speed },
       });
   };
@@ -177,27 +191,27 @@ function mount() {
     $("studioApply").disabled = active || blocked;
   }
   $("studioWhen").onchange = eventHint;
-  $("studioApply").onclick = () => {
-    if (current && !active)
-      write("set", {
-        id: current.id,
-        feedback: {
-          event: $("studioWhen").value,
-          particles: $("studioParticles").value,
-          sound: $("studioSound").value,
-          volume: Number($("studioVolume").value),
-        },
-      });
-  };
-  $("studioClear").onclick = () => {
-    if (current && !active) write("set", { id: current.id, feedback: null });
-  };
+  const form=$("studioEvents").querySelector("form");
+  guardForm(form);
+  async function feedback(remove:boolean) {
+    if(!current?.feedback || active)return;
+    const id=current.id;
+    const patch=remove?{feedback:null}:{feedback:{
+      event:$("studioWhen").value, particles:$("studioParticles").value,
+      sound:$("studioSound").value, volume:Number($("studioVolume").value)
+    }};
+    try{
+      const result=await saveForm(form,id,patch);
+      if(current?.id===id)liveText(form.querySelector("output"),()=>result?.error?diagnostic(result.error):t("Saved"));
+    } catch(e) { if(current?.id===id)liveText(form.querySelector("output"),()=>diagnostic(e)); }
+  }
+  form.onsubmit=e=>{e.preventDefault();void feedback(false);};
+  $("studioClear").onclick=()=>void feedback(true);
 }
-export function studioInspector(row, node, playing, edit) {
+export function studioInspector(row, node, playing) {
   if (!$("studioInspector")) mount();
   current = row;
   active = playing;
-  write = edit;
   const names = node?.userData.clipNames || [],
     next = JSON.stringify([
       language(),
@@ -217,7 +231,7 @@ export function studioInspector(row, node, playing, edit) {
   if (!row) return;
   $("studioSurface").hidden = !!(row.sprite2d || row.tilemap2d);
   $("studioPreset").disabled = playing;
-  $("studioAnimation").hidden = row.kind !== "Model";
+  $("studioAnimation").hidden = row.kind !== "Model" || (!row.animation && !names.length);
   $("studioClip").replaceChildren(
     new Option(t("Rest pose"), "-1"),
     ...names.map((n, i) => new Option(n, String(i))),
@@ -235,11 +249,13 @@ export function studioInspector(row, node, playing, edit) {
         ? "No animation clips"
         : "Loading clips…",
   );
-  $("studioEvents").hidden =
-    !!row.parent ||
-    row.kind === "Group" ||
-    row.kind === "Camera" ||
-    row.kind === "Light";
+  const eventPane=$("studioEvents");
+  if (row.feedback && (eventPane.hidden || eventPane.dataset.id!==String(row.id))) {
+    eventPane.open=true;
+    liveText(eventPane.querySelector("output"),()=>"");
+  }
+  eventPane.dataset.id=String(row.id);
+  eventPane.hidden=!row.feedback;
   const f = row.feedback || {
     event: row.role === "Pickup" ? "collect" : "win",
     particles: "sparks",

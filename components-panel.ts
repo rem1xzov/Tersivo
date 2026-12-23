@@ -24,7 +24,7 @@ registerRussian({
   "Timer label": "Подпись таймера",
   "Door component": "Дверь",
   "Unlock flag": "Флаг открытия",
-  "Attach door": "Добавить дверь",
+  "Apply door": "Применить настройки двери",
   "Remove door": "Убрать дверь",
   "A door uses static physics and opens once its flag is set.":
     "Дверь использует статическую физику и открывается по флагу.",
@@ -99,7 +99,7 @@ function mountDoor() {
   door.id = "door-panel";
   door.innerHTML = `<summary>Door component</summary><form><p>A door uses static physics and opens once its flag is set.</p>
     <label>Unlock flag<input name="flag" maxlength="32" required pattern="[a-zA-Z][a-zA-Z0-9_]{0,31}" placeholder="have_key"></label>
-    <button type="submit">Attach door</button> <button type="button">Remove door</button>
+    <button type="submit">Apply door</button> <button type="button">Remove door</button>
     <output role="status" aria-live="polite"></output></form>`;
   document.getElementById("extra")!.append(door);
   localizeStatic(door);
@@ -143,12 +143,7 @@ function mountDoor() {
 }
 export function syncDoor(row: any, playing: boolean) {
   if (!door) mountDoor();
-  door.hidden =
-    !row ||
-    !!row.parent ||
-    (row.role && row.role !== "None") ||
-    !["Cube", "Sphere", "Model"].includes(row.kind) ||
-    !!row.script;
+  door.hidden = !row?.door;
   if (door.hidden) {
     target = 0;
     signature = "";

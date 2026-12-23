@@ -1,3 +1,4 @@
+import { codexToml,codexMessages } from "./codex-registration";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import {
   StdioClientTransport,
@@ -14,12 +15,13 @@ import { executable, registerClient } from "./mcp-registration";
 export async function connect(mode: string, file: string) {
   if (
     typeof mode !== "string" ||
-    (!["test", "copy", "codex", "opencode", "claude"].includes(mode) &&
-      !/^opencode-repair:[0-9a-f]{20}$/.test(mode))
+    (!["test", "copy", "copyCodex", "codex", "opencode", "claude"].includes(mode) &&
+      !/^(?:codex|opencode)-repair:[0-9a-f]{20}$/.test(mode))
   )
     throw Error("Unknown MCP client.");
   file = ensureBridge(file);
   const node = executable("node")?.exe;
+  if(mode==='copyCodex'){clipboard.writeText(codexToml(node||'node',file));return {code:'copied',message:codexMessages.copied};}
   if (mode === "copy") {
     clipboard.writeText(
       JSON.stringify(

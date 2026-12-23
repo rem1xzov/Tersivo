@@ -144,9 +144,9 @@ const routeTypes = {
           assert(d.okBrand);
           assert(d.rects.port.width >= 400 && d.rects.port.height >= 320);
           assert(d.canvas >= 400);
-          assert(d.rects.agent.x < d.rects.port.x);
+          assert.equal(d.rects.agent.width,0,"agent starts in separate closed dock");
           assert(d.rects.right.x >= d.rects.port.right);
-          assert(d.rects.agent.y >= d.rects.left.bottom);
+          assert(d.rects.library.y >= d.rects.left.bottom, "project dock below hierarchy");
           assert(d.rects.library.y >= d.rects.port.bottom);
           assert(d.rects.play.x >= 0 && d.rects.stop.right <= w);
           assert(d.lastTitle.includes("2"));
@@ -162,8 +162,13 @@ const routeTypes = {
         }
       }
       if (label === "after") {
+        await p.locator("#agentDockTab").click();
         await p.locator("#current").click();
         assert(await p.locator("#settings").isVisible());
+        assert(!(await p.locator("#settings #language").count()),"language belongs in general settings");
+        await p.keyboard.press("Escape");
+        await p.click("#openPreferences");
+        assert(await p.locator("#preferences").isVisible());
         await p.locator("#updateCheck").focus();
         await p.keyboard.press("Shift+Tab");
         await p.keyboard.press("Tab");
@@ -183,6 +188,7 @@ const routeTypes = {
           document.querySelector("#title").textContent.includes("1"),
         );
         // A long generated plan and its JSON must not push approval below a 940x600 window.
+        await p.click("#agentDockTab");
         await p.locator("#prompt").fill("Large scene request. ".repeat(70));
         await p.locator("#ask").click();
         await p.waitForSelector("#apply");

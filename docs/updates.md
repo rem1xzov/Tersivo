@@ -1,5 +1,8 @@
 # Desktop updates (0.0.6+)
 
+**Settings → Updates** checks for releases manually and displays download/install status. Settings is the gear on the main toolbar (or Edit → Preferences, Ctrl+,). Interface language lives in the same editor settings window, not in the agent's model connection dialog. No provider or API key is required.
+
+
 Installed builds check GitHub for a **stable** release after startup and then every six hours while open. Use **Settings → Check for updates** to check immediately. Development builds do not check. No Tersivo account, custom update server or project upload is involved.
 
 - **Windows x64 (NSIS):** A new release appears in the editor. Click **Update and restart** once on a clean, stopped project. Watch the download progress; Tersivo installs and relaunches automatically after it verifies the package. Choose **Install later** during download to defer. Editing the project or starting playback during download also defers installation. When already editing or playing, **Download update** stages the package only. Save and stop before using **Restart and install**. Windows may show its own permission prompt. An ordinary quit does not start installation. If the check or download fails, the current installation remains usable. Older 0.0.5 clients retain their original updater until upgraded.

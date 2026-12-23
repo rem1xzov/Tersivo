@@ -123,6 +123,22 @@ jobs:
           $setup = (Get-Item dist/Tersivo-Setup-*.exe).FullName
           & ./node_modules/.bin/electron.cmd tools/update-feed-smoke.cjs $setup
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Confirm the installed Windows editor registers a genuine local Codex MCP client
+        shell: pwsh
+        run: |
+          # This runs only registration and MCP discovery in an isolated profile.
+          # No login, model request, project prompt or generated code.
+          $cli = Join-Path $env:RUNNER_TEMP 'tersivo-test-codex-cli'
+          New-Item -ItemType Directory -Force $cli | Out-Null
+          npm install --prefix $cli --package-lock --ignore-scripts --no-audit --no-fund '@openai/codex@0.180.0'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $lock = Get-Content (Join-Path $cli 'package-lock.json') -Raw | ConvertFrom-Json
+          if ($lock.packages.'node_modules/@openai/codex'.integrity -ne 'sha512-zzTQhaseqFwVMeOSQmZEsNfdB/WfNwntpu2AQ9LBpolgdCPJswsdPSbjqT4e4jzrUjM/bcNyCtzoVEfk3UUNXA==') { throw 'Unexpected Codex CLI wrapper integrity' }
+          if ($lock.packages.'node_modules/@openai/codex-win32-x64'.integrity -ne 'sha512-d2lvL89PG2IqUOoF66EeGOUP9swhXcXDrjcEUqf0oEwa6jUWbGGpi6pnZWugr4UsqsHNcPgMlA5JnHINRH6g0Q==') { throw 'Unexpected native Windows CLI integrity' }
+          $env:TERSIVO_TEST_CODEX_PACKAGE = Join-Path $cli 'node_modules/@openai/codex'
+          $env:TERSIVO_EXE = (Resolve-Path dist/win-unpacked/Tersivo.exe).Path
+          node tools/codex-connection-smoke.cjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x64

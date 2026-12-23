@@ -111,7 +111,7 @@ const { chromium } = require("playwright");
       "Открыть релиз",
     );
     await page.locator("#updateAction").click();
-    await page.evaluate(() => document.querySelector("#settings").showModal());
+    await page.evaluate(() => document.querySelector("#preferences").showModal());
     await page.locator("#updateCheck").click();
     assert.deepEqual(await page.evaluate(() => window.requests), [
       ["updater", "update"],

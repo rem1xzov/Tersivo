@@ -17,14 +17,39 @@ CHROME_EXECUTABLE="$(command -v google-chrome)" node tools/android-export-test.c
 # Only grant this job's ephemeral account access to the emulator device.
 test -c /dev/kvm || { echo "Android smoke requires a KVM-enabled runner"; exit 1; }
 if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
-printf 'no\n' | avdmanager create avd --name tersivo-release -k "$image" --device pixel --force
-log="${RUNNER_TEMP:-/tmp}/tersivo-emulator.log"
-emulator @tersivo-release -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -accel on -cores 2 -memory 3072 >"$log" 2>&1 &
+# avdmanager (Java) and emulator (native) have different legacy home fallbacks.
+# Pin both tools to one fresh absolute directory; --path is the actual .avd data,
+# not the directory which contains the <name>.ini registration.
+work=$(mktemp -d "$(realpath "${RUNNER_TEMP:-/tmp}")/tersivo-avd.XXXXXXXX")
+export ANDROID_SDK_HOME="$work" ANDROID_USER_HOME="$work/.android"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME" ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+name=tersivo-release
+avd="$ANDROID_AVD_HOME/$name.avd"
+emulator="$sdk/emulator/emulator"
+avdmanager create avd --name "$name" --path "$avd" -k "$image" --device pixel <<<no
+ini="$ANDROID_AVD_HOME/$name.ini"
+test -s "$avd/config.ini" && test -s "$ini" && grep -Fxq "path=$avd" "$ini" || {
+  echo "AVD creation produced missing or mismatched metadata under $ANDROID_AVD_HOME" >&2
+  find "$work" -name '*.ini' -print >&2
+  exit 1
+}
+avds=$("$emulator" -list-avds)
+printf 'Emulator sees AVDs:\n%s\n' "$avds"
+grep -Fxq "$name" <<<"$avds" || { echo "Emulator cannot discover the registered AVD"; exit 1; }
+"$emulator" -accel-check
+log="$work/emulator.log"
+"$emulator" -avd "$name" -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -accel on -cores 2 -memory 3072 >"$log" 2>&1 &
 emu=$!
 export ANDROID_SERIAL=emulator-5554
 cleanup() {
   result=$?
-  if ((result)); then tail -n 100 "$log" || true; timeout 12 adb logcat -d -t 150 || true; fi
+  if ((result)); then
+    tail -n 100 "$log" || true
+    timeout 6 adb devices -l || true
+    timeout 6 adb shell dumpsys webviewupdate | head -n 18 || true
+    timeout 12 adb logcat -d -t 150 || true
+  fi
   timeout 8 adb emu kill >/dev/null 2>&1 || true
   kill "$emu" >/dev/null 2>&1 || true
 }

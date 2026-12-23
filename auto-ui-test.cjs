@@ -125,6 +125,7 @@ async function scenario(browser, lang, width, height) {
     0,
     "external editor work cannot start auto activity",
   );
+  await page.click("#agentDockTab");
   await page.selectOption("#task", "auto");
   await page.fill("#prompt", "Make one collectible and test it.");
   await page.click("#ask");

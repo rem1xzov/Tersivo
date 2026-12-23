@@ -1,0 +1,42 @@
+#component-picker {
+  margin: 10px 0 12px;
+}
+#add-component {
+  width: 100%;
+  min-height: 30px;
+  text-align: center;
+  font-weight: 600;
+}
+#add-component[aria-expanded="true"] {
+  border-color: var(--accent);
+}
+#component-options {
+  display: grid;
+  margin: 4px 0;
+  background: var(--well);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 3px;
+}
+#component-options button {
+  display: grid;
+  gap: 1px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  text-align: left;
+  padding: 6px 8px;
+}
+#component-options button:hover,
+#component-options button:focus-visible {
+  background: var(--active);
+}
+#component-options strong {
+  font-size: 12px;
+}
+#component-options small,
+#component-picker output {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.35;
+}

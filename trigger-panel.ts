@@ -80,11 +80,7 @@ function mount() {
 export function syncTriggerPanel(row: any, playing: boolean) {
   if (!pane) mount();
   syncDoor(row, playing);
-  pane.hidden =
-    !row ||
-    !!row.parent ||
-    !["Cube", "Sphere", "Floor", "Model"].includes(row.kind) ||
-    row.role === "Player";
+  pane.hidden = !row?.trigger;
   if (pane.hidden) {
     target = 0;
     signature = "";

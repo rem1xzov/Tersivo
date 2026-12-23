@@ -1,5 +1,5 @@
 import {guardForm,saveForm} from "./selection-ui";
-import { t, localizeStatic, registerRussian, diagnostic } from "./i18n";
+import { t, localizeStatic, registerRussian, liveText, diagnostic } from "./i18n";
 registerRussian({
   "2D components": "Компоненты 2D",
   "Side camera": "Боковая камера",
@@ -145,8 +145,9 @@ async function write(remove) {
 }
 export function syncComponent2D(row, playing) {
   if (!pane) mount();
-  pane.hidden = !row || !["Camera", "Cube"].includes(row.kind) || !!row.parent;
+  pane.hidden = !(row?.camera2d || row?.sprite2d || row?.tilemap2d);
   if (pane.hidden) {
+    pane.open = false;
     cur = null;
     signature = "";
     return;
@@ -158,14 +159,15 @@ export function syncComponent2D(row, playing) {
     row.tilemap2d,
     playing,
   ]);
+  if(cur?.id !== row.id) pane.open=true;
   cur = row;
   if (sig === signature) return;
   signature = sig;
   const select = q("select");
-  for (const opt of select.options)
-    opt.disabled = (opt.value === "camera") !== (row.kind === "Camera");
+  select.hidden = true;
   select.value =
     row.kind === "Camera" ? "camera" : row.tilemap2d ? "tiles" : "sprite";
+  liveText(q("summary"),()=>t(row.camera2d?"Side camera":row.tilemap2d?"Tile grid":"Sprite atlas"));
   for (const [k, v] of Object.entries({
     height: row.camera2d?.height ?? 8,
     columns: 1,

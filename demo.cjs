@@ -15,6 +15,7 @@ async function demo() {
   try {
     const page = await app.firstWindow();
     await page.waitForSelector("#tree button", { timeout: 10000 });
+    await page.click("#agentDockTab");
     await page.click("#current");
     await page.selectOption("#provider", "Custom");
     await page.fill("#url", "http://127.0.0.1:18849/v1/chat/completions");

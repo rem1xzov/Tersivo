@@ -3,7 +3,7 @@ import { t } from "./i18n";
 
 // Electron's default menu follows the OS, not the editor preference. Keep
 // standard native role shortcuts and handlers while supplying our own labels.
-export function updateNativeMenu() {
+export function updateNativeMenu(openPreferences: () => void) {
   const role = (
     role: Electron.MenuItemConstructorOptions["role"],
     key: string,
@@ -26,6 +26,13 @@ export function updateNativeMenu() {
           role("paste", "Paste"),
           role("delete", "Delete"),
           role("selectAll", "Select all"),
+          separator,
+          {
+            id: "editor-preferences",
+            label: t("Preferences…"),
+            accelerator: "CommandOrControl+,",
+            click: openPreferences,
+          },
         ],
       },
       {

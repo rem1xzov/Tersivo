@@ -3,17 +3,22 @@
   content="default-src 'self';img-src 'self' data: blob:;media-src 'self' data:;connect-src 'self' data: blob:;style-src 'self' 'unsafe-inline'"
 /><title>Tersivo 0.0.8</title>
 <link rel="stylesheet" href="out/view.css" />
-<header>
-  <strong><img width="28" height="28" alt="" src="out/logo.png" /> Tersivo</strong
-  ><button id="new">New</button><button id="open">Open</button
-  ><button id="save">Save</button><button id="undo">Undo</button
-  ><button id="redo">Redo</button> <button id="exportGame">Export</button>
-  <div id="project"></div>
-  <button id="mcp">Connect MCP</button><button id="play">Play</button
-  ><button id="stop">Stop</button>
+<header id="workspaceHeader">
+  <div class="menu-line">
+    <strong class="studio-brand"><img width="17" height="17" alt="" src="out/logo.png">Tersivo</strong>
+    <nav id="editorMenu" aria-label="Editor menu"></nav>
+    <span id="project" title="Current project"></span>
+  </div>
+  <div class="command-line">
+    <div class="file-tools"><button id="new" title="New">New</button><button id="open" title="Open">Open</button><button id="save" title="Save">Save</button>
+    <i class="toolbar-separator" aria-hidden="true"></i><button id="undo" aria-label="Undo" title="Undo">Undo</button><button id="redo" aria-label="Redo" title="Redo">Redo</button></div>
+    <div class="transport"><button id="play" title="Play">Play</button><button id="stop" title="Stop">Stop</button></div>
+    <div class="workspace-tools"><button id="exportGame" title="Export">Export</button><button id="mcp" title="Connect MCP">Connect MCP</button><button id="showAgent" type="button" title="Scene agent">Agent</button><button id="openPreferences" type="button" title="Settings">Settings</button></div>
+  </div>
 </header>
 <aside id="left">
-  <h3>Hierarchy</h3>
+  <h3 class="panel-heading"><span class="tab-glyph" data-symbol="hierarchy"></span>Hierarchy</h3>
+  <div class="search-wrap"><span data-symbol="search"></span><input id="hierarchyFilter" type="search" autocomplete="off" placeholder="Find object" aria-label="Find object"></div>
   <nav>
     <select id="kind">
       <option>Cube</option>
@@ -27,13 +32,6 @@
   <button id="import">Import GLB / GLTF</button>
   <summary>Scene</summary>
   <div id="tree"></div>
-  <div id="tools">
-    <div id="native"></div>
-    <div class="shortcuts">
-      <span><kbd>W</kbd> Move</span><span><kbd>E</kbd> Rotate</span>
-      <span><kbd>R</kbd> Scale</span><span><kbd>F</kbd> Focus selection</span>
-    </div>
-  </div>
 </aside>
 <main>
   <aside id="updateBar" hidden>
@@ -41,8 +39,9 @@
     <progress id="updateProgress" aria-labelledby="updateStatus" max="100" hidden></progress>
     <button id="updateAction" type="button" hidden></button>
   </aside>
+  <div class="scene-tabline"><span class="scene-tab"><i data-symbol="scene"></i><b id="viewportTabLabel">Scene</b></span><span id="mode"></span></div>
   <nav>
-    <span id="mode"></span><button id="translate" class="active">Move</button
+    <button id="translate" class="active">Move</button
     ><button id="rotate">Rotate</button><button id="scale">Scale</button
     ><button id="reset">Reset view</button>
   </nav>
@@ -52,7 +51,7 @@
   </div>
 </main>
 <aside id="right">
-  <h3>Inspector</h3>
+  <h3 class="panel-heading"><span class="tab-glyph" data-symbol="inspector"></span>Inspector</h3>
   <section>
     <div id="title"></div><small id="selectionError" role="status"></small>
     <div id="extra">
@@ -136,8 +135,8 @@
     <button id="remove">Delete object</button>
   </section>
 </aside>
-  <div id="agent">
-    <h3>Scene agent<button type="button" id="expandAgent" title="Expand agent panel" aria-label="Expand agent panel" aria-pressed="false" aria-controls="agentContent"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"/></svg></button><button id="current" title="Provider settings"></button></h3>
+  <div id="agent" hidden>
+    <h3><span data-symbol="agent"></span>Scene agent<button type="button" id="expandAgent" title="Expand agent panel" aria-label="Expand agent panel" aria-pressed="false" aria-controls="agentContent"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"/></svg></button><button id="current" title="Provider settings"></button></h3>
     <section id="agentContent">
       <div class="agent-options">
       <select id="task">
@@ -191,11 +190,20 @@
       ><small id="sharing">Shares scene + prompt</small></div>
     </section>
   </div>
-<dialog id="settings">
+<dialog id="preferences" aria-labelledby="preferencesTitle">
   <form method="dialog"><button>Close</button></form>
-  <h2>Model connection</h2>
+  <h2 id="preferencesTitle">Editor settings</h2>
   <label for="language">Interface language</label>
-  <select id="language"><option value="en" lang="en">English</option><option value="ru" lang="ru">Русский</option></select>
+  <select id="language" aria-describedby="preferencesHint" autofocus>
+    <option value="en" lang="en">English</option><option value="ru" lang="ru">Русский</option>
+  </select>
+  <p id="preferencesHint">Changes apply immediately and are saved on this device.</p>
+  <h3>Updates</h3>
+  <button id="updateCheck" type="button">Check for updates</button>
+</dialog>
+<dialog id="settings" aria-labelledby="providerDialogTitle">
+  <form method="dialog"><button>Close</button></form>
+  <h2 id="providerDialogTitle">Model connection</h2>
   <label>Provider · use the endpoint and model for your region</label
   ><select id="provider"></select>
   <label>API format</label
@@ -214,7 +222,6 @@
     placeholder="Leave empty to keep the saved key"
   />
   <p id="status"></p>
-  <button id="updateCheck" type="button">Check for updates</button>
   <button id="forget">Forget key</button>
   <button id="connect">Save settings</button>
 </dialog>
@@ -231,7 +238,7 @@
   </p>
   <div class="line">
     <button id="test">Test connection</button
-    ><button id="copy">Copy config</button>
+    ><button id="copy">Copy config</button><button id="copyCodex">Copy Codex TOML</button>
   </div>
   <h3>Register with</h3>
   <div class="line">
@@ -271,13 +278,25 @@
   ><button id="sample">Insert example</button>
   <pre id="scriptError"></pre>
 </dialog>
-<footer>
-  <div class="line">
-    <button id="libraryTab" class="selected">Assets</button
-    ><button id="consoleTab">Console</button
-    ><span id="assetHelp">Click to add a model or apply a texture</span>
+<footer id="bottomDock" aria-label="Workspace dock">
+  <div class="line dock-tabs" role="tablist" aria-label="Workspace dock">
+    <button id="libraryTab" class="selected" role="tab" aria-selected="true" aria-controls="projectAssets">Project</button><button id="consoleTab" role="tab" aria-selected="false" aria-controls="log">Console</button><button id="agentDockTab" role="tab" aria-selected="false" aria-controls="agent">Agent</button>
+    <span id="assetHelp">Click to add a model or apply a texture</span>
   </div>
-  <div id="library"></div>
-  <pre id="log" hidden></pre>
+  <div id="projectAssets" role="tabpanel" aria-labelledby="libraryTab">
+    <div class="asset-folders" aria-label="Asset categories">
+      <button data-folder="all" type="button" aria-pressed="true"><i data-symbol="folderOpen"></i>Assets</button>
+      <button data-folder="primitives" type="button" aria-pressed="false"><i data-symbol="folder"></i>Primitives</button>
+      <button data-folder="models" type="button" aria-pressed="false"><i data-symbol="folder"></i>Models</button>
+      <button data-folder="textures" type="button" aria-pressed="false"><i data-symbol="folder"></i>Textures</button>
+    </div>
+    <div class="asset-browser">
+      <div class="asset-browser-bar"><span id="assetPath">Assets</span><div class="asset-search"><i data-symbol="search"></i><input id="assetFilter" type="search" autocomplete="off" placeholder="Find asset" aria-label="Find asset"></div>
+      <button id="assetGrid" aria-label="Grid view" title="Grid view" aria-pressed="true"><i data-symbol="grid"></i></button><button id="assetList" aria-label="List view" title="List view" aria-pressed="false"><i data-symbol="list"></i></button></div>
+      <div id="library"></div><p id="noAssets" hidden></p>
+    </div>
+  </div>
+  <pre id="log" role="tabpanel" aria-labelledby="consoleTab" hidden></pre>
 </footer>
+<div id="workspaceStatus"><span class="status-pip" aria-hidden="true"></span><span id="workspaceState">Edit mode</span><span id="statusSelection"></span><span id="native"></span></div>
 <script src="out/view.js"></script>

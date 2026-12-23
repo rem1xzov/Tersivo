@@ -96,7 +96,7 @@ test("a changing AppImage mount preserves the client registration across updates
     assert.equal(fs.readFileSync(dest, "utf8"), "second");
     if (process.platform !== "win32")
       assert.equal(fs.statSync(dest).mode & 0o777, 0o600);
-    assert.equal(ensureBridge(old, dir, "win32"), old);
+    assert.equal(ensureBridge(old, dir, "win32"), dest);
     assert.deepEqual(fs.readdirSync(dir), ["mcp-bridge.cjs"]);
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });

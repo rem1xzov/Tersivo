@@ -15,16 +15,33 @@ module.exports = async function nativeLocaleTest(app, page) {
       ["ru", "Файл", "Открыть проект", "Открыть"],
       ["en", "File", "Open project", "Open"],
     ]) {
-      await page.click("#current");
+      // Drive the real native menu event after the renderer is listening. Verify
+      // it opens general preferences without exposing model credentials.
+      await app.evaluate(({ Menu }) => {
+        const item =
+          Menu.getApplicationMenu()?.getMenuItemById("editor-preferences");
+        if (!item) throw Error("Preferences command missing");
+        item.click();
+      });
+      await page.locator("#preferences[open]").waitFor();
+      assert.equal(await page.locator("#settings[open]").count(), 0);
       await page.selectOption("#language", locale);
       await page.keyboard.press("Escape");
       await page.evaluate(() => window.call("open")); // sent after language IPC
       const found = await app.evaluate(({ Menu }) => ({
         menu: Menu.getApplicationMenu()?.items[0]?.label,
+        preferences:
+          Menu.getApplicationMenu()?.getMenuItemById("editor-preferences")
+            ?.label,
         title: globalThis.tersivoLastOpen?.title,
         button: globalThis.tersivoLastOpen?.buttonLabel,
       }));
-      assert.deepEqual(found, { menu, title: open, button });
+      assert.deepEqual(found, {
+        menu,
+        preferences: locale === "ru" ? "Настройки…" : "Preferences…",
+        title: open,
+        button,
+      });
     }
   } finally {
     await app.evaluate(({ dialog }) => {

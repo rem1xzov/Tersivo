@@ -75,6 +75,11 @@ const autonomous = createAutonomousAgent({
     scene.batch(actions);revision++;dirty=true;pending=null;askId++;
   },
 });
+function syncNativeMenu() {
+  updateNativeMenu(()=>{
+    if(win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send("editor:preferences");
+  });
+}
 function error(e) {
   errors.push(String(e).slice(0, 300));
   errors = errors.slice(-10);
@@ -201,7 +206,7 @@ async function editorCall(event, op, a) {
     }
     if (op === "uiLanguage") {
       if (a !== "en" && a !== "ru") return { ok:false };
-      if (a !== language()) { setLanguage(a); updateNativeMenu(); }
+      if (a !== language()) { setLanguage(a); syncNativeMenu(); }
       return { ok:true };
     }
     if (op === "updater") {
@@ -328,7 +333,7 @@ async function editorCall(event, op, a) {
         app.isPackaged ? process.resourcesPath : __dirname,
         "mcp.js",
       );
-      return app.isPackaged && process.platform === "linux"
+      return app.isPackaged && ["linux","win32"].includes(process.platform)
         ? ensureBridge(file)
         : file;
     }
@@ -489,7 +494,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else
   app.whenReady().then(async () => {
     setLanguage(detectLanguage(app.getLocale()));
-    updateNativeMenu();
+    syncNativeMenu();
     await initialize();
     const factory = (
       await import(pathToFileURL(path.join(__dirname, "esengine.mjs")).href)
