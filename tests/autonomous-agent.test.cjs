@@ -1,0 +1,321 @@
+const test = require("node:test"),
+  assert = require("node:assert/strict"),
+  fs = require("node:fs"),
+  os = require("node:os"),
+  path = require("node:path"),
+  http = require("node:http");
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tersivo-auto-suite-"));
+require("esbuild").buildSync({
+  stdin: {
+    resolveDir: require("node:path").resolve(__dirname, "../src"),
+    loader: "ts",
+    contents:
+      'export * from "./autonomous-agent";export * from "./autonomous-provider";',
+  },
+  bundle: true,
+  format: "cjs",
+  platform: "node",
+  external: ["koffi"],
+  outfile: tmp + "/bundle.cjs",
+});
+const {
+  createAutonomousAgent,
+  requestPlan,
+  usageOf,
+  LIMITS,
+  checkedConfig,
+} = require(tmp + "/bundle.cjs");
+test.after(() => fs.rmSync(tmp, { force: true, recursive: true }));
+const cfg = {
+  url: "http://127.0.0.1:1234/v1/chat/completions",
+  format: "Chat",
+  model: "fixture",
+  prompt: "Place a blue cube.",
+};
+const steps = [{ keys: ["KeyD"], frames: 45 }],
+  check = { steps, expect: { result: "win", minScore: 1 } },
+  first = {
+    message: "Place a pickup and try walking right.",
+    actions: [
+      { op: "set", id: 2, role: "Player" },
+      {
+        op: "create",
+        kind: "Sphere",
+        name: "Key",
+        role: "Pickup",
+        p: [6, 0.5, 0],
+      },
+    ],
+    test: check,
+  },
+  fix = {
+    message: "Move the unreachable pickup nearer.",
+    actions: [{ op: "set", id: 3, p: [1, 0.5, 0] }],
+  };
+const timer = () => new Promise((r) => setImmediate(r));
+async function at(h, phase) {
+  const deadline = Date.now() + 2500;
+  while (Date.now() < deadline) {
+    const s = h.status();
+    if (s.phase === phase) return s;
+    if (["done", "failed", "stopped"].includes(s.phase))
+      assert.fail(JSON.stringify(s));
+    await timer();
+  }
+  assert.fail("Timeout waiting for " + phase);
+}
+function mock(fn, opts = {}) {
+  let revision = 0,
+    commits = 0,
+    closed = 0,
+    calls = [],
+    rows = [{ id: 2, kind: "Cube", p: [0, 0.5, 0] }];
+  let last;
+  const model = (...args) => {
+    calls.push(args);
+    return fn(...args);
+  };
+  const io = {
+    capture: () => ({ revision, rows: structuredClone(rows) }),
+    unchanged: (b) => b.revision === revision,
+    context: (r) => ({ objects: r }),
+    stage(b) {
+      const copy = structuredClone(b.rows);
+      return {
+        rows: () => copy,
+        batch(actions) {
+          return actions.map((a) => {
+            let row =
+              a.op === "create"
+                ? { id: Math.max(...copy.map((o) => o.id)) + 1 }
+                : copy.find((o) => o.id === a.id);
+            if (!row) throw Error("Missing id");
+            Object.assign(row, a);
+            if (a.op === "create") copy.push(row);
+            return { op: a.op, id: row.id };
+          });
+        },
+        close() {
+          closed++;
+        },
+      };
+    },
+    model,
+    test: (r, expect) => {
+      last = structuredClone(expect);
+      let ok = (r.find((o) => o.id === 3)?.p?.[0] ?? 10) < 3;
+      return {
+        passed: ok,
+        score: ok ? 1 : 0,
+        result: ok ? "win" : "running",
+        checks: { result: ok, minScore: ok },
+        frames: 45,
+      };
+    },
+    commit: (b, a) => {
+      assert.equal(revision, b.revision);
+      commits++;
+      revision++;
+      rows.push({ id: 3, committed: true });
+    },
+    ...opts,
+  };
+  const h = createAutonomousAgent(io);
+  return {
+    h,
+    calls,
+    edit: () => revision++,
+    get commits() {
+      return commits;
+    },
+    get closed() {
+      return closed;
+    },
+    get last() {
+      return last;
+    },
+  };
+}
+test("no mutation before explicit scope review, fixed test survives repair, reported usage and one transaction", async () => {
+  const x = mock(async (c, kind, input, sig, count) => {
+    count({ inputTokens: 80, outputTokens: 20 });
+    return kind === "plan" ? first : fix;
+  });
+  const s = x.h.start(cfg);
+  assert.equal(s.phase, "planning");
+  const review = await at(x.h, "review");
+  assert.equal(x.commits, 0);
+  assert.equal(x.calls.length, 1);
+  assert.deepEqual(review.proposal.scope, {
+    editable: [{ id: 2, fields: ["role"] }],
+    createKinds: ["Sphere"],
+    deleteIds: [],
+  });
+  assert.throws(() => x.h.approve({ id: s.id, revision: 99 }));
+  x.h.approve(s);
+  const done = await at(x.h, "done");
+  assert(done.committed);
+  assert.equal(x.commits, 1);
+  assert.equal(done.history.length, 2);
+  assert.equal(done.history[0].report.passed, false);
+  assert.equal(done.history[1].report.passed, true);
+  assert.deepEqual(x.calls[1][2].test, check);
+  assert.equal(done.usage.outputTokens, 40);
+  assert.equal(done.usage.reportedCalls, 2);
+  assert.equal(done.actionsUsed, 3);
+  assert.equal(x.closed, 2);
+});
+test("outside-scope repairs and changing assertions cannot escape approval or call budgets", async () => {
+  for (const bad of [
+    {
+      message: "modify another field",
+      actions: [{ op: "set", id: 2, name: "untouched" }],
+    },
+    { ...fix, test: { steps, expect: { result: "running" } } },
+    { message: "delete", actions: [{ op: "delete", id: 2 }] },
+  ]) {
+    const x = mock(async (c, k) => (k === "plan" ? first : bad));
+    const s = x.h.start(cfg);
+    await at(x.h, "review");
+    x.h.approve(s);
+    const done = await at(x.h, "failed");
+    assert.equal(x.commits, 0);
+    assert.equal(done.usage.calls, 3);
+    assert.equal(done.committed, false);
+  }
+});
+test("stale revision is refused at review or while waiting for a repair", async () => {
+  for (const late of [false, true]) {
+    let finish;
+    const x = mock(async (c, k) =>
+      k === "plan" ? first : new Promise((r) => (finish = r)),
+    );
+    const s = x.h.start(cfg);
+    await at(x.h, "review");
+    if (!late) x.edit();
+    x.h.approve(s);
+    if (late) {
+      await at(x.h, "repairing");
+      while (!finish) await timer();
+      x.edit();
+      finish(fix);
+    }
+    const f = await at(x.h, "failed");
+    assert.match(f.error, /scene changed/i);
+    assert.equal(x.commits, 0);
+  }
+});
+test("Stop cancels provider, discards staged changes, ignores late response; new run is independent", async () => {
+  let release, sig;
+  const x = mock((c, k, _, s) =>
+    k === "plan"
+      ? first
+      : new Promise((r) => {
+          sig = s;
+          release = r;
+        }),
+  );
+  const a = x.h.start(cfg);
+  await at(x.h, "review");
+  x.h.approve(a);
+  await at(x.h, "repairing");
+  while (!sig) await timer();
+  assert.throws(() => x.h.stop({ id: "stale" }));
+  const stopped = x.h.stop(a);
+  assert(sig.aborted);
+  assert.equal(stopped.phase, "stopped");
+  const b = x.h.start(cfg);
+  release(fix);
+  await at(x.h, "review");
+  assert.equal(x.h.status().id, b.id);
+  assert.equal(x.commits, 0);
+  x.h.stop(b);
+});
+test("requires real assertions, refuses code and caps total actions + response info never leaks original endpoints", async () => {
+  for (const proposed of [
+    { ...first, test: { steps, expect: { result: "running" } } },
+    { ...first, test: { steps, expect: { minScore: 0 } } },
+    { ...first, actions: [{ op: "set", id: 2, script: "self.p[0]++" }] },
+    { ...first, actions: [{ op: "create", kind: "Cube", shell: "wrong" }] },
+  ]) {
+    const x = mock(() => proposed);
+    x.h.start(cfg);
+    assert.equal((await at(x.h, "failed")).committed, false);
+  }
+  const tooMany = {
+    ...first,
+    actions: Array.from({ length: 25 }, () => first.actions[0]),
+  };
+  const x = mock((c, k) => (k === "plan" ? tooMany : fix));
+  const s = x.h.start(cfg);
+  await at(x.h, "review");
+  x.h.approve(s);
+  assert((await at(x.h, "failed")).actionsUsed <= 25);
+  assert.equal(x.commits, 0);
+  assert.throws(() => checkedConfig({ ...cfg, url: "http://example.test" }));
+});
+test("all three actual HTTP formats enforce output caps, report provider usage and use non-streaming bounded JSON", async () => {
+  const seen = [];
+  const server = http.createServer(async (req, res) => {
+    let b = "";
+    for await (const p of req) b += p;
+    const data = JSON.parse(b);
+    seen.push({ data, headers: req.headers });
+    let out = {};
+    const value =
+      "\x60\x60\x60json\n" + JSON.stringify(first) + "\n\x60\x60\x60";
+    if (req.url === "/m")
+      out = {
+        content: [{ type: "text", text: value }],
+        usage: { input_tokens: 10, output_tokens: 8 },
+      };
+    else if (req.url === "/r")
+      out = {
+        output: [
+          { type: "message", content: [{ type: "output_text", text: value }] },
+        ],
+        usage: { input_tokens: 10, output_tokens: 8 },
+      };
+    else
+      out = {
+        choices: [{ message: { content: value } }],
+        usage: { prompt_tokens: 10, completion_tokens: 8 },
+      };
+    res.end(JSON.stringify(out));
+  });
+  await new Promise((ok, no) => {
+    server.once("error", no);
+    server.listen(0, "127.0.0.1", ok);
+  });
+  try {
+    for (const [format, p] of [
+      ["Chat", "c"],
+      ["Responses", "r"],
+      ["Anthropic", "m"],
+    ]) {
+      let usage;
+      const parsed = await requestPlan(
+        {
+          ...cfg,
+          format,
+          url: "http://127.0.0.1:" + server.address().port + "/" + p,
+        },
+        "plan",
+        { request: "Go" },
+        new AbortController().signal,
+        (x) => (usage = x),
+        () => "fixture-key",
+      );
+      assert.deepEqual(parsed, first);
+      assert.deepEqual(usage, { inputTokens: 10, outputTokens: 8 });
+    }
+    assert.equal(seen[0].data.max_tokens, LIMITS.outputPerCall);
+    assert.equal(seen[1].data.max_output_tokens, LIMITS.outputPerCall);
+    assert.equal(seen[1].data.store, false);
+    assert.equal(seen[2].headers["x-api-key"], "fixture-key");
+    assert.equal(seen[2].data.max_tokens, LIMITS.outputPerCall);
+    assert.equal(usageOf({}), null);
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});

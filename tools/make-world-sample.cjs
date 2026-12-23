@@ -3,7 +3,7 @@ const es=require("esbuild"),fs=require("fs"),path=require("path"),os=require("os
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"willow-sample-"));
 try {
 const target=path.join(tmp,"kit.cjs");
-es.buildSync({stdin:{contents:'export {expandPlaces} from "./semantic-catalog";export {attachWorldAssets} from "./world-assets";',resolveDir:process.cwd()},platform:"node",bundle:true,outfile:target});
+es.buildSync({stdin:{contents:'export {expandPlaces} from "./semantic-catalog";export {attachWorldAssets} from "./world-assets";',resolveDir:path.resolve("src")},platform:"node",bundle:true,outfile:target});
 const {expandPlaces,attachWorldAssets}=require(target);
 const place=(key,name,p,size=1,yaw=0,opt={})=>({op:"place",key,name,p,size,yaw,...opt});
 const stone=(n,x,z,yaw)=>({op:"create",kind:"Cube",name:"Flagstone "+n,p:[x,.057,z],s:[.62,.045,.32],r:[0,yaw,0],body:"Static",color:"#b9ad87"});
@@ -23,6 +23,6 @@ stone(1,-.28,1.39,-6),stone(2,-.14,1.81,-13),stone(3,.04,2.26,-22),stone(4,.23,2
 {op:"create",kind:"Camera",name:"Clearing overlook",p:[5.9,5.5,9.8],r:[-22,31,0]},
 {op:"create",kind:"Light",name:"Late afternoon",p:[-4.1,7.2,5.8],light:"Directional",intensity:2.55,color:"#fff0ce"}]};
 const actions=expandPlaces(plan.actions),objects=actions.map(({op,...row},i)=>({id:i+1,p:[0,0,0],r:[0,0,0],s:[1,1,1],...row}));
-fs.writeFileSync("world-pack/willow-crossing.plan.json",JSON.stringify(plan,null,2)+"\n");
+fs.writeFileSync("assets/world-pack/willow-crossing.plan.json",JSON.stringify(plan,null,2)+"\n");
 fs.writeFileSync("samples/WillowCrossing.tersivo",JSON.stringify({version:3,id:'f0d0a11d-3309-4775-98cd-4ac2d0b2a954',title:'Willow Crossing',menu:false,current:'village',start:'village',levels:[{id:'village',name:'Willow Crossing',objects,next:null,music:null}],prefabs:[],assets:attachWorldAssets({},actions)},null,2)+"\n");
 } finally{fs.rmSync(tmp,{recursive:true,force:true});}

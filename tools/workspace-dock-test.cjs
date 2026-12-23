@@ -8,7 +8,7 @@ const assert = require("node:assert/strict"),
 const root = path.join(__dirname, ".."),
   shots = process.env.SCREENSHOT_DIR;
 async function go() {
-  const { core, tmp, Project } = await require("../project-test.cjs").setup();
+  const { core, tmp, Project } = await require("../tests/project-test.cjs").setup();
   const project = new Project(
     core,
     JSON.parse(

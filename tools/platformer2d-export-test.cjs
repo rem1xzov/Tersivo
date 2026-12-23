@@ -24,7 +24,7 @@ async function test() {
     require("esbuild").buildSync({
       stdin: {
         contents: `export * from './export'; export {initialize} from './simulation'`,
-        resolveDir: root,
+        resolveDir: path.join(root,"src"),
       },
       platform: "node",
       bundle: true,

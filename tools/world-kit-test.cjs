@@ -1,11 +1,11 @@
 // Exercise the real transport with local fetch fixture (no external provider) and native WASM scene.
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),es=require("esbuild");
-const fixture=require("../world-pack/willow-crossing.plan.json");
+const fixture=require("../assets/world-pack/willow-crossing.plan.json");
 async function run(){
- const {core,Project,setup,saveProjectDocument,tmp}=await require("../project-test.cjs").setup();
+ const {core,Project,setup,saveProjectDocument,tmp}=await require("../tests/project-test.cjs").setup();
  let p,preview,restored;const oldFetch=globalThis.fetch;
  try{
- const lib=path.join(tmp,"kit-api.cjs");es.buildSync({stdin:{contents:'export {agent} from "./agent";export {worldAsset,worldCatalog} from "./world-assets";export {expandPlaces} from "./semantic-catalog";export {editContext,batch} from "./harness";export {loadAsset} from "./assets";',resolveDir:path.resolve(__dirname,"..")},platform:"node",bundle:true,external:["electron","koffi"],outfile:lib});
+ const lib=path.join(tmp,"kit-api.cjs");es.buildSync({stdin:{contents:'export {agent} from "./agent";export {worldAsset,worldCatalog} from "./world-assets";export {expandPlaces} from "./semantic-catalog";export {editContext,batch} from "./harness";export {loadAsset} from "./assets";',resolveDir:path.resolve(__dirname,"../src")},platform:"node",bundle:true,external:["electron","koffi"],outfile:lib});
  const {agent,worldAsset,worldCatalog,expandPlaces,editContext,batch,loadAsset}=require(lib);
  const find=key=>worldCatalog.find(x=>x.key===key);
  assert.equal(worldCatalog.length,11);assert.throws(()=>worldAsset("not-a-builtin"));

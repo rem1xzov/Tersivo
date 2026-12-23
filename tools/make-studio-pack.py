@@ -2,7 +2,7 @@
 Run: python3 tools/make-studio-pack.py. No dependencies, downloads, or Blender needed."""
 import base64, json, math, struct
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1]/"studio-pack"
+ROOT=Path(__file__).resolve().parents[1]/"assets/studio-pack"
 class Kit:
     def __init__(self):
         self.binary=bytearray(); self.meshes={}; self.materials={}

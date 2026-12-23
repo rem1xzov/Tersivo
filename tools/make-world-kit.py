@@ -5,7 +5,7 @@ Geometry is joined by material to bound the draw calls even in a grove of many t
 from pathlib import Path
 import math, struct, random, json,base64
 from collections import defaultdict
-DIR=Path(__file__).resolve().parents[1]/'world-pack'
+DIR=Path(__file__).resolve().parents[1]/'assets/world-pack'
 def sub(a,b):return tuple(x-y for x,y in zip(a,b))
 def dot(a,b):return sum(x*y for x,y in zip(a,b))
 def cross(a,b):return (a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])

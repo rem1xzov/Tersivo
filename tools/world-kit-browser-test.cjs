@@ -1,7 +1,7 @@
 const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict"),{chromium}=require("playwright"),{pathToFileURL}=require("node:url");
 const root=path.join(__dirname,".."),shot=process.env.TERSIVO_WORLD_SHOTS;
 async function run(){
- const {Project,core,tmp,out,exportGame}=await require("../project-test.cjs").setup();
+ const {Project,core,tmp,out,exportGame}=await require("../tests/project-test.cjs").setup();
  let p,browser;try{
  const sample=JSON.parse(fs.readFileSync(path.join(root,"samples/WillowCrossing.tersivo")));
  p=new Project(core,sample);

@@ -11,7 +11,7 @@
 
 # Tersivo 0.0.7 verification
 
-- Local Linux: `npm run build`, `npm run test:core`, `CHROME_EXECUTABLE=... npm run test:viewport`, and `CHROME_EXECUTABLE=... node workbench-test.cjs` passed on the integrated source. This includes all older regression sets and both actual exported games, not just parsing a sample.
+- Local Linux: `npm run build`, `npm run test:core`, `CHROME_EXECUTABLE=... npm run test:viewport`, and `CHROME_EXECUTABLE=... node tests/workbench-test.cjs` passed on the integrated source. This includes all older regression sets and both actual exported games, not just parsing a sample.
 - The autonomous regression uses real native C++/WASM entities and fixed-step gameplay. A deterministic loopback provider first makes an unreachable pickup, receives the failed test result, repairs the pickup, then passes the same test. Undo restores the original scene. Transport/state tests exercise all three provider formats, cancellation and authorization. This is not a benchmark of any commercial model.
 - In actual Chromium: TwinBeacons started, won the first level, switched and decoded the embedded WAV, resumed the second level after reload, paused, and won. RailRunner rendered a side-view WebGL frame, collected all three items, won, restarted and made zero external network requests. Separate tests check the editor panels in English/Russian, idle drawing and reduced-motion behavior.
 - Plugins: the offline helper created fresh 2D and 3D files without the editor, refused to overwrite an existing one, and both customized projects were then loaded into the real Project/WASM registry and played to a win. Both live launcher configurations were exercised on stdio transports with a fixture editor. Real Codex/Claude client install and metadata-handshake checks were performed in disposable profiles without model accounts or model prompts; installability is not a claim about a particular LLM's success at building games.
@@ -37,12 +37,12 @@ The Windows package passed the game test. The regression suite also exercised MC
 
 - Run `npm test` with the editor closed. Run `npm run test:game` with Chrome installed. Set TERSIVO_EXE to the packaged executable to test distribution builds. Each export test creates a fresh game directory under the temporary folder.
 - With TEST_CONNECT=1 the game test registers the bridge with temporary CODEX_HOME and XDG_CONFIG_HOME directories. Codex registration was verified by checking the generated TOML. With OPENCODE_EXE set, OpenCode reported Tersivo connected. Claude Code was not installed or tested.
-- A real local Qwen2.5-1.5B-Instruct Q4_K_M model via llama.cpp answered the Russian request shown below. The model chose parameters. Tersivo generated a 12-action plan and applied it after review. demo.cjs expects that server on 127.0.0.1 port 18849 and writes the Orbit project and both exports. Model weights and the server are not bundled. The resulting Windows and HTML games each progressed from 0/6 to 1/6 and restarted.
+- A real local Qwen2.5-1.5B-Instruct Q4_K_M model via llama.cpp answered the Russian request shown below. The model chose parameters. Tersivo generated a 12-action plan and applied it after review. tools/demo.cjs expects that server on 127.0.0.1 port 18849 and writes the Orbit project and both exports. Model weights and the server are not bundled. The resulting Windows and HTML games each progressed from 0/6 to 1/6 and restarted.
 - The previous debug WASM included local build paths. Installers for 0.0.2 and 0.0.3 have been withdrawn. The new release uses a Release build with path remapping. The extracted app archive, bridge and sample project and game data passed local username checks in ASCII and UTF-16. The build rejects local path matches in its output.
 
-![Waiting](waiting.png) ![Qwen answer](answer.png)
+![Waiting](docs/screenshots/waiting.png) ![Qwen answer](docs/screenshots/answer.png)
 
-![Generated game](agent-game.png)
+![Generated game](docs/screenshots/agent-game.png)
 
 ## Earlier releases
 
@@ -50,7 +50,7 @@ The Windows package passed the game test. The regression suite also exercised MC
 
 The Windows package passed the existing integration suite and features.cjs. The test generates an icosahedron GLB and a torus GLTF with a separate BIN buffer. It imports both models, assigns the Tersivo PNG as a cube texture, groups the models, sets materials and directional lighting through MCP and saves a portable example. After New and Open, all three resources and group relationships remained. Visual inspection confirmed both meshes and the logo texture. During Play the dynamic sphere fell from Y=3 to Y=0.499998. Contact IDs included the floor and sphere. Stop restored Y=3. The console reported no errors.
 
-![Imported models after reopening](gallery.png)
+![Imported models after reopening](docs/screenshots/gallery.png)
 
 The seven-size ICO is generated from logo.svg. Windows icon extraction confirmed the custom mark on both the packaged Tersivo executable and the NSIS installer. The app is unsigned.
 
@@ -72,11 +72,11 @@ The downloaded archive had no Git metadata. Its package version was 0.137.0. Git
 - Tersivo E2E passed. The agent changed the cube X from 0 to 0.75, Save wrote a real temporary project, New reset X, Open restored X. Play advanced 40 frames in the first run. Stop restored rotation. The error list was empty. Visual inspection confirmed the lit cube, floor, shadow, grid and camera change. NSIS packaging succeeded. The unpacked Windows executable returned four entities. Installation and a version-to-version update remain untested.
 
 ### Before MCP edit
-![Before](before.png)
+![Before](docs/screenshots/before.png)
 ### After reload
-![After](editor.png)
+![After](docs/screenshots/editor.png)
 ### During Play
-![Playback](play.png)
+![Playback](docs/screenshots/play.png)
 
 ## C++ and WebAssembly follow-up
 
@@ -97,9 +97,9 @@ $env:ESENGINE_WASM_DIR="$pwd/build/wasm/web/sdk"
 cd sdk
 node ../node_modules/vitest/vitest.mjs run --maxWorkers=3 --minWorkers=1 tests/commands-world-lifetime.test.ts tests/despawn-world-lifetime.test.ts tests/world.test.ts
 cd ../..
-node headless.cjs
+node tools/headless.cjs
 ```
 
 ## 0.0.9 regression checks
 
-`node --test chat-memory-test.cjs` covers storage, save/reopen, independent project/chat identity, bounded history, redaction and actual localhost Chat/Anthropic/Responses fixture requests. `chat-editor-e2e.cjs` runs in the packaged editor gate. `tools/agent-chat-test.cjs` exercises the shipped Chromium renderer at 1440×900 EN and 940×600 RU with real project/WASM scene data, test IPC and deterministic provider responses. `tools/world-kit-test.cjs` tests actual embedded assets and transactional placement/save/reopen/undo; `tools/world-kit-browser-test.cjs` verifies the actual editable and offline exported WebGL scene, with no network. `mcp-verification-test.cjs` covers the shipped localized dialog with fixture IPC. The README gallery is the actual Willow Crossing editor, generated by `TERSIVO_WORLD_SHOTS=<dir> node tools/world-kit-browser-test.cjs`. These local tests do not represent a live billable DeepSeek request or a user's own PC; the release workflow separately requires the native Windows MCP check and Android emulator gameplay.
+`node --test tests/chat-memory-test.cjs` covers storage, save/reopen, independent project/chat identity, bounded history, redaction and actual localhost Chat/Anthropic/Responses fixture requests. `tests/chat-editor-e2e.cjs` runs in the packaged editor gate. `tools/agent-chat-test.cjs` exercises the shipped Chromium renderer at 1440×900 EN and 940×600 RU with real project/WASM scene data, test IPC and deterministic provider responses. `tools/world-kit-test.cjs` tests actual embedded assets and transactional placement/save/reopen/undo; `tools/world-kit-browser-test.cjs` verifies the actual editable and offline exported WebGL scene, with no network. `tests/mcp-verification-test.cjs` covers the shipped localized dialog with fixture IPC. The README gallery is the actual Willow Crossing editor, generated by `TERSIVO_WORLD_SHOTS=<dir> node tools/world-kit-browser-test.cjs`. These local tests do not represent a live billable DeepSeek request or a user's own PC; the release workflow separately requires the native Windows MCP check and Android emulator gameplay.

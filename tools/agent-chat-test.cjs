@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),es=require('esbuild'),{chromium}=require('playwright'),{pathToFileURL}=require('url');
 const root=path.join(__dirname,'..'),sample=process.env.CHAT_SAMPLE||'WindwardStation';
-(async()=>{const {Project,core,tmp}=await require('../project-test.cjs').setup(),p=new Project(core,JSON.parse(fs.readFileSync(path.join(root,'samples',sample+'.tersivo')))),file=path.join(tmp,'chat.cjs');
-es.buildSync({entryPoints:[process.env.TERSIVO_CHAT_STORE||path.join(root,'chat-memory.ts')],platform:'node',bundle:true,outfile:file});
+(async()=>{const {Project,core,tmp}=await require('../tests/project-test.cjs').setup(),p=new Project(core,JSON.parse(fs.readFileSync(path.join(root,'samples',sample+'.tersivo')))),file=path.join(tmp,'chat.cjs');
+es.buildSync({entryPoints:[process.env.TERSIVO_CHAT_STORE||path.join(root,'src/chat-memory.ts')],platform:'node',bundle:true,outfile:file});
 const {chatStore}=require(file),browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE||undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try{for(const [width,height,lang] of [[1440,900,'en'],[940,600,'ru']]){
 const id=p.info().id,dir=path.join(tmp,'profile-'+lang),sceneId=p.info().current,ru=lang==='ru',ctx={sceneId,scope:'scene',endpoint:'https://fixture.invalid'},proj=path.join(tmp,'Example.tersivo');

@@ -13,7 +13,7 @@ for (const [i, [key, name]] of [
   const id = "eb38e6b0-8666-4c44-849b-a5fa25ce8a0" + (i + 1);
   ids[key] = id;
   const doc = JSON.parse(
-    fs.readFileSync(path.join(root, "studio-pack", key + ".gltf.json"), "utf8"),
+    fs.readFileSync(path.join(root, "assets/studio-pack", key + ".gltf.json"), "utf8"),
   );
   assets[id] = {
     type: "Model",

@@ -33,6 +33,6 @@ Set `trigger` to `null` to clear it. A radius of 0.1–100 is supported. Set `on
 
 Zones sample the player's center after simulation steps. Starting inside counts as entering on the first step, but a leave rule needs an observed inside→outside crossing. A locked trigger does **not** spend itself; leave and reenter once you have the flag. Requirements use flags from the start of the trigger pass, so overlapping zones cannot create order-dependent unlocks. If several zones show an objective in the same step, the highest object ID wins; a loss takes precedence over a simultaneous win.
 
-`node gameplay-test.cjs` checks this sample, overlapping and repeated rules, reset, invalid data and compatibility with older collection games.
+`node tests/gameplay-test.cjs` checks this sample, overlapping and repeated rules, reset, invalid data and compatibility with older collection games.
 
 **Generate game** can also design a checkpoint route: ask “Make a game where I touch a key, a switch and finally the exit, in that order.” The model supplies 2–6 named, colored positions and objective text. The editor validates spacing, then builds ordinary, editable scene triggers. This is a second supported generation format, not a promise of arbitrary game generation.

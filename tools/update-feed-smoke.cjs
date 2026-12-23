@@ -12,7 +12,7 @@ const { NsisUpdater } = require("electron-updater");
 const {
   ElectronHttpExecutor,
 } = require("electron-updater/out/electronHttpExecutor");
-const { createUpdates } = require("../updates.cjs");
+const { createUpdates } = require("../src/updates.cjs");
 const native = !!process.versions.electron;
 async function verify() {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "tersivo-update-feed-"));

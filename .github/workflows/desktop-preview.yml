@@ -4,7 +4,7 @@ name: Desktop release
 on:
   workflow_dispatch:
   push:
-    branches: ['release/v*']
+    branches: ['release/v*', 'maintenance/*']
 permissions:
   contents: read
 concurrency:
@@ -22,7 +22,7 @@ jobs:
         with:
           node-version: '24'
       - name: Confirm release branch matches the source version
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/v')
         shell: bash
         run: |
           set -euo pipefail
@@ -40,7 +40,7 @@ jobs:
           npm run build
           npm run test:core
           CHROME_EXECUTABLE="$(command -v google-chrome)" npm run test:viewport
-          CHROME_EXECUTABLE="$(command -v google-chrome)" node workbench-test.cjs
+          CHROME_EXECUTABLE="$(command -v google-chrome)" node tests/workbench-test.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: shared-editor-bundles

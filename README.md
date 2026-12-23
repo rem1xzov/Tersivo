@@ -1,4 +1,4 @@
-<img src="logo.svg" width="72" alt="Tersivo logo">
+<img src="assets/logo.svg" width="72" alt="Tersivo logo">
 
 # Tersivo 0.0.9
 
@@ -6,7 +6,7 @@
 
 A local Windows and Linux scene editor for people and text agents. The TypeScript ECS connects directly to the Estella C++ registry compiled to WebAssembly. It owns entity lifetimes and transform components. Three.js draws the viewport. The upstream C++ and C sources are pinned as a Git submodule.
 
-![Willow Crossing open in Tersivo, with the hierarchy, 3D viewport, inspector and project assets visible](gallery.png)
+![Willow Crossing open in Tersivo, with the hierarchy, 3D viewport, inspector and project assets visible](docs/screenshots/gallery.png)
 
 *Willow Crossing sample in the actual editor renderer. [How the screenshot and release were verified](VERIFY.md).*
 
@@ -54,7 +54,7 @@ The mutable XYZ arrays are self.p, self.r and self.s. dt and time are in seconds
 
 Stop playback and select Export. Android project writes an offline WebView game project; Android debug APK additionally requires JDK 17+ and Android SDK Platform 35 / Build Tools 35.0.0 on the exporting desktop. The debug package uses a temporary development key; use your own signing identity and release configuration to distribute store updates. HTML5 writes a local index.html with an embedded player. Windows EXE writes Game.exe **and required runtime files**. Distribute the complete folder including notices. Both use the same TypeScript simulation, QuickJS, Three.js and cannon-es. Export bundles the project’s levels and referenced assets, and does not ship the editor, API credentials or MCP server. Assets referenced by the project and source scripts are readable. R restarts an exported game.
 
-![Orbit in Play](agent-game.png)
+![Orbit in Play](docs/screenshots/agent-game.png)
 
 ## Models, materials and simulation
 
@@ -73,12 +73,12 @@ In addition to the autonomous mode above, two manual modes are available:
 
 **Edit scene** sends your request and a bounded scene summary to the endpoint you chose. **Generate game** sends the game brief, not a full scene dump. Existing chats can add bounded matching prior turns; a new chat starts without them. Ask for a collection game (ring, cross or zigzag) or an ordered checkpoint quest, such as “touch the key, then the switch, then the exit.” The second format supports 2–6 named checkpoints and produces editable triggers rather than a fixed script. Neither format generates arbitrary games. Review the actions before replacing your scene; a single Undo restores the previous scene. See the [agent guide](HARNESS.md) for what is sent and how the optional retry works.
 
-![Waiting for a local model](waiting.png) ![Qwen reply](answer.png)
+![Waiting for a local model](docs/screenshots/waiting.png) ![Qwen reply](docs/screenshots/answer.png)
 
 
 Click the model button in Scene agent. Pick DeepSeek, Qwen, OpenAI, Anthropic, Gemini, Kimi, GLM or Custom. Confirm the full request URL and model identifier with your provider. Defaults are editable examples and depend on region and account access. For Qwen use the endpoint assigned to your workspace. ChatGPT subscriptions are separate from API access.
 
-![Model connection](settings.png)
+![Model connection](docs/screenshots/settings.png)
 
 The three supported protocols are OpenAI Chat Completions, OpenAI Responses and Anthropic Messages. Compatible gateways can route to other models. Use HTTPS or a loopback HTTP endpoint. Keys are stored per endpoint in Windows Credential Manager or the Linux desktop Secret Service. Forget key removes that entry. Never put secrets in a URL. Model settings are stored locally. Inspect the proposed JSON before Apply plan. The model has no shell or file access. Plans are limited to 25 actions, and a scene edit invalidates pending plans. Small local models may need explicit JSON instructions.
 
@@ -110,7 +110,7 @@ npm run build
 npm start
 ```
 
-For an unpacked SDK checkout set `$env:TERSIVO_CORE` to its root before building. Close existing Tersivo instances before `npm test`. The test uses Playwright, Electron and a stdio MCP client. It replaces only the two native file pickers with a temporary path and writes screenshots in the working directory. Run `node example.cjs` for the upstream ecs-basics setup system in isolation. Run `npm run pack` for the NSIS installer. Publish the installer, matching blockmap and latest.yml together in a stable GitHub release tagged vX.Y.Z. Use the filenames in latest.yml.
+For an unpacked SDK checkout set `$env:TERSIVO_CORE` to its root before building. Close existing Tersivo instances before `npm test`. The test uses Playwright, Electron and a stdio MCP client. It replaces only the two native file pickers with a temporary path and writes screenshots under `test-artifacts/`. Run `node tools/example.cjs` for the upstream ecs-basics setup system in isolation. Run `npm run pack` for the NSIS installer. Publish the installer, matching blockmap and latest.yml together in a stable GitHub release tagged vX.Y.Z. Use the filenames in latest.yml.
 
 ## Agent connection
 
@@ -118,7 +118,7 @@ For an unpacked SDK checkout set `$env:TERSIVO_CORE` to its root before building
 
 Open Connect MCP and click Test connection. Tersivo starts a local stdio client, lists tools and reads live scene state through the bridge. Node 24 is required. Choose Codex or Claude Code to register with an installed native CLI, or OpenCode to add a local entry to its user JSON/JSONC settings. Restart the client to load changes. Existing entries are preserved. For other stdio clients, Copy config generates the correct path for your machine. Keep Tersivo open while using the client. Only connect trusted clients. Clients may inspect scripts and edit the active project.
 
-![MCP verification](mcp.png)
+![MCP verification](docs/screenshots/mcp.png)
 
 See [the harness guide](HARNESS.md) for the additional `scene_query`, `apply_batch`, and `playtest` tools.
 
@@ -137,9 +137,25 @@ See [the harness guide](HARNESS.md) for the additional `scene_query`, `apply_bat
 
 Kinds are Cube, Sphere, Floor, Camera, Light, Group and Model. Both agent plans and MCP create/set accept role, speed, script, name, parent (ID or null), color (#rrggbb), metalness, roughness, texture (UUID or null), intensity, light, body, mass and bounce. Use asset with a model UUID to instantiate an existing import. The model receives asset metadata and recent collisions. Binary assets stay local. Rotation uses degrees in YXZ order. IDs are local to the active world. Read state after opening a file. External project-file requests require human approval and use native local file dialogs; clients cannot choose arbitrary paths.
 
+## Repository layout
+
+| Directory | Contents |
+| --- | --- |
+| `src/` | TypeScript editor, game runtime, agent, MCP, styles and native helpers |
+| `engine/` | Pinned upstream C++ / WASM engine submodule (Apache-2.0) |
+| `assets/` | Original logo and procedural model packs |
+| `samples/` | Editable example games |
+| `plugins/` | Codex/Claude plugin and standalone MCP bridge |
+| `tests/` | Unit, integration and editor regression tests |
+| `tools/` | Build, packaging, asset generation and platform smoke scripts |
+| `docs/` | Guides, release notes and screenshots |
+| `.github/` | Native Windows, Linux and Android CI |
+
+Run the existing `npm run build`, `npm start`, `npm run test:core` and `npm run test:viewport` commands from the repository root. The root keeps the Electron entry HTML/preload, manifests and licenses. Generated `out/`, `dist/`, `test-artifacts/` and `release-assets/` are ignored. Maintenance branches run the same platform checks without publishing or changing the updater feed.
+
 ## Architecture and limits
 
-- scene.ts owns a World backed by a C++ Registry and native Transform components. Editor IDs, names and Euler angles remain in TypeScript. main.ts shares that world between Electron IPC and a loopback service. view.ts renders snapshots. mcp.ts adapts stdio requests to the running editor via a random bearer token under the current user profile. Only connect trusted clients running as your user.
+- src/scene.ts owns a World backed by a C++ Registry and native Transform components. Editor IDs, names and Euler angles remain in TypeScript. src/main.ts shares that world between Electron IPC and a loopback service. src/view.ts renders snapshots. src/mcp.ts adapts stdio requests to the running editor via a random bearer token under the current user profile. Only connect trusted clients running as your user.
 - A project has up to 24 levels, 2,000 objects per level and 10,000 objects overall. There is one active edit scene. Large projects are not automatically high-performance; use filtered, paginated queries for text clients. Side-view 2D uses sprites, atlas animation and a platformer collision grid. Camera scale and directional light rotation have no effect. The preview rotates cubes. Save before closing.
 - Current limits include unsigned desktop installers, approximate colliders, no full mesh-aware spatial reasoning for imported models, and no general DCC or mobile editor.
 

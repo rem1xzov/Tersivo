@@ -10,7 +10,7 @@ const root = path.join(__dirname, ".."),
   shot = process.env.TERSIVO_STUDIO_SHOTS;
 async function main() {
   const { core, tmp, out, Project, exportGame } =
-    await require("../project-test.cjs").setup();
+    await require("../tests/project-test.cjs").setup();
   let browser, project;
   try {
     const doc = JSON.parse(
@@ -37,7 +37,7 @@ async function main() {
       stdin: {
         contents:
           'import {makeNode,stepModel,disposeNode} from "./visuals";globalThis.checkClip=async row=>{const n=await new Promise((ok,fail)=>{let mesh=makeNode(row,()=>ok(mesh));setTimeout(()=>fail(Error("load timed out")),5000)});const rotor=n.getObjectByName("Rotor"),at=t=>{stepModel(n,t);return rotor.quaternion.toArray().map(x=>+x.toFixed(5))};const out={clips:n.userData.clipNames,poses:[at(0),at(.8),at(.8),at(0)]};disposeNode(n);return out};',
-        resolveDir: root,
+        resolveDir: path.join(root,"src"),
       },
       platform: "browser",
       bundle: true,

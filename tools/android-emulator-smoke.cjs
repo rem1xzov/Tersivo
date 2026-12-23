@@ -46,7 +46,7 @@ async function smoke() {
   assert(
     qemu === "1" || (await adb(["shell", "getprop", "ro.boot.qemu"])) === "1",
   );
-  const { aapt2 } = await require("../android-builder.cjs").tools(),
+  const { aapt2 } = await require("../src/android-builder.cjs").tools(),
     badging = (await exec(aapt2, ["dump", "badging", apk])).stdout;
   const id = /package: name='(io\.tersivo\.game\.g[0-9a-f]{16})'/.exec(
     badging,

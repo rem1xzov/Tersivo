@@ -30,7 +30,7 @@ async function run() {
       stdin: {
         contents:
           "export * from './export'; export {initialize} from './simulation'; export {withSceneDefaults} from './props'",
-        resolveDir: root,
+        resolveDir: path.join(root,"src"),
       },
       platform: "node",
       bundle: true,
@@ -38,7 +38,7 @@ async function run() {
     });
     const { exportGame, initialize, withSceneDefaults } = require(api);
     await initialize();
-    const { tools } = require("../android-builder.cjs");
+    const { tools } = require("../src/android-builder.cjs");
     await assert.rejects(tools({}), /ANDROID_HOME/);
     const tc = output ? await tools() : null;
     if (!output || process.env.CHROME_EXECUTABLE) {

@@ -9,3 +9,7 @@ dist/
 
 # Share intentional sample projects, not user saves.
 !samples/*.tersivo
+
+# Generated local test and release artifacts.
+test-artifacts/
+release-assets/

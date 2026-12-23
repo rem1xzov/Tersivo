@@ -9,7 +9,7 @@ const { chromium } = require("playwright");
   const js = require("esbuild").buildSync({
     stdin: {
       contents: `import {renderUpdater} from './updater-renderer';import {setLanguage} from './i18n';Object.assign(window,{renderUpdater,setLanguage});`,
-      resolveDir: root,
+      resolveDir: path.join(root,"src"),
     },
     platform: "browser",
     bundle: true,
@@ -32,7 +32,7 @@ const { chromium } = require("playwright");
         case "/out/view.css":
           return route.fulfill({
             contentType: "text/css",
-            body: fs.readFileSync(path.join(root, "editor.css")),
+            body: fs.readFileSync(path.join(root, "src/editor.css")),
           });
         default:
           return route.fulfill({ status: 404, body: "" });

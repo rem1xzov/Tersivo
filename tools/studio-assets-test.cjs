@@ -8,7 +8,7 @@ const root = path.join(__dirname, ".."),
       fs.readFileSync(path.join(root, "samples/WindwardStation.tersivo")),
     );
 async function main() {
-  const { setup } = require("../project-test.cjs"),
+  const { setup } = require("../tests/project-test.cjs"),
     { core, tmp, out, Project } = await setup();
   let p;
   try {
@@ -17,7 +17,7 @@ async function main() {
       stdin: {
         contents:
           'export {studioAsset} from "./studio-kit";export {loadAsset} from "./assets";',
-        resolveDir: root,
+        resolveDir: path.join(root,"src"),
       },
       platform: "node",
       bundle: true,
