@@ -15,3 +15,25 @@ The downloaded archive had no Git metadata. Its package version was 0.137.0. Git
 ![After](editor.png)
 ### During Play
 ![Playback](play.png)
+
+## C++ and WebAssembly follow-up
+
+With Emscripten 5.0.0, GLM e7970a8b26732f1b0df9690f7180546f8c30e48e, CMake 3.31.6 and Ninja 1.13.2, the stock esengine_sdk target completed all 111 steps. Debug output included a 79,963,393-byte WASM file. The compiler emitted warnings. No upstream source patch was required. Optional modules including Spine and physics were disabled or absent.
+
+The full ecs-basics entry point ran headless for 120 ticks with the C++ registry. It produced three live entities. The three SDK suites above then passed 115/115 under the original global setup. This targeted rerun does not resolve the initial pipeline failures.
+
+To repeat after the SDK build, put CMake, Ninja and Python on PATH. From the Tersivo repository use PowerShell with a Git checkout of the engine.
+
+```powershell
+cd engine
+git submodule update --init tools/emsdk third_party/glm
+node build-tools/toolchain/setup-emsdk.js
+. ./tools/emsdk/emsdk_env.ps1
+emcmake.bat cmake -S . -B build/wasm/web -G Ninja -DES_BUILD_WEB=ON -DES_ENABLE_SPINE=OFF -DES_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Debug
+cmake --build build/wasm/web --target esengine_sdk -j 6
+$env:ESENGINE_WASM_DIR="$pwd/build/wasm/web/sdk"
+cd sdk
+node ../node_modules/vitest/vitest.mjs run --maxWorkers=3 --minWorkers=1 tests/commands-world-lifetime.test.ts tests/despawn-world-lifetime.test.ts tests/world.test.ts
+cd ../..
+node headless.cjs
+```
