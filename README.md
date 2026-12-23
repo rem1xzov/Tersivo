@@ -1,20 +1,30 @@
-# Tersivo 0.0.1
+# Tersivo 0.0.2
 
 *Build worlds. Bring your own AI.*
 
-A local Windows scene editor for people and text agents. The application uses the TypeScript ECS from the open Estella engine. Three.js draws the viewport. The upstream C++ and C sources are pinned as a Git submodule. This release does not load the native or WASM renderer.
+A local Windows scene editor for people and text agents. The TypeScript ECS connects directly to the Estella C++ registry compiled to WebAssembly. It owns entity lifetimes and transform components. Three.js draws the viewport. The upstream C++ and C sources are pinned as a Git submodule.
 
 ![Tersivo editor](editor.png)
 
 ## Run on Windows x64
 
-Download the installer from [Releases](https://github.com/rem1xzov/Tersivo/releases/latest). The installer is unsigned. Windows may warn about the unknown publisher. The packaged application checks this repository for stable updates at startup and every six hours, downloads updates automatically and installs on exit. This trusts the GitHub release publisher. The first upgrade still needs testing. Offline editing works without an account. Update errors can appear in the console.
+Download the installer from [Releases](https://github.com/rem1xzov/Tersivo/releases/latest). The installer is unsigned. Windows may warn about the unknown publisher. The packaged application checks this repository for stable updates at startup and every six hours, downloads updates automatically and installs on exit. This trusts the GitHub release publisher. Offline editing works without an account. Update errors can appear in the console.
 
 New starts a floor, cube, camera and directional light. Select an entity in Hierarchy, edit XYZ fields and press Enter. Drag in the viewport to orbit, right drag to pan and scroll to zoom. Save writes one JSON .tersivo project. Open loads it. Save before closing the window. Play uses the last scene camera and rotates cubes. Stop restores edit transforms.
 
+Select a mesh in the viewport. W, E and R switch between translation, rotation and scaling. F focuses the selection. Delete removes an object. Ctrl+Z and Ctrl+Y navigate up to 40 edits. Ctrl+S saves.
+
+## Scene agent
+
+Click the model button in Scene agent. Pick DeepSeek, Qwen, OpenAI, Anthropic, Gemini, Kimi, GLM or Custom. Confirm the full request URL and model identifier with your provider. Defaults are editable examples and depend on region and account access. For Qwen use the endpoint assigned to your workspace. ChatGPT subscriptions are separate from API access.
+
+![Model connection](settings.png)
+
+The three supported protocols are OpenAI Chat Completions, OpenAI Responses and Anthropic Messages. Compatible gateways can route to other models. Use HTTPS or a loopback HTTP endpoint. Keys are stored per endpoint in Windows Credential Manager. Forget key removes that entry. Never put secrets in a URL. Model settings are stored locally. Sending a request shares the prompt and current scene objects with that endpoint. Inspect the proposed JSON before Apply plan. The model has no shell or file access. Plans are limited to 25 actions, and a scene edit invalidates pending plans. Small local models may need explicit JSON instructions.
+
 ## Build from source
 
-Use Windows PowerShell, Git, Node 24, npm and pnpm. Initialize only the top-level engine submodule. Nested upstream repositories include separately licensed runtimes and a private editor.
+Use Windows PowerShell, Git, Node 24, npm pnpm, Python, CMake and Ninja. Initialize only the top-level engine submodule. Nested upstream repositories include separately licensed runtimes and a private editor.
 
 ```powershell
 git clone https://github.com/rem1xzov/Tersivo.git
@@ -22,6 +32,11 @@ cd Tersivo
 git submodule update --init --depth 1 engine
 cd engine
 pnpm install --frozen-lockfile --ignore-scripts
+git submodule update --init tools/emsdk third_party/glm
+node build-tools/toolchain/setup-emsdk.js
+. ./tools/emsdk/emsdk_env.ps1
+emcmake.bat cmake -S . -B build/wasm/web -G Ninja -DES_BUILD_WEB=ON -DES_ENABLE_SPINE=OFF -DES_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Debug
+cmake --build build/wasm/web --target esengine_sdk -j 6
 cd sdk
 node scripts/build-worker.mjs
 .\node_modules\.bin\rolldown.cmd -c
@@ -36,7 +51,7 @@ For an unpacked SDK checkout set `$env:TERSIVO_CORE` to its root before building
 
 ## Agent connection
 
-Start the editor. Configure the local MCP client to run Node with the absolute path to the built bridge. For an installer-only setup download mcp.js from the release and use Node 24.
+Start the editor. Configure the local MCP client to run Node with the absolute path to the built bridge. Connect MCP shows the installed script path, generic JSON, Codex CLI, Claude Code and OpenCode examples. A DeepSeek harness or other client must support MCP stdio and tool calls. The installer bundles mcp.js alongside app.asar. Use Node 24.
 
 ```json
 {"mcpServers":{"tersivo":{"command":"node","args":["C:/Tools/Tersivo/mcp.js"]}}}
@@ -48,19 +63,20 @@ Start the editor. Configure the local MCP client to run Node with the absolute p
 | create | {"kind":"Sphere","p":[2,0.5,0]} returns an entity id |
 | set | {"id":2,"p":[0.75,0.75,0],"r":[0,30,0],"s":[1,1,1]} edits selected fields |
 | play / stop | {} starts or restores the preview |
+| delete | {"id":2} removes one entity |
+| undo / redo | {} restores an edit snapshot |
 | errors | {} returns the last ten errors |
 
 Kinds are Cube, Sphere, Floor, Camera and Light. Rotation uses degrees in YXZ order. IDs are local to the active world. Read state after opening a file. File operations stay in the UI.
 
 ## Architecture and limits
 
-- scene.ts owns a World with one custom component per entity. main.ts shares that world between Electron IPC and a loopback service. view.ts renders snapshots. mcp.ts adapts stdio requests to the running editor via a random bearer token under the current Windows profile. Only connect trusted clients running as your user.
-- A client can connect DeepSeek, Qwen or another model. There is no bundled model or provider login. Future in-app providers should read user keys from Windows Credential Manager through a main-process adapter. No keys belong in scene files or source.
-- One flat scene, up to 2,000 objects. No delete, undo, scripts, physics, asset import or 2D authoring yet. Camera scale and directional light rotation have no effect. Full snapshots each frame suit small scenes.
-- Next steps include signed releases and upgrade tests, incremental updates, undo, hierarchy editing, native/WASM rendering parity, 2D workflows and agent-controlled simulation steps.
+- scene.ts owns a World backed by a C++ Registry and native Transform components. Editor IDs, names and Euler angles remain in TypeScript. main.ts shares that world between Electron IPC and a loopback service. view.ts renders snapshots. mcp.ts adapts stdio requests to the running editor via a random bearer token under the current Windows profile. Only connect trusted clients running as your user.
+- One flat scene of up to 2,000 objects. No scripting UI, imported meshes, physics or 2D authoring. Full snapshots suit small scenes. Camera scale and directional light rotation have no effect. The preview rotates cubes. Save before closing.
+- Next steps include signing, incremental updates, hierarchy editing, native rendering parity, 2D workflows and more provider adapters.
 
 ## Origin and licenses
 
-Tersivo code is [MIT](LICENSE). [Estella 0.137.0](https://github.com/esengine/estella/tree/abb658683ac4c51c2e27b3647b847e263953526b) is Apache-2.0. See [license](LICENSE-Apache-2.0) and [NOTICE](NOTICE). No upstream source files changed. The package includes a bundled subset of the SDK. No private editor, Spine runtime, Spine assets or DragonBones modules are distributed. Three.js, Electron, electron-updater, Zod and the MCP TypeScript SDK use MIT licenses. See the bundled license files and Chromium notices. Recheck upstream third-party licenses before enabling optional modules.
+Tersivo code is [MIT](LICENSE). [Estella 0.137.0](https://github.com/esengine/estella/tree/abb658683ac4c51c2e27b3647b847e263953526b) is Apache-2.0. See [license](LICENSE-Apache-2.0) and [NOTICE](NOTICE). No upstream source files changed. The package includes the SDK subset and C++ WASM core. No private editor, Spine runtime, Spine assets or DragonBones modules are distributed. Koffi, Three.js, Electron, electron-updater, Zod and the MCP TypeScript SDK use MIT licenses. See the bundled license files and Chromium notices. Recheck upstream third-party licenses before enabling optional modules.
 
 [Verification notes](VERIFY.md)

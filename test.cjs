@@ -9,7 +9,12 @@ const file = require("path").join(
   "studio-" + Date.now() + ".tersivo",
 );
 async function test() {
-  const app = await _electron.launch({ args: ["."], timeout: 18000 });
+  const app = await _electron.launch({
+    ...(process.env.TERSIVO_EXE
+      ? { executablePath: process.env.TERSIVO_EXE, args: [] }
+      : { args: ["."] }),
+    timeout: 18000,
+  });
   const client = new Client({ name: "test", version: "1" });
   try {
     const page = await app.firstWindow();
@@ -22,7 +27,7 @@ async function test() {
     await client.connect(
       new StdioClientTransport({
         command: process.execPath,
-        args: ["out/mcp.js"],
+        args: [await page.evaluate(() => call("mcp"))],
       }),
     );
     async function tool(name, args = {}) {
@@ -30,6 +35,16 @@ async function test() {
       if (r.isError) throw Error(r.content[0].text);
       return JSON.parse(r.content[0].text);
     }
+    const initial = await tool("state");
+    assert.equal(initial.native, true);
+    assert.equal(initial.count, 4);
+    const sphere = await tool("create", { kind: "Sphere", p: [1, 2, 3] });
+    assert.equal((await tool("state")).count, 5);
+    await tool("delete", { id: sphere.id });
+    await tool("undo");
+    assert.equal((await tool("state")).count, 5);
+    await tool("redo");
+    assert.equal((await tool("state")).count, 4);
     const cube = (await tool("state")).objects.find((o) => o.kind === "Cube");
     await page.waitForTimeout(500);
     await page.screenshot({ path: "before.png" });
@@ -49,6 +64,14 @@ async function test() {
     await page.click("#stop");
     assert.equal((await tool("state")).objects[1].r[1], 0);
     assert.deepEqual(await tool("errors"), []);
+    await page.click("#mcp");
+    assert((await page.textContent("#snippet")).includes("codex mcp add"));
+    await page.keyboard.press("Escape");
+    await page.click("#current");
+    await page.selectOption("#provider", "Qwen");
+    await page.screenshot({ path: "settings.png" });
+    await page.keyboard.press("Escape");
+    await testProtocols(page);
     console.log("PASS", state.frame);
   } finally {
     await client.close();
@@ -59,3 +82,57 @@ test().catch((e) => {
   console.error(e);
   process.exit(1);
 });
+async function testProtocols(page) {
+  const http = require("node:http");
+  const requests = [];
+  const server = http.createServer(async (req, res) => {
+    let body = "";
+    for await (const data of req) body += data;
+    const text = JSON.stringify({
+      message: "test",
+      actions: [{ op: "create", kind: "Sphere" }],
+    });
+    requests.push({
+      body: JSON.parse(body),
+      auth: req.headers.authorization || req.headers["x-api-key"],
+    });
+    res.end(
+      JSON.stringify({
+        choices: [{ message: { content: text } }],
+        output: [{ type: "message", content: [{ text }] }],
+        content: [{ type: "text", text }],
+      }),
+    );
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const url =
+    "http://127.0.0.1:" +
+    server.address().port +
+    "/test/" +
+    require("node:crypto").randomUUID();
+  const ipc = (op, a) => page.evaluate(([op, a]) => call(op, a), [op, a]);
+  try {
+    const stored = await ipc("key", { url, key: "fixture" });
+    assert(stored.saved);
+    for (const format of ["Chat", "Anthropic", "Responses"]) {
+      const plan = await ipc("ask", {
+        url,
+        format,
+        model: "fixture",
+        prompt: "Add a sphere",
+      });
+      assert.equal(plan.actions[0].kind, "Sphere");
+      assert.equal(
+        requests.at(-1).auth,
+        format === "Anthropic" ? "fixture" : "Bearer fixture",
+      );
+      assert.equal((await ipc("state")).count, 4);
+      assert((await ipc("apply")).ok);
+      assert.equal((await ipc("state")).count, 5);
+      await ipc("undo");
+    }
+  } finally {
+    server.close();
+    assert.equal((await ipc("key", { url, key: null })).saved, false);
+  }
+}

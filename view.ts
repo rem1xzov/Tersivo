@@ -21,7 +21,7 @@ grid.position.y = 0.005;
 scene.add(grid, new T.HemisphereLight(0xfffaff, 0xb0c4ef, 1.35));
 const orbit = new OrbitControls(camera, renderer.domElement);
 function reset() {
-  camera.position.set(6, 5, 8);
+  camera.position.set(5, 4, 6);
   orbit.target.set(0, 0.6, 0);
   orbit.update();
 }
@@ -79,6 +79,16 @@ for (const [key, name] of Object.entries({
 }
 function refresh() {
   const { objects, playing } = state;
+  if (dragging && !playing) {
+    renderer.render(scene, camera);
+    return;
+  }
+  if (!objects.some((o) => o.id === selected)) selected = objects[0]?.id;
+  $("native").textContent = "C++ / WASM    ·    " + state.count + " entities";
+  $("undo").disabled = playing || !state.undo;
+  $("redo").disabled = playing || !state.redo;
+  $("remove").disabled = playing || !selected;
+
   const sig = JSON.stringify([
     objects.map((o) => [o.kind, o.id]),
     selected,
@@ -148,16 +158,19 @@ function refresh() {
   if ($("fields").hidden) $("title").textContent = "Select an object";
   $("project").textContent = state.project + (state.dirty ? " *" : "");
   $("log").textContent =
-    state.errors.join("\n") ||
+    [...state.errors, state.update].filter(Boolean).join("\n") ||
     "Ready   /   " + objects.length + " entities   /   WebGL 2";
   $("mode").textContent = playing
     ? "Game    ·    Frame " + state.frame
-    : "Scene    /    Perspective";
+    : "Perspective";
   for (const id of ["play", "new", "open", "save", "add"])
     $(id).disabled = playing;
   $("stop").disabled = !playing;
   grid.visible = !playing;
   orbit.enabled = active === camera;
+  const target = nodes.get(selected);
+  if (playing || !target?.isMesh) gizmo.detach();
+  else if (gizmo.object !== target) gizmo.attach(target);
   renderer.render(scene, active);
 }
 async function loop() {
@@ -166,3 +179,81 @@ async function loop() {
   requestAnimationFrame(loop);
 }
 loop();
+import "./panels";
+import { TransformControls } from "three/addons/controls/TransformControls.js";
+const gizmo = new TransformControls(camera, renderer.domElement);
+scene.add(gizmo.getHelper());
+gizmo.setSize(0.85);
+let dragging = false;
+gizmo.addEventListener("dragging-changed", (e) => {
+  dragging = e.value;
+  orbit.enabled = !dragging;
+  if (!dragging && gizmo.object) {
+    const n = gizmo.object;
+    call("set", {
+      id: selected,
+      p: n.position.toArray(),
+      s: n.scale.toArray(),
+      r: [n.rotation.x, n.rotation.y, n.rotation.z].map(T.MathUtils.radToDeg),
+    });
+  }
+});
+const modes = ["translate", "rotate", "scale"];
+for (const mode of modes)
+  $(mode).onclick = () => {
+    gizmo.setMode(mode);
+    modes.forEach((x) => $(x).classList.toggle("active", x === mode));
+  };
+for (const op of ["undo", "redo"]) $(op).onclick = () => call(op);
+$("remove").onclick = () => call("delete", { id: selected });
+let start;
+port.addEventListener(
+  "pointerdown",
+  (e) => (start = [e.clientX, e.clientY, gizmo.axis]),
+);
+port.addEventListener("pointerup", (e) => {
+  if (
+    !start ||
+    state.playing ||
+    start[2] ||
+    dragging ||
+    e.button !== 0 ||
+    Math.hypot(start[0] - e.clientX, start[1] - e.clientY) > 3
+  )
+    return;
+  const b = port.getBoundingClientRect(),
+    ray = new T.Raycaster();
+  ray.setFromCamera(
+    new T.Vector2(
+      (2 * (e.clientX - b.left)) / b.width - 1,
+      1 - (2 * (e.clientY - b.top)) / b.height,
+    ),
+    camera,
+  );
+  const hit = ray.intersectObjects(
+    [...nodes.values()].filter((n) => n.isMesh),
+  )[0];
+  if (hit) selected = [...nodes].find(([, n]) => n === hit.object)[0];
+});
+window.addEventListener("keydown", (e) => {
+  if (
+    document.querySelector("dialog[open]") ||
+    e.target.matches("input,textarea,select")
+  )
+    return;
+  const k = e.key.toLowerCase();
+  if (e.ctrlKey) {
+    const op = { s: "save", z: e.shiftKey ? "redo" : "undo", y: "redo" }[k];
+    if (op) {
+      e.preventDefault();
+      $(op).click();
+    }
+    return;
+  }
+  if (k === "f" && nodes.has(selected)) {
+    orbit.target.copy(nodes.get(selected).position);
+    orbit.update();
+  }
+  const op = { w: "translate", e: "rotate", r: "scale", delete: "remove" }[k];
+  if (op) $(op).click();
+});

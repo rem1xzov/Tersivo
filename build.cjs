@@ -6,7 +6,7 @@ for (const name of ["main", "view", "mcp"]) {
     entryPoints: [name + ".ts"],
     platform: name === "view" ? "browser" : "node",
     bundle: true,
-    external: ["electron", "electron-updater"],
+    external: ["electron", "electron-updater", "koffi"],
     alias: { esengine: require("path").resolve(root, "sdk/dist/index.js") },
     outfile: "out/" + name + ".js",
   });
@@ -40,3 +40,28 @@ for (const [dir, entry] of Object.entries(
   }
 }
 fs.writeFileSync("out/Dependencies.txt", [...packages].join("\n\n"));
+for (const ext of ["js", "wasm"])
+  fs.copyFileSync(
+    root + "/build/wasm/web/sdk/esengine." + ext,
+    "out/esengine." + (ext === "js" ? "mjs" : ext),
+  );
+for (const file of [
+  "glm/copying.txt",
+  "yoga/LICENSE",
+  "rapidjson/LICENSE",
+  "ufbx/LICENSE",
+])
+  fs.appendFileSync(
+    "out/Dependencies.txt",
+    "\n" + file + "\n" + fs.readFileSync(root + "/third_party/" + file, "utf8"),
+  );
+fs.appendFileSync(
+  "out/Dependencies.txt",
+  "\nstb, nlohmann/json and PL_MPEG\n" +
+    fs
+      .readFileSync("LICENSE", "utf8")
+      .replace(
+        "2026 Tersivo contributors",
+        "2017 Sean Barrett\nCopyright (c) 2013-2023 Niels Lohmann\nDominic Szablewski - https://phoboslab.org",
+      ),
+);

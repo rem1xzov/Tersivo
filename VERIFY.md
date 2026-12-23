@@ -1,3 +1,9 @@
+# Tersivo 0.0.2
+
+The packaged Windows app passed the Electron and MCP integration test. The C++ registry reported four entities, then five after creation. Delete, undo and redo restored the expected counts. The saved cube survived reload, Play advanced 42 frames and Stop restored rotation. The screenshots below are from the new UI. A local HTTP test fixture exercised the three provider formats, authentication headers, plan review, application and undo. The test saved and removed a temporary credential through Windows Credential Manager. No paid provider or external harness was used.
+
+## 0.0.1 baseline
+
 # Windows verification
 
 The downloaded archive had no Git metadata. Its package version was 0.137.0. Git blob hashes for package.json and sdk/src/ecs/world.ts matched the pinned master revision. The engine is referenced without copying its history into this repository.

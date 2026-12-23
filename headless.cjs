@@ -24,4 +24,3 @@ require("esbuild").buildSync({
   outfile: output,
 });
 import(require("node:url").pathToFileURL(output).href);
-
