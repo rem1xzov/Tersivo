@@ -1,3 +1,4 @@
+import { expandPlaces, worldCatalog } from "./semantic-catalog";
 import { z } from "zod";
 import { semanticPage, FRAME } from "./semantic-scene";
 import { queryShape, playtestShape, batchShape } from "./harness-schema";
@@ -11,7 +12,7 @@ export function batch(scene, revision, request) {
   const a = z.object(batchShape).strict().parse(request);
   if (revision !== a.revision)
     throw Error("Scene changed. Read scene_query again.");
-  return { results: scene.batch(a.actions), revision: revision + 1 };
+  return { results: scene.batch(expandPlaces(a.actions)), revision: revision + 1 };
 }
 export function playtest(rows, request) {
   const a = z.object(playtestShape).strict().parse(request);
@@ -147,6 +148,7 @@ export function editContext(
   return {
     ...meta,
     frame: FRAME,
+    worldKit:worldCatalog.map(({key,description,size})=>({key,description,size})),
     objects,
     totalObjects: rows.length,
     omittedObjects: rows.length - objects.length,

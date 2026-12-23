@@ -87,7 +87,7 @@ function allowedRepair(actions, scope, origin, created) {
       throw Error("Reparenting requires a new manual review.");
   }
 }
-const idle = () => ({
+export const idleAgentStatus = () => ({
   id: null,
   revision: 0,
   phase: "idle",
@@ -109,7 +109,7 @@ const active = (p) =>
 // commit is a disposable engine scene. No model output controls a URL, script, path or test runner.
 export function createAutonomousAgent(io) {
   let current = null,
-    state: any = idle();
+    state: any = idleAgentStatus();
   const status = () => {
     if (current && !io.unchanged(current.base)) {
       const r = current;
@@ -127,6 +127,7 @@ export function createAutonomousAgent(io) {
       detail: String(detail).slice(0, 240),
       at: Date.now(),
     });
+    io.observe?.(phase,state);
   }
   function fence(r) {
     if (current !== r || r.abort.signal.aborted) throw Error("Run stopped.");
@@ -297,9 +298,9 @@ export function createAutonomousAgent(io) {
   }
   return {
     status,
-    start(raw) {
+    start(raw,history:any[]=[]) {
       if (current) throw Error("Finish or stop the active run first.");
-      const cfg = checkedConfig(raw),
+      const cfg = {...checkedConfig(raw),history},
         base = io.capture();
       if (base.rows.length > LIMITS.objects)
         throw Error("Autonomous playtest supports at most 256 scene objects.");
@@ -313,7 +314,7 @@ export function createAutonomousAgent(io) {
         };
       current = r;
       state = {
-        ...idle(),
+        ...idleAgentStatus(),
         id: r.id,
         revision: base.revision,
         provider: {

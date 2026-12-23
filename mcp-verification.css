@@ -1,0 +1,14 @@
+#mcpVerification{border-block:1px solid var(--border,#404247);padding-block:10px;margin-block:12px}
+#bridge{max-height:min(86vh,760px);overflow-y:auto}
+#mcpVerification h3,#mcpEvidenceDetails h4{margin:0 0 4px}
+#mcpVerification p{margin:4px 0 8px}
+#mcpProof[data-proven=true]{color:var(--accent,#a7d8c2);font-weight:600}
+#mcpCopyStatus:empty{display:none}
+#mcpRequest{width:100%;margin-top:5px;min-height:62px;font:inherit;resize:vertical}
+#mcpEvidenceDetails{margin:7px 0}
+#mcpEvidenceDetails summary{cursor:pointer}
+#mcpRegistered,#mcpObserved li small{white-space:pre-line}
+#mcpObserved{list-style:none;padding:0;margin:6px 0;font-size:12px}
+#mcpObserved li{padding:5px 0;border-bottom:1px solid var(--border,#404247)}
+#mcpObserved li span{margin-inline-start:8px;color:var(--muted)}
+#mcpObserved li small{display:block;color:var(--muted);font:inherit}

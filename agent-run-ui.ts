@@ -1,3 +1,4 @@
+import {beginChatTurn,setRunLock,reloadChat} from "./chat-ui";
 import { diagnostic, onLanguageChange, registerRussian, t } from "./i18n";
 import "./agent-run.css";
 
@@ -134,12 +135,14 @@ export function setupRunUI(config: () => Record<string, unknown>) {
       region = get("agentRun");
     region.hidden = !on;
     if (!on) {
+      setRunLock(false);
       delete panel.dataset.runState;
       get("runApprove").hidden = get("runStop").hidden = true;
       return;
     }
     panel.dataset.runState = locked ? "busy" : "ready";
     panel.dataset.runPhase = phase;
+    setRunLock(locked);
     get("ask").disabled = !!busy;
     get("task").disabled = locked;
     get("runRefresh").hidden = !notice;
@@ -315,6 +318,7 @@ export function setupRunUI(config: () => Record<string, unknown>) {
       const next = JSON.stringify(r);
       if (sig !== next || notice) {
         snap = r;
+        if(!active.has(r.phase))void reloadChat();
         sig = next;
         notice = "";
         draw();
@@ -342,6 +346,7 @@ export function setupRunUI(config: () => Record<string, unknown>) {
       if (!r?.phase)
         throw Error(r?.error || t("Run status not available. Try refreshing."));
       snap = r;
+      if(!active.has(r.phase))void reloadChat();
       sig = "";
       notice = "";
     } catch (e) {
@@ -378,6 +383,7 @@ export function setupRunUI(config: () => Record<string, unknown>) {
       snap?.phase === "review"
     )
       return;
+    beginChatTurn();
     get("question").textContent = prompt;
     get("question").hidden = false;
     for (const box of get("agentRun").querySelectorAll("details"))

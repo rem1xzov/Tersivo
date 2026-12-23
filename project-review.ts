@@ -1,3 +1,4 @@
+import {chatRef,reloadChat} from "./chat-ui";
 import {
   registerRussian,
   localizeStatic,
@@ -95,17 +96,19 @@ function mount(host: HTMLElement) {
       if (!prompt) return out(t("Describe a change across levels"));
       out(t("Planning…"));
       const r = await call("projectAgentPlan", {
-        prompt,
+        prompt,...chatRef(),
         url: value("url"),
         model: value("model"),
         format: value("format"),
       });
       await show(r.id);
+      void reloadChat();
     });
   async function decide(approve: boolean) {
     const id = pending;
     if (!id) return;
     const r = await call("projectDecision", { id, approve });
+    void reloadChat();
     pending = null;
     box.hidden = true;
     out(

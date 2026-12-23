@@ -8,6 +8,9 @@ import path from "node:path";
 import { sessionFile } from "./platform";
 import { extraTools, extraDescriptions } from "./harness-schema";
 import { version } from "./package.json";
+import {randomUUID} from "node:crypto";
+// Random per process, not a persistent client/device ID. Never sent off localhost.
+const observerSession=randomUUID();
 const server = new McpServer({ name: "tersivo", version });
 async function editor(op: string, a = {}) {
   const local =
@@ -31,6 +34,8 @@ async function editor(op: string, a = {}) {
       op,
       a,
       peer: server.server.getClientVersion()?.name?.slice(0, 64),
+      peerVersion: server.server.getClientVersion()?.version?.slice(0,32),
+      peerSession:observerSession,
     }),
     redirect: "error",
     signal: AbortSignal.timeout(10000),
@@ -57,7 +62,7 @@ const describe = {
   input:
     "Hold the listed keys in live Play mode. An empty array releases them.",
   assets:
-    "List available model and texture asset IDs and names, not binary data.",
+    "List project assets; includeCatalog:true also returns placeable built-in models with keys, descriptions and sizes. Never returns binary data.",
   collisions: "Read up to 16 recent collider ID pairs from the live game.",
   play: "Start live gameplay from the active edit scene. Use playtest for isolated assertions.",
   stop: "Stop live gameplay and restore original edit transforms.",
@@ -77,7 +82,7 @@ for (const [op, inputSchema] of Object.entries({
   input: {
     keys: z.array(z.enum(["KeyW", "KeyS", "KeyD", "KeyA", "Space"])).max(5),
   },
-  assets: {},
+  assets: {includeCatalog:z.boolean().optional()},
   collisions: {},
   play: {},
   stop: {},

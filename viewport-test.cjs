@@ -101,7 +101,8 @@ const { chromium } = require("playwright");
             repaired: true,
             actions: [{ op: "create", kind: "Sphere" }],
           };
-        if (op === "apply") return { ok: true };
+        if (op === "apply" || op === "dismissPlan") return { ok: true };
+        if (op === "chatState") return null; // History is exercised by agent-chat-test.
         if (op === "mcpEvidence") return { external: [] };
         if (op === "connect") {
           window.connectCalls = [...(window.connectCalls || []), a];
@@ -281,7 +282,7 @@ const { chromium } = require("playwright");
       await page.locator("#bridge h2").innerText(),
       "Подключить MCP",
     );
-    assert.match(await page.locator("#snippet").innerText(), /клиенты/);
+    assert.match(await page.locator("#mcpObserved").innerText(), /клиенты/);
     await page.click("#test");
     await page.waitForFunction(() =>
       document.querySelector("#snippet").textContent.includes("Самопроверка"),

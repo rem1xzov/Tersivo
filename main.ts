@@ -1,7 +1,9 @@
+import { worldCatalog } from "./semantic-catalog";
 import { selectedAgent } from "./selection-agent";
 import { campaignController } from "./campaign-api";
 import {studioAsset} from "./studio-kit";
-import { createAutonomousAgent } from "./autonomous-agent";
+import { chatStore,visibleReply } from "./chat-memory";
+import { createAutonomousAgent,idleAgentStatus } from "./autonomous-agent";
 import { requestPlan } from "./autonomous-provider";
 import {saveProjectDocument} from "./project-io";
 import { Project } from "./project";
@@ -10,6 +12,7 @@ import { createFileRequests } from "./project-files";
 import { updateNativeMenu } from "./native-locale";
 import { setLanguage, detectLanguage, language, t } from "./i18n";
 import { evidenceTracker } from "./mcp-evidence";
+import {verificationPrompt} from "./mcp-verification-prompt";
 import { sessionFile, ensureBridge, installPluginBridge } from "./platform";
 import { queryScene, batch, playtest, editContext } from "./harness";
 import { loadAsset, library } from "./assets";
@@ -21,7 +24,7 @@ function catalog() {
   }));
 }
 import { createUpdates } from "./updates.cjs";
-import { app, BrowserWindow, ipcMain, dialog, shell } from "electron";
+import { app, BrowserWindow, ipcMain, dialog, shell, clipboard } from "electron";
 import { Scene } from "./scene";
 import fs from "node:fs";
 import path from "node:path";
@@ -47,6 +50,22 @@ let studio: Project, scene,
   errors = [],
   dirty = false,
   win;
+// Local editor-only history: never accessible to MCP, project export or game runtime.
+let chatFile="";
+let book:any,manualTurn:any,autoTurn:any,projectTurn:any;
+function memory(){book??=chatStore(path.join(app.getPath("userData"),"agent-chats-v1"));book.bind(studio.doc.id,chatFile);return book;}
+function beginTurn(raw,scope){if(typeof raw?.prompt!=="string"||!raw.prompt.trim()||raw.prompt.length>2400)throw Error("Enter a request of at most 2400 characters.");
+  const url=endpoint(raw.url), d=focus.identity();if(scope==="selection")focus.guard(raw.target);
+  const secret=vault(url)||"", ref=memory().begin(raw.conversation,{endpoint:JSON.stringify([url,raw.model,raw.format]),scope,sceneId:d.sceneId,objectId:raw.target?.objectId,
+  targetName:scope==="selection"?scene.rows().find(o=>o.id===raw.target?.objectId)?.name:undefined,prompt:raw.prompt},secret);
+  return {...ref,secret,abort:new AbortController()};
+}
+function finishTurn(ref,status,text?){if(!ref)return;try{book?.finish(ref,status,text,ref.secret);}catch{error("Local chat history could not be updated; check available disk space and permissions.");}ref.secret="";}
+function discardManual(){if(!manualTurn)return;manualTurn.abort.abort();finishTurn(manualTurn,pending?.chatRef===manualTurn?"dismissed":"cancelled");manualTurn=null;pending=null;askId++;}
+function leaveChat(){discardManual();if(autoTurn){const st=autonomous.status();if(["planning","review","applying","testing","repairing"].includes(st.phase))autonomous.stop({id:st.id});autoTurn=null;}
+ if(projectTurn){projectTurn.abort.abort();if(projectTurn.proposalId && campaigns.status(projectTurn.proposalId).status==="awaiting_user"){campaigns.decision(projectTurn.proposalId,false);finishTurn(projectTurn,"dismissed");}else finishTurn(projectTurn,"cancelled");projectTurn=null;}}
+function syncReviewed(){if(manualTurn?.review && (!pending||pending.version!==revision))discardManual();
+ if(projectTurn?.proposalId){const status=campaigns.status(projectTurn.proposalId).status;if(status!=="awaiting_user"){finishTurn(projectTurn,status==="committed"?"applied":status==="test_failed"||status==="failed"?"failed":"dismissed");projectTurn=null;}}}
 const focus = selectedAgent({
   current(){ const d=studio.doc;return {scene,projectId:d.id,sceneId:studio.info().preview??d.current,revision}; },
   set(args){return run('set',args);},
@@ -54,7 +73,7 @@ const focus = selectedAgent({
 const campaigns=campaignController({
   get:()=>({p:studio,revision,dirty}),
   swap(next:Project,nextDirty=true){studio=next;scene=studio.active;revision++;dirty=nextDirty;pending=null;askId++;return revision;},
-  model(cfg,input,instructions){return requestPlan(cfg,"project",input,new AbortController().signal,()=>{},vault,instructions);}
+  model(cfg,input,instructions,session){return requestPlan(cfg,"project",input,session?.abort.signal??new AbortController().signal,()=>{},vault,instructions,session?.history);}
 });
 const autonomous = createAutonomousAgent({
   capture() {
@@ -69,7 +88,12 @@ const autonomous = createAutonomousAgent({
   },
   stage(base) { const staged=new Scene(core,base.rows,base.assets);staged.next=base.next;return staged; },
   test:playtest,
-  model(cfg,kind,input,signal,count) { return requestPlan(cfg,kind,input,signal,count,vault); },
+  model(cfg,kind,input,signal,count) { return requestPlan(cfg,kind,input,signal,count,vault,undefined,cfg.history); },
+  observe(phase,state) { if(!autoTurn)return;
+    if(phase==="review")finishTurn(autoTurn,"proposed",state.proposal?.message);
+    if(phase==="done")finishTurn(autoTurn,"applied");
+    if(phase==="failed")finishTurn(autoTurn,"failed","The run did not complete.");
+    if(phase==="stopped")finishTurn(autoTurn,"cancelled"); },
   commit(base, actions) {
     if(base.scene!==scene || revision!==base.revision || scene.backup) throw Error("Scene changed before commit.");
     scene.batch(actions);revision++;dirty=true;pending=null;askId++;
@@ -122,7 +146,7 @@ function run(op, a) {
       );
       return { ok: true };
     }
-    if (op === "assets") return catalog();
+    if (op === "assets") return a?.includeCatalog===true ? {project:catalog(),catalog:worldCatalog} : catalog();
     if (op === "collisions") return scene.physics?.hits || [];
     if (op === "errors") return errors;
     if (op === "state")
@@ -179,7 +203,17 @@ const requestFile = createFileRequests({
 });
 ipcMain.handle("call", (event,op,a)=>editorCall(event,op,a));
 async function editorCall(event, op, a) {
+  let thisTurn:any;
   try {
+    if(["chatState","chatNew","chatSelect","chatDelete","ask","apply","dismissPlan"].includes(op)){
+      if(!win||event?.sender!==win.webContents||event?.senderFrame!==win.webContents.mainFrame)throw Error("Conversations require the editor window.");
+      if(updates?.state.phase==="installing")throw Error("Editor is restarting");
+      if(op==="chatState"){syncReviewed();return memory().state();}
+      if(["chatNew","chatSelect","chatDelete"].includes(op)){const m=memory();m.validateNav(op,a);const active=m.state().activeId;
+        if(op==="chatNew"||(op==="chatSelect" && a.id!==active)||(op==="chatDelete" && a.id===active))leaveChat();return m.nav(op,a);}
+      if(op==="dismissPlan"){if(!pending || pending.reviewId!==a?.reviewId)throw Error("This review is no longer current.");discardManual();return {ok:true};}
+    }
+
     if (['selectionUpdate','selectionSet'].includes(op) || ((['ask','delete','import','validateScript'].includes(op) && a?.target) || (op==='apply' && (a?.reviewId || pending?.target)))) {
       if(!win || event?.sender!==win.webContents || event?.senderFrame!==win.webContents.mainFrame)throw Error('Selection controls require the editor window.');
       if(updates?.state.phase==='installing')throw Error('Editor is restarting');
@@ -192,17 +226,23 @@ async function editorCall(event, op, a) {
       if(!win || event?.sender!==win.webContents || event?.senderFrame!==win.webContents.mainFrame)throw Error("Project approval requires the editor window.");
       if(updates?.state.phase==="installing")throw Error("Editor is restarting");
       if(op==="projectReview")return campaigns.review();
-      if(op==="projectAgentPlan")return await campaigns.plan(a);
+      if(op==="projectAgentPlan"){
+        syncReviewed();if(projectTurn||campaigns.info().pendingId)throw Error("Review or finish the current project plan first.");
+        thisTurn=projectTurn=beginTurn(a,"campaign");thisTurn.assert=()=>{if(thisTurn.abort.signal.aborted||!memory().current(thisTurn))throw Error("Conversation changed. Request a fresh plan.");};
+        const proposal=await campaigns.plan({...a,prompt:thisTurn.text},thisTurn);thisTurn.assert();thisTurn.proposalId=proposal.id;
+        finishTurn(thisTurn,"proposed","Project plan: "+proposal.actionCount+" actions to review.");return proposal;
+      }
       if(op==="projectRollback"){if(a?.revision!==revision)throw Error("Project revision changed.");return campaigns.revert();}
       if(typeof a?.id!=="string"||typeof a.approve!=="boolean")throw Error("Invalid project decision");
-      return campaigns.decision(a.id,a.approve);
+      const result=campaigns.decision(a.id,a.approve);if(projectTurn?.proposalId===a.id){finishTurn(projectTurn,result.status==="committed"?"applied":result.status==="declined"?"dismissed":"failed");projectTurn=null;}return result;
     }
     if (["autoPlan","autoApprove","autoStop","autoStatus"].includes(op)) {
       if (!win || event.sender!==win.webContents || event.senderFrame!==win.webContents.mainFrame) throw Error("Agent controls require the editor window.");
-      if (op==="autoStatus") return autonomous.status();
-      if (op==="autoStop") return autonomous.stop(a);
+      if (op==="autoStatus") return autoTurn&&memory().current(autoTurn)?autonomous.status():idleAgentStatus();
+      if (op==="autoStop") {if(!autoTurn||!memory().current(autoTurn))throw Error("No matching active run.");return autonomous.stop(a);}
       if (updates?.state.phase==="installing") throw Error("Editor is restarting");
-      return op==="autoPlan" ? autonomous.start(a) : autonomous.approve(a);
+      if(op==="autoPlan"){if(["planning","review","applying","testing","repairing"].includes(autonomous.status().phase))throw Error("Finish or stop the active run first.");thisTurn=autoTurn=beginTurn(a,"auto");return autonomous.start({...a,prompt:thisTurn.text},thisTurn.history);}
+      if(!autoTurn||!memory().current(autoTurn))throw Error("No matching plan awaiting review.");return autonomous.approve(a);
     }
     if (op === "uiLanguage") {
       if (a !== "en" && a !== "ru") return { ok:false };
@@ -224,6 +264,12 @@ async function editorCall(event, op, a) {
     )
       throw Error("Editor is restarting");
     if (op === "mcpEvidence") return mcpEvidence.read();
+    if(op==="mcpVerificationPrompt") {
+      if(!win || event?.sender!==win.webContents || event?.senderFrame!==win.webContents.mainFrame) throw Error("Verification requires the editor window.");
+      const prompt=verificationPrompt(mcpEvidence.issueProbe(),language());
+      let copied=false;try {clipboard.writeText(prompt);copied=true;}catch {}
+      return {prompt,copied};
+    }
     if (op === "viewState") {
       const token = JSON.stringify([
         revision,
@@ -309,11 +355,14 @@ async function editorCall(event, op, a) {
       }
       return { ok: true };
     }
-    if (op === "connect")
-      return await connect(
+    if (op === "connect"){
+      const connection = await connect(
         a,
         path.join(app.isPackaged ? process.resourcesPath : __dirname, "mcp.js"),
       );
+      mcpEvidence.registration(a,connection?.code);
+      return connection;
+    }
     if (op === "export") {
       if (scene.backup) throw Error("Stop playback before exporting");
       if (a === "win" && process.platform !== "win32")
@@ -343,16 +392,17 @@ async function editorCall(event, op, a) {
       return { saved: !!vault(url) };
     }
     if (op === "ask") {
-      pending = null;
+      memory().check(a?.conversation);discardManual();pending=null;thisTurn=manualTurn=beginTurn(a,a.target?"selection":a.design?"design":"scene");a={...a,prompt:thisTurn.text};
       const version = revision,
         request = ++askId;
       const snapshot = scene.rows();
       if(a.target){
-        const result=await focus.ask(a,vault);
+        const result=await focus.ask(a,vault,thisTurn.history,thisTurn.abort.signal);
         if(revision!==version || askId!==request)throw Error('Scene or request changed. Request a fresh plan.');
         if(result.actions.length){const preview=new Scene(core,snapshot,scene.assets);try{preview.next=scene.next;preview.batch(result.actions);}finally{preview.close();}}
-        pending={...result,version};
-        return {message:result.message,actions:result.actions,reviewId:result.reviewId,target:result.target};
+        if(result.actions.length){thisTurn.review=true;pending={...result,version,chatRef:thisTurn};}else manualTurn=null;
+        const message=visibleReply(result.message,thisTurn.secret);finishTurn(thisTurn,result.actions.length?"proposed":"answered",message);
+        return {message,actions:result.actions,reviewId:result.reviewId,target:result.target};
       }
       // The dry-run validates edits on a disposable scene. Never execute scripts or play before approval.
       const context = a.design
@@ -372,7 +422,7 @@ async function editorCall(event, op, a) {
       ) {
         let result;
         try {
-          result = await agent(a, context, feedback);
+          result = await agent(a, context, feedback,thisTurn.history,thisTurn.abort.signal);
           if (revision !== version || askId !== request)
             throw Error("Scene or request changed. Request a fresh plan.");
           const controls = result.actions.filter(
@@ -413,13 +463,17 @@ async function editorCall(event, op, a) {
           };
           continue;
         }
-        pending = { version, actions: result.actions, replace: result.replace };
-        return { ...result, repaired: attempt === 1 };
+        const reviewId=randomUUID(),message=visibleReply(result.message,thisTurn.secret);
+        if(result.actions.length){thisTurn.review=true;pending={ version, actions: result.actions, replace: result.replace,reviewId,chatRef:thisTurn,requireReviewId:!!a.conversation };}else manualTurn=null;
+        finishTurn(thisTurn,result.actions.length?"proposed":"answered",message);
+        return { ...result,message,reviewId,repaired: attempt === 1 };
       }
     }
     if (op === "apply") {
       const plan = pending;
-      if((a?.reviewId || plan?.reviewId) && a?.reviewId!==plan?.reviewId)throw Error('This review is no longer current. Request a fresh plan.');
+      if((a?.reviewId || plan?.target || plan?.requireReviewId) && a?.reviewId!==plan?.reviewId)throw Error('This review is no longer current. Request a fresh plan.');
+      if(plan?.chatRef && !memory().current(plan.chatRef))throw Error("This chat is no longer active.");
+      thisTurn=plan?.chatRef;
       if(plan?.target)focus.fence(plan.target,plan.stamp);
       pending = null;
       if (!plan || revision !== plan.version)
@@ -429,14 +483,17 @@ async function editorCall(event, op, a) {
         plan.actions.length === 1 &&
         ["play", "stop"].includes(plan.actions[0].op)
       ) {
-        return run(plan.actions[0].op, {});
+        const result=run(plan.actions[0].op, {});finishTurn(thisTurn,result?.error?"failed":"applied");manualTurn=null;return result;
       }
       scene.batch(plan.actions, plan.replace);
+      finishTurn(thisTurn,"applied");manualTurn=null;
       dirty = true;
       revision++;
       return { ok: true };
     }
   } catch (e) {
+    if(thisTurn){finishTurn(thisTurn,thisTurn.abort?.signal.aborted?"cancelled":"failed");
+      if(projectTurn===thisTurn)projectTurn=null;if(autoTurn===thisTurn)autoTurn=null;if(manualTurn===thisTurn){manualTurn=null;pending=null;}}
     return { error: String(e.message).slice(0, 200) };
   }
   if (!["new", "open", "save"].includes(op)) return run(op, a);
@@ -453,9 +510,9 @@ async function editorCall(event, op, a) {
     )
       return;
     if (op === "new") {
-      const next=new Project(core,undefined,platformerTemplate); studio.close(); studio=next;scene=studio.active;
+      const next=new Project(core,undefined,platformerTemplate); leaveChat();studio.close(); studio=next;scene=studio.active;
       revision++;
-      file = "";
+      file = "";chatFile="";
       dirty = false;
       return true;
     }
@@ -467,9 +524,9 @@ async function editorCall(event, op, a) {
         throw Error("Project exceeds 160 MB");
       const project = JSON.parse(fs.readFileSync(f, "utf8"));
       const next=new Project(core,project,platformerTemplate);
-      studio.close();studio=next;scene=studio.active;
+      leaveChat();studio.close();studio=next;scene=studio.active;
       revision++;
-      file = f;
+      file = f;chatFile=project.version===3&&project.id===studio.doc.id?f:"";
     } else {
       const f =
         file ||
@@ -480,6 +537,7 @@ async function editorCall(event, op, a) {
         });
       if (!f) return;
       saveProjectDocument(f, studio.serialize());
+      if(!chatFile)try{book?.saved(studio.doc.id,f);chatFile=f;}catch{error("Project saved, but chat history is still temporary. Save again to retry.");}
       file = f;
     }
     dirty = false;
@@ -566,14 +624,19 @@ else
       });
       req.on("end", () => {
         try {
-          const { op, a, peer } = JSON.parse(body);
+          const { op, a, peer, peerVersion, peerSession } = JSON.parse(body);
+          const origin={version:peerVersion, session:peerSession};
           if (op === "mcp_handshake") {
-            mcpEvidence.observe(peer);
+            mcpEvidence.observe(peer,undefined,origin);
             return res.end(JSON.stringify({ok:true}));
           }
-          mcpEvidence.observe(peer, op);
-          lastMcp = Date.now();
-          res.end(JSON.stringify(op === "project_file" ? requestFile(a) : op === "project_edit" && a?.op!=="switchScene" ? run("external_project_edit",a) : run(op, a)));
+          const result=op==="project_file"?requestFile(a):op==="project_edit"&&a?.op!=="switchScene"?run("external_project_edit",a):run(op,a);
+          // Count completed editor reads separately from attempts, self-checks
+          // and client-side tools/list. Do not retain request or result contents.
+          if(typeof op==="string")mcpEvidence.observe(peer,op,{...origin,ok:!result?.error&&result?.ok!==false,
+            proofName:op==="scene_query"&&a?.limit===1&&Object.keys(a).length===2?a.name:undefined,
+            readRevision:op==="scene_query"&&Array.isArray(result?.objects)?result.revision:undefined});
+          lastMcp=Date.now();res.end(JSON.stringify(result));
         } catch {
           res.writeHead(400).end();
         }

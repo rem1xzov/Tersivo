@@ -13,6 +13,7 @@ import {
 } from "lucide";
 import { localizeStatic, onLanguageChange, t } from "./i18n";
 import "./workspace-shell.css";
+import "./chat.css";
 const $ = (id: string) => document.getElementById(id) as any;
 const tabs = {
   project: "libraryTab",
@@ -72,6 +73,7 @@ function openDock(next: keyof typeof tabs) {
       next !== "project";
   $("log").hidden = next !== "console";
   $("agent").hidden = next !== "agent";
+  if(next==="agent")document.dispatchEvent(new Event("tersivo:agent-dock"));
   if (next !== "agent") $("expandAgent").setAttribute("aria-pressed", "false");
 }
 function menuBar() {

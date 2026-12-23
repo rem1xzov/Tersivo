@@ -17,7 +17,7 @@ module.exports = async function checkInstalledSamples(app, page, tool) {
       throw new Error("Unexpected confirmation while opening a shipped sample");
     };
   });
-  for (const name of ["Keygate","BatteryVault","WindwardStation","TwinBeacons","RailRunner"]) {
+  for (const name of ["Keygate","BatteryVault","WindwardStation","WillowCrossing","TwinBeacons","RailRunner"]) {
     const file = name + ".tersivo";
     const source = path.resolve(__dirname, "..", "samples", file);
     const shipped = path.join(resources, "samples", file);
@@ -30,6 +30,7 @@ module.exports = async function checkInstalledSamples(app, page, tool) {
     assert.equal(state.native, true);
     assert(state.count > 0);
     if(name==="WindwardStation")assert(state.objects.some(o=>o.kind==="Model" && state.assets.some(a=>a.id===o.asset && a.type==="Model")),"Missing embedded station model");
+    if(name==='WillowCrossing'){for(const n of ['01','03','04']){const id='0cf9a946-e29c-4c6e-9161-83f650459a'+n;assert(state.objects.some(o=>o.kind==='Model'&&o.asset===id)&&state.assets.some(a=>a.type==='Model'&&a.id===id),'Missing cottage/tree '+id);}}
     if (name === "TwinBeacons"){
       assert(state.campaign.levels.length > 1, "Missing linked levels");
       const graph=await tool("project_graph",{});assert.deepEqual(graph.path,["east","west"]);
@@ -41,6 +42,7 @@ module.exports = async function checkInstalledSamples(app, page, tool) {
     await page.waitForFunction(async () => (await window.call("state")).frame > 1, null, {timeout: 10000});
     assert.equal((await call("stop")).ok, true);
     assert.equal((await call("state")).playing, false);
+    if(name==='WillowCrossing')assert.deepEqual((await call('state')).objects.filter(o=>o.kind==='Model').map(o=>o.asset), state.objects.filter(o=>o.kind==='Model').map(o=>o.asset));
   }
   // The externally connected stdio client acts on the exact packaged editor scene.
   // Never save over a shipped project or dismiss a real file-picker here.

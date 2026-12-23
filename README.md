@@ -1,22 +1,24 @@
 <img src="logo.svg" width="72" alt="Tersivo logo">
 
-# Tersivo 0.0.8
+# Tersivo 0.0.9
 
 *Build worlds. Bring your own AI.*
 
 A local Windows and Linux scene editor for people and text agents. The TypeScript ECS connects directly to the Estella C++ registry compiled to WebAssembly. It owns entity lifetimes and transform components. Three.js draws the viewport. The upstream C++ and C sources are pinned as a Git submodule.
 
-![Windward Station open in Tersivo, with the hierarchy, 3D viewport, inspector and project assets visible](gallery.png)
+![Willow Crossing open in Tersivo, with the hierarchy, 3D viewport, inspector and project assets visible](gallery.png)
 
-*Windward Station sample in the actual editor renderer. [How the screenshot and release were verified](VERIFY.md).*
+*Willow Crossing sample in the actual editor renderer. [How the screenshot and release were verified](VERIFY.md).*
 
 ## Get started
 
-[Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.8) · [Linux setup](docs/linux.md) · [Release notes](docs/release-notes.md).
+**New in 0.0.9:** a unified agent chat with local per-project conversation history, bounded model context, original cottage/tree/landscape assets, and a read-only external MCP verification request. Open [Willow Crossing](samples/WillowCrossing.tersivo) for the actual authored scene; see [world kit](docs/world-kit.md). Save your project to keep its chats through restarts.
+
+[Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.9) · [Linux setup](docs/linux.md) · [Release notes](docs/release-notes.md).
 
 **Find your way around.** Select an object in **Hierarchy** or the viewport. The **Inspector** shows its basic properties and the components it already uses. Choose **Add Component** to attach/configure optional behavior: a fresh cube does not need a door or trigger editor. Open the editor's **Settings** from the toolbar (or press **Ctrl+,**) to switch English/Русский or check for updates. Model/provider settings are separate. Keyboard focus stays visible without a glowing ring on ordinary mouse clicks.
 
-**New in 0.0.8**: select an object and ask your model for a change limited to that object and new children. For example, select a cube named Window, choose the selected-object task and ask for red curtains. Inspect the proposed geometry and apply it; the agent doesn't need a screenshot. For multi-level edits choose the project task and review the proposed levels, links and changes before applying. Try the editable [Windward Station](samples/WindwardStation.tersivo) for the new model kit and effects, or the [RailRunner Android demo](https://github.com/rem1xzov/Tersivo/releases/download/v0.0.8/RailRunner-Android-debug.apk) to play a game on a phone. The demo APK is a game, not a mobile editor.
+**Object and project tasks:** select an object and ask your model for a change limited to that object and new children. For example, select a cube named Window, choose the selected-object task and ask for red curtains. Inspect the proposed geometry and apply it; the agent doesn't need a screenshot. For multi-level edits choose the project task and review the proposed levels, links and changes before applying. Try the editable [Windward Station](samples/WindwardStation.tersivo) for the new model kit and effects, or the [RailRunner Android demo](https://github.com/rem1xzov/Tersivo/releases/download/v0.0.9/RailRunner-Android-debug.apk) to play a game on a phone. The demo APK is a game, not a mobile editor.
 
 [Selected object & spatial JSON](docs/spatial-harness.md) · [Project agent](docs/project-agent.md) · [Field Kit](docs/STUDIO-KIT.md) · [Android SDK setup](docs/android-games.md).
 
@@ -69,7 +71,7 @@ Open [Gallery.tersivo](https://github.com/rem1xzov/Tersivo/releases/download/v0.
 
 In addition to the autonomous mode above, two manual modes are available:
 
-**Edit scene** sends your request and a bounded scene summary to the endpoint you chose. **Generate game** initially sends only your prompt. Ask for a collection game (ring, cross or zigzag) or an ordered checkpoint quest, such as “touch the key, then the switch, then the exit.” The second format supports 2–6 named checkpoints and produces editable triggers rather than a fixed script. Neither format generates arbitrary games. Review the actions before replacing your scene; a single Undo restores the previous scene. See the [agent guide](HARNESS.md) for what is sent and how the optional retry works.
+**Edit scene** sends your request and a bounded scene summary to the endpoint you chose. **Generate game** sends the game brief, not a full scene dump. Existing chats can add bounded matching prior turns; a new chat starts without them. Ask for a collection game (ring, cross or zigzag) or an ordered checkpoint quest, such as “touch the key, then the switch, then the exit.” The second format supports 2–6 named checkpoints and produces editable triggers rather than a fixed script. Neither format generates arbitrary games. Review the actions before replacing your scene; a single Undo restores the previous scene. See the [agent guide](HARNESS.md) for what is sent and how the optional retry works.
 
 ![Waiting for a local model](waiting.png) ![Qwen reply](answer.png)
 

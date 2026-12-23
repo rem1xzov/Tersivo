@@ -109,24 +109,33 @@ test("Resolve global config/overrides only; never disclose arbitrary env to meta
   assert.equal(e.HOME, tmp);
   assert.equal(e.SOME_API_KEY, undefined);
 });
-test("Internal probe never counts as external MCP; a handshake is distinct from a tool call", () => {
+test("Registration, handshake, completed tool, and fresh verified read are distinct", () => {
   assert.equal(new Set(TOOL_NAMES).size, TOOL_NAMES.length);
-  for (const required of ["state","scene_query","apply_batch","playtest","project_state","project_edit","project_file"]) assert(TOOL_NAMES.includes(required), required);
-  let time = 10;
-  const t = evidenceTracker(() => ++time);
-  t.observe(SELF_NAME);
-  t.observe(SELF_NAME, "scene_query");
-  assert.deepEqual(t.read().external, []);
-  t.observe("OpenCode");
-  const c = t.read().external[0];
-  assert.equal(c.lastTool, null);
-  t.observe("OpenCode", "scene_query");
-  assert.deepEqual(t.read().external[0], {
-    name: "OpenCode",
-    connectedAt: c.connectedAt,
-    lastTool: "scene_query",
-    toolAt: 14,
-  });
-  for (let i = 0; i < 30; i++) t.observe("extra" + i);
-  assert(t.read().external.length <= 20);
+  for (const n of ["state","scene_query","apply_batch","playtest","project_state","project_edit","project_file"]) assert(TOOL_NAMES.includes(n), n);
+  let now=1000, sequence=0;
+  const t=evidenceTracker(()=>now,()=>String(++sequence).padStart(20,"0"));
+  const at=(more)=>{now+=more;};
+  t.registration("copy","registered"); t.registration("codex","registered");
+  assert.deepEqual(t.read().registrations,[{client:"codex",at:now}]);
+  t.registration("codex","different"); assert.deepEqual(t.read().registrations,[]);
+  assert.deepEqual(t.read().external,[]); assert.equal(t.read().proof.phase,"idle");
+  const marker=t.issueProbe();assert.equal(t.issueProbe(),marker);
+  t.observe(SELF_NAME,"scene_query",{ok:true,readRevision:1,proofName:marker});
+  assert.equal(t.read().proof.phase,"waiting");assert.deepEqual(t.read().external,[]);
+  const a={session:"aaaaaaaa-1111-1111-1111-111111111111",version:"0.180.0"}, b={session:"bbbbbbbb-1111-1111-1111-111111111111"};
+  t.observe("codex-mcp-client",undefined,a);at(13);
+  assert.equal(t.read().external[0].connectedAt,1000);assert.equal(t.read().external[0].lastTool,null);
+  for(const [op,ok,readRevision,proofName] of [
+    ["state",true,1,marker],["scene_query",false,1,marker],["scene_query",true,undefined,marker],["scene_query",true,1,"other"]
+  ]){t.observe("codex-mcp-client",op,{...a,ok,readRevision,proofName});assert.equal(t.read().proof.phase,"waiting");}
+  t.observe("codex-mcp-client","scene_query",{...a,ok:false,proofName:marker});assert.equal(t.read().external[0].toolOk,false);
+  t.observe("codex-mcp-client","scene_query",{...a,ok:true,readRevision:47,proofName:marker});const verified=t.read();
+  assert.equal(verified.proof.phase,"passed");assert.equal(verified.proof.revision,47);assert.equal(verified.proof.client,"codex-mcp-client");assert.equal(verified.external[0].version,"0.180.0");assert.equal(verified.external[0].readAt,1013);
+  assert(!JSON.stringify(verified).includes(marker));t.observe("codex-mcp-client",undefined,b);assert.equal(t.read().external.length,2);assert.equal(t.read().external[0].readAt,null);
+  at(300000);assert.equal(t.read().proof.recent,false);assert.equal(t.read().external[0].recent,false);
+  const old=t.issueProbe();assert.notEqual(old,marker); at(300000);assert.equal(t.read().proof.phase,"expired");
+  t.observe("codex-mcp-client","scene_query",{...a,ok:true,readRevision:49,proofName:old});assert.equal(t.read().proof.phase,"expired");
+  const next=t.issueProbe();assert.notEqual(next,old);assert.equal(t.read().proof.phase,"waiting");
+  t.observe("other-client","scene_query",{ok:true,readRevision:50,proofName:next});assert.equal(t.read().proof.client,"other-client");
+  for(let i=0;i<30;i++) t.observe("extra"+i);assert(t.read().external.length<=20);
 });

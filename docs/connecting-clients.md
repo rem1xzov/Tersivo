@@ -1,11 +1,11 @@
 # Connecting a local MCP client
 
-For installable Codex and Claude Code plugins and the closed-editor workflow, see the [0.0.8 plugin guide](../plugins/tersivo/README.md). Live 0.0.8 tools include selection-aware spatial scene queries, campaign playtests and project proposals with human review. Keep normal client workspace permissions for file-first creation. The following manual MCP setup remains available as an alternative; do not install duplicate servers.
+For installable Codex and Claude Code plugins and the closed-editor workflow, see the [0.0.9 plugin guide](../plugins/tersivo/README.md). Live 0.0.9 tools include selection-aware spatial scene queries, campaign playtests and project proposals with human review. Keep normal client workspace permissions for file-first creation. The following manual MCP setup remains available as an alternative; do not install duplicate servers.
 
 
 1. Open a project in Tersivo, install Node 24, and open **Connect MCP**. A bridge check starts a separate stdio process, discovers the scene and project tools, and reads one object from the live scene. It makes no edits, does not contact a model, and does **not** prove that an external client is connected.
 2. Select your installed client to register Tersivo in its user settings. Node is registered by absolute path so a desktop-launched client need not share your terminal PATH. Restart the client. An existing matching entry is not added twice.
-3. In the client, ask it to call `scene_query` with `{"limit":1}` (or invoke the tool directly). Reopen **Connect MCP**. The editor distinguishes the external client's last observed protocol initialization from its last actual tool call. The name is self-reported, not an authenticated user/model identity. It is not a permanent or always-online indicator. Only recent names, times and tool names are kept in process memory. Prompts, results and keys are not recorded here.
+3. To verify Codex, open **Connect MCP → Verify Codex → Copy test request**. Paste it into the Codex chat linked to this profile, with the editor open. The request makes one read-only `scene_query` with a temporary object-name filter and asks for the revision. An empty object list is intentional. Check **Verified read** in the editor: it shows the reported client name, actual revision and time. The editor's own check never qualifies. The request expires after five minutes; copy another to retest. Connection evidence is session-local and names are self-reported, not identities or proof of a persistent connection. A client other than Codex is labelled as such.
 4. MCP means external clients can read scripts and edit the active project. Only register clients you trust. No hosted account, new model, or billing connection is created by registration.
 
 - **Codex**: Tersivo uses the official CLI, checks the registration and shows a separate error for a missing CLI, an unreadable profile or an incompatible CLI response. It offers an explicit repair only for a recognizable older Tersivo entry. Custom or disabled entries are preserved. **Copy Codex TOML** is available for manual setup. [Windows setup and troubleshooting](codex-registration.md) · [Codex MCP documentation](https://developers.openai.com/codex/mcp/).
@@ -14,3 +14,11 @@ For installable Codex and Claude Code plugins and the closed-editor workflow, se
 - **Other stdio clients**: **Copy config** copies a generic `mcpServers` JSON snippet. It is not OpenCode syntax. Do not copy the loopback session token or an ephemeral AppImage mount path.
 
 Validation: `node --test mcp-client-test.cjs`. With a packaged editor and installed OpenCode, set `TERSIVO_EXE` and `OPENCODE_EXE`, then run `node tools/client-mcp-smoke.cjs` (on headless Linux run under Xvfb). It creates disposable profiles, self-checks, registers the same entry twice, starts the actual OpenCode CLI, and requires a separately observed protocol handshake. It does not start an AI session, read a real user's client profile or prove model quality. For a live SDK client exercising scene operations, use `node harness-bridge.cjs <stdio-bridge-path>`.
+
+
+### Как проверить Codex, ничего не меняя в игре
+
+1. Оставьте проект открытым. В редакторе откройте **Подключение MCP → Проверить Codex → Скопировать проверочный запрос**.
+2. Вставьте запрос без изменений в Codex, в том же профиле и среде (Windows и WSL — разные среды). Разрешите чтение, если Codex спросит.
+3. Проверьте статус в самом Tersivo: **«Чтение подтверждено»**, имя клиента, ревизия и время. Ответ обычным текстом без вызова инструмента не считается. Ноль найденных объектов для этого фильтра — нормальный результат.
+4. Регистрация означает запись в профиле. Инициализация означает, что клиент представился редактору. Только выполненный проверочный запрос подтверждает чтение именно из открытого редактора. Если пять минут прошли, скопируйте новый запрос; если после установки инструмента нет, проверьте профиль и перезапустите клиент. Ваш проект, ключи и промпты не отправляются в аналитику.

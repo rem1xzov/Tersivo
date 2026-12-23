@@ -1,5 +1,7 @@
+import { setupMcpVerification } from "./mcp-verification-ui";
 import { captureSelection, scopeReady, confirmedTarget, sameTarget, onSelection, resetSelectionDraft, refreshSelectionMode, stale, type SelectionTarget } from "./selection-ui";
 import { setupRunUI, setClassicActivity } from "./agent-run-ui";
+import { setupChat, chatRef, chatEpoch, beginChatTurn, setChatBusy, setReviewLock, reloadChat } from "./chat-ui";
 import {
   diagnostic,
   initLocale,
@@ -114,11 +116,6 @@ $("settings").onclose = () => {
   $("secret").value = "";
   select();
 };
-// Keep controls fixed while making long turns readable even at minimum window size.
-const compactAgent = matchMedia("(max-width: 1080px) and (max-height: 720px)");
-function sizeRequest() { $("agentRequest").open = !compactAgent.matches; }
-sizeRequest();
-compactAgent.addEventListener("change", sizeRequest);
 $("expandAgent").onclick = () => {
   const button = $("expandAgent");
   button.setAttribute("aria-pressed", String(button.getAttribute("aria-pressed") !== "true"));
@@ -130,12 +127,15 @@ function revealLatestAgentReply() {
     thread.scrollTop += start;
   });
 }
-const autoRun = setupRunUI(config);
+const autoRun = setupRunUI(()=>({...config(),...chatRef()}));
 let planTarget:SelectionTarget|null=null, reviewId:string|undefined;
 onSelection(()=>{
   if(!planTarget||sameTarget(planTarget,captureSelection()))return;
+  const previousId=reviewId;
   planTarget=null;reviewId=undefined;
   $("apply").hidden=$("discard").hidden=$("plan").hidden=true;
+  setReviewLock(false);$("ask").disabled=false;$("task").disabled=false;
+  if(previousId)void call("dismissPlan",{reviewId:previousId}).then(()=>reloadChat()).catch(e=>{liveText($("reply"),()=>diagnostic(e));});
   activeReply=()=>t("Object changed. Review a new plan before applying.");
   liveText($("reply"),activeReply);
 });
@@ -149,6 +149,9 @@ $("ask").onclick = async () => {
     liveText($("reply"),activeReply);return;
   }
   planTarget=null;reviewId=undefined;
+  const epoch=chatEpoch();
+  beginChatTurn();setChatBusy(true);
+  setReviewLock(false);
   setClassicActivity(true);
   $("task").disabled = true;
   $("discard").hidden = $("apply").hidden = true;
@@ -171,12 +174,13 @@ $("ask").onclick = async () => {
   showReply(reply);
   try {
     const result = await call("ask", {
-      ...config(),
+      ...config(),...chatRef(),
       ...(scoped?{target}:{}),
       design: $("task").value === "game",
       repairOnce: $("repairOnce").checked,
       prompt: $("prompt").value,
     });
+    if(epoch!==chatEpoch())return;
     if(scoped&&(!sameTarget(target,captureSelection())||!result.error&&result.actions?.length&&!result.reviewId)){
       showReply(()=>t("Object changed. Review a new plan before applying."));return;
     }
@@ -192,6 +196,10 @@ $("ask").onclick = async () => {
     $("prompt").value = "";
     resetSelectionDraft();
     planTarget=target;reviewId=result.reviewId;
+    if(result.actions.length && chatRef().conversation && !reviewId){
+      showReply(()=>t("Object changed. Review a new plan before applying."));return;
+    }
+    setReviewLock(!!result.actions.length);
     liveText($("summary"), () =>
       t("Review actions ({count})  ›", { count: result.actions.length }),
     );
@@ -226,28 +234,31 @@ $("ask").onclick = async () => {
       $("plan").hidden =
         !result.actions.length;
   } catch (e) {
-    showReply(() => diagnostic(e));
+    if(epoch===chatEpoch())showReply(() => diagnostic(e));
   } finally {
-    setClassicActivity(false);
-    $("task").disabled = false;
-    $("ask").disabled = false;
+    if(epoch===chatEpoch()){
+      await reloadChat();
+      if(epoch===chatEpoch()){
+        setClassicActivity(false);setChatBusy(false);
+        $("task").disabled = false;
+        $("ask").disabled = !$("apply").hidden;
+      }
+    }
   }
 };
 $("apply").onclick = async () => {
-  const scopedTarget=planTarget,id=reviewId;
-  // No fallback from a stale scoped proposal to the broad apply operation.
-  if($("apply").hidden||scopedTarget&&(!id||!await confirmedTarget(scopedTarget)))return;
-  $("apply").disabled=true;
-  const r = id ? await call("apply",{reviewId:id}) : await call("apply");
-  $("apply").disabled=false;planTarget=null;reviewId=undefined;
-  const previous = activeReply;
-  activeReply = () =>
-    previous() +
-    "\n" +
-    (r.error ? diagnostic(r.error) : t("Applied · Undo to revert"));
-  liveText($("reply"), activeReply);
-  revealLatestAgentReply();
-  $("discard").hidden = $("apply").hidden = true;
+  const scopedTarget=planTarget,id=reviewId,epoch=chatEpoch();
+  if($("apply").hidden||$("apply").disabled||(chatRef().conversation&&!id)||scopedTarget&&(!id||!await confirmedTarget(scopedTarget))||epoch!==chatEpoch())return;
+  $("apply").disabled=$("discard").disabled=true;
+  try{
+    const r=id?await call("apply",{reviewId:id}):await call("apply");if(epoch!==chatEpoch())return;
+    planTarget=null;reviewId=undefined;const previous=activeReply;
+    activeReply=()=>previous()+"\n"+(r.error?diagnostic(r.error):t("Applied · Undo to revert"));
+    liveText($("reply"),activeReply);revealLatestAgentReply();
+    $("discard").hidden=$("apply").hidden=$("plan").hidden=true;
+    setReviewLock(false);$("ask").disabled=false;await reloadChat();
+  }catch(e){if(epoch===chatEpoch())liveText($("reply"),()=>diagnostic(e));}
+  finally{if(epoch===chatEpoch())$("apply").disabled=$("discard").disabled=false;}
 };
 const repair = document.createElement("button");
 repair.id = "mcpRepair";
@@ -265,39 +276,13 @@ $("bridge").addEventListener("close", () => {
   ++connectionGeneration;
   clearRepair();
 });
-$("mcp").onclick = async () => {
-  const generation = ++connectionGeneration;
+const verification=setupMcpVerification();
+$("mcp").onclick = () => {
+  ++connectionGeneration;
   clearRepair();
-  for (const id of connectionButtons) $(id).disabled = false;
-  $("bridge").showModal();
-  const evidence = await call("mcpEvidence");
-  if (generation !== connectionGeneration) return;
-  liveText($("snippet"), () =>
-    evidence?.external?.length
-      ? evidence.external
-          .map((client) => {
-            const time = (stamp) =>
-              new Date(stamp).toLocaleTimeString(language());
-            const identity = !client.connectedAt
-              ? t("Client reported: {name} · first seen via a tool call", {
-                  name: client.name,
-                })
-              : t("Client reported: {name} · initialized {time}", {
-                  name: client.name,
-                  time: time(client.connectedAt),
-                });
-            return client.lastTool
-              ? identity +
-                  " · " +
-                  t("Last tool: {tool} at {time}", {
-                    tool: client.lastTool,
-                    time: time(client.toolAt),
-                  })
-              : identity;
-          })
-          .join("\n")
-      : t("No external client observed this session"),
-  );
+  for(const id of connectionButtons)$(id).disabled=false;
+  liveText($("snippet"),()=>"");
+  $("bridge").showModal();verification.opened();
 };
 const connectionButtons = [
   "test",
@@ -319,6 +304,7 @@ for (const button of connectionButtons)
     try {
       const r = await call("connect", mode);
       if (generation !== connectionGeneration) return;
+      verification.refresh();
       liveText($("snippet"), () =>
         r.code === "bridge" && Number.isInteger(r.count)
           ? t(
@@ -381,10 +367,20 @@ $("task").onchange = () => { refreshTask(); autoRun.select(); };
 onLanguageChange(refreshTask);
 refreshTask();
 
-$("discard").onclick = () => {
-  $("discard").hidden = $("apply").hidden = $("plan").hidden = true;
-  planTarget=null;reviewId=undefined;
-  activeReply = () => t("Plan dismissed. No changes applied.");
-  liveText($("reply"), activeReply);
-  revealLatestAgentReply();
+$("discard").onclick = async () => {
+  const id=reviewId,epoch=chatEpoch();
+  if($("discard").hidden||$("discard").disabled)return;
+  $("apply").disabled=$("discard").disabled=true;
+  try{
+    if(id){const r=await call("dismissPlan",{reviewId:id});if(epoch!==chatEpoch())return;if(r?.error){liveText($("reply"),()=>diagnostic(r.error));return;}}
+    $("discard").hidden=$("apply").hidden=$("plan").hidden=true;
+    planTarget=null;reviewId=undefined;activeReply=()=>t("Plan dismissed. No changes applied.");
+    liveText($("reply"),activeReply);revealLatestAgentReply();setReviewLock(false);$("ask").disabled=false;await reloadChat();
+  }catch(e){if(epoch===chatEpoch())liveText($("reply"),()=>diagnostic(e));}
+  finally{if(epoch===chatEpoch())$("apply").disabled=$("discard").disabled=false;}
 };
+setupChat(()=>{
+  planTarget=null;reviewId=undefined;activeReply=()=>"";liveText($("reply"),activeReply);resetSelectionDraft();
+  setClassicActivity(false);$("task").disabled=false;$("ask").disabled=false;$("apply").disabled=$("discard").disabled=false;
+  $("task").value="edit";refreshTask();autoRun.select();
+});

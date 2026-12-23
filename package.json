@@ -1,6 +1,6 @@
 {
   "name": "tersivo",
-  "version": "0.0.8",
+  "version": "0.0.9",
   "description": "Build worlds. Bring your own AI.",
   "main": "out/main.js",
   "scripts": {
@@ -11,8 +11,8 @@
     "test:game": "node game-test.cjs",
     "pack:linux": "electron-builder --linux AppImage tar.gz --x64 --publish never",
     "test:platform": "node --test platform-test.cjs",
-    "test:core": "node gameplay-test.cjs && node harness-test.cjs && node --test viewport-cache.test.mjs && npm run test:platform && node components-test.cjs && node --test updates.test.cjs mcp-client-test.cjs tools/verify-release.test.cjs && node tools/update-feed-smoke.cjs && npm run test:agent && npm run test:projects && npm run test:plugin && npm run test:spatial && node project-harness-test.cjs && node tools/studio-assets-test.cjs && node --test codex-registration-test.cjs",
-    "test:viewport": "node viewport-test.cjs && node tools/update-ui-smoke.cjs && node components-panel-test.cjs && node auto-ui-test.cjs && node project-browser-test.cjs && node tools/platformer2d-export-test.cjs && node project-review-test.cjs && node tools/studio-graphics-test.cjs && node tools/android-export-test.cjs && node tools/workspace-dock-test.cjs",
+    "test:core": "node gameplay-test.cjs && node harness-test.cjs && node --test viewport-cache.test.mjs && npm run test:platform && node components-test.cjs && node --test updates.test.cjs mcp-client-test.cjs tools/verify-release.test.cjs && node tools/update-feed-smoke.cjs && npm run test:agent && npm run test:projects && npm run test:plugin && npm run test:spatial && node project-harness-test.cjs && node tools/studio-assets-test.cjs && node --test codex-registration-test.cjs && node --test chat-memory-test.cjs && node tools/world-kit-test.cjs",
+    "test:viewport": "node viewport-test.cjs && node tools/update-ui-smoke.cjs && node components-panel-test.cjs && node auto-ui-test.cjs && node project-browser-test.cjs && node tools/platformer2d-export-test.cjs && node project-review-test.cjs && node tools/studio-graphics-test.cjs && node tools/android-export-test.cjs && node tools/workspace-dock-test.cjs && node tools/agent-chat-test.cjs && node tools/world-kit-browser-test.cjs && node mcp-verification-test.cjs",
     "test:agent": "node --test autonomous-agent.test.cjs && node autonomous-native.test.cjs",
     "test:projects": "node project-test.cjs && node platformer2d-test.cjs",
     "test:plugin": "node --test plugin-test.cjs && node file-first-test.cjs",

@@ -1,0 +1,265 @@
+{
+  "message": "Дом на поляне: дверь выходит на дорожку, деревья обрамляют дом по сторонам и сзади.",
+  "actions": [
+    {
+      "op": "place",
+      "key": "meadow",
+      "name": "Willow clearing",
+      "p": [
+        0,
+        0,
+        0
+      ],
+      "size": 1,
+      "yaw": 0,
+      "tag": "green"
+    },
+    {
+      "op": "place",
+      "key": "cottage",
+      "name": "Keeper's cottage",
+      "p": [
+        0.15,
+        0.04,
+        0.05
+      ],
+      "size": 1.03,
+      "yaw": -9,
+      "tag": "home",
+      "relativeTo": "green"
+    },
+    {
+      "op": "place",
+      "key": "oak",
+      "name": "West oak",
+      "p": [
+        -2.72,
+        0,
+        -0.65
+      ],
+      "size": 1.23,
+      "yaw": 28,
+      "relativeTo": "home"
+    },
+    {
+      "op": "place",
+      "key": "birch",
+      "name": "Streamside birch",
+      "p": [
+        2.48,
+        0,
+        -0.78
+      ],
+      "size": 0.93,
+      "yaw": -14,
+      "relativeTo": "home"
+    },
+    {
+      "op": "place",
+      "key": "pine",
+      "name": "Northern fir",
+      "p": [
+        0.35,
+        0.04,
+        -2.62
+      ],
+      "size": 1.46,
+      "yaw": 0
+    },
+    {
+      "op": "place",
+      "key": "pine",
+      "name": "Edge of wood",
+      "p": [
+        -1.42,
+        0.04,
+        -2.44
+      ],
+      "size": 1.22,
+      "yaw": 16
+    },
+    {
+      "op": "place",
+      "key": "oak",
+      "name": "Valley sapling",
+      "p": [
+        -3.68,
+        0.04,
+        0.72
+      ],
+      "size": 0.69,
+      "yaw": -20
+    },
+    {
+      "op": "place",
+      "key": "birch",
+      "name": "Meadow birch",
+      "p": [
+        2.06,
+        0.04,
+        -2.49
+      ],
+      "size": 0.83,
+      "yaw": 23
+    },
+    {
+      "op": "place",
+      "key": "rock",
+      "name": "Lichen stones",
+      "p": [
+        -3.12,
+        0.06,
+        1.87
+      ],
+      "size": 1.33,
+      "yaw": 39
+    },
+    {
+      "op": "place",
+      "key": "rock",
+      "name": "Little stones",
+      "p": [
+        3.58,
+        0.06,
+        -0.12
+      ],
+      "size": 0.86,
+      "yaw": 0
+    },
+    {
+      "op": "place",
+      "key": "fence",
+      "name": "Boundary rail",
+      "p": [
+        1.35,
+        0.04,
+        2.14
+      ],
+      "size": 0.82,
+      "yaw": 9,
+      "repeat": {
+        "count": 2,
+        "step": [
+          1.36,
+          -0.21
+        ]
+      }
+    },
+    {
+      "op": "create",
+      "kind": "Cube",
+      "name": "Flagstone 1",
+      "p": [
+        -0.28,
+        0.057,
+        1.39
+      ],
+      "s": [
+        0.62,
+        0.045,
+        0.32
+      ],
+      "r": [
+        0,
+        -6,
+        0
+      ],
+      "body": "Static",
+      "color": "#b9ad87"
+    },
+    {
+      "op": "create",
+      "kind": "Cube",
+      "name": "Flagstone 2",
+      "p": [
+        -0.14,
+        0.057,
+        1.81
+      ],
+      "s": [
+        0.62,
+        0.045,
+        0.32
+      ],
+      "r": [
+        0,
+        -13,
+        0
+      ],
+      "body": "Static",
+      "color": "#b9ad87"
+    },
+    {
+      "op": "create",
+      "kind": "Cube",
+      "name": "Flagstone 3",
+      "p": [
+        0.04,
+        0.057,
+        2.26
+      ],
+      "s": [
+        0.62,
+        0.045,
+        0.32
+      ],
+      "r": [
+        0,
+        -22,
+        0
+      ],
+      "body": "Static",
+      "color": "#b9ad87"
+    },
+    {
+      "op": "create",
+      "kind": "Cube",
+      "name": "Flagstone 4",
+      "p": [
+        0.23,
+        0.057,
+        2.7
+      ],
+      "s": [
+        0.62,
+        0.045,
+        0.32
+      ],
+      "r": [
+        0,
+        -27,
+        0
+      ],
+      "body": "Static",
+      "color": "#b9ad87"
+    },
+    {
+      "op": "create",
+      "kind": "Camera",
+      "name": "Clearing overlook",
+      "p": [
+        5.9,
+        5.5,
+        9.8
+      ],
+      "r": [
+        -22,
+        31,
+        0
+      ]
+    },
+    {
+      "op": "create",
+      "kind": "Light",
+      "name": "Late afternoon",
+      "p": [
+        -4.1,
+        7.2,
+        5.8
+      ],
+      "light": "Directional",
+      "intensity": 2.55,
+      "color": "#fff0ce"
+    }
+  ]
+}

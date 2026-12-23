@@ -91,7 +91,7 @@ export function campaignController(io: any) {
       b.op === "addLevel",
     );
   }
-  async function plan(raw: any) {
+  async function plan(raw: any,session?:any) {
     if (planning || tx.info().pendingId)
       throw Error("Review or finish the current project plan first.");
     const cfg = checkedConfig(raw),
@@ -108,7 +108,9 @@ export function campaignController(io: any) {
         cfg,
         { request: cfg.prompt, graph, activeObjects: active },
         plannerInstructions,
+        session,
       );
+      session?.assert();
       if (io.get().revision !== revision || io.get().p !== p)
         throw Error("Project revision changed.");
       const spec = z

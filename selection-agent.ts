@@ -113,7 +113,7 @@ export function selectedAgent(io) {
     if (stamp !== epoch)
       throw Error("Selection changed since the request. Request a fresh plan.");
   }
-  async function ask(raw, readKey) {
+  async function ask(raw, readKey, history:any[]=[], signal?:AbortSignal) {
     const { v, n } = guard(raw.target),
       stamp = epoch;
     if (raw.design) throw Error("A selected request cannot replace a scene.");
@@ -128,10 +128,11 @@ export function selectedAgent(io) {
       cfg,
       "selected",
       { request: cfg.prompt, scene: context },
-      new AbortController().signal,
+      signal??new AbortController().signal,
       () => {},
       readKey,
       scopeInstruction,
+      history,
     );
     fence(v, stamp);
     const plan = focusPlan.parse(rawPlan);

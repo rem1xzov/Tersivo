@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8" /><meta
   http-equiv="Content-Security-Policy"
   content="default-src 'self';img-src 'self' data: blob:;media-src 'self' data:;connect-src 'self' data: blob:;style-src 'self' 'unsafe-inline'"
-/><title>Tersivo 0.0.8</title>
+/><title>Tersivo 0.0.9</title>
 <link rel="stylesheet" href="out/view.css" />
 <header id="workspaceHeader">
   <div class="menu-line">
@@ -136,24 +136,25 @@
   </section>
 </aside>
   <div id="agent" hidden>
-    <h3><span data-symbol="agent"></span>Scene agent<button type="button" id="expandAgent" title="Expand agent panel" aria-label="Expand agent panel" aria-pressed="false" aria-controls="agentContent"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"/></svg></button><button id="current" title="Provider settings"></button></h3>
-    <section id="agentContent">
-      <div class="agent-options">
-      <select id="task">
-        <option value="edit">Edit scene</option>
-        <option value="selected">Selected object</option>
-        <option value="game">Generate game</option>
-        <option value="auto">Auto · build and test</option>
-      </select>
-      <label title="If the plan is invalid, send one more model request with the diagnostic. Uses your provider quota."><input type="checkbox" id="repairOnce"> Retry invalid plan once</label>
-      </div>
-      <div id="selectionContext" aria-label="Selected object">
-        <div class="selection-readout"><span id="selectionName"></span><small id="selectionMeta"></small></div>
-        <button type="button" id="selectionRebind" hidden>Use this object</button>
-        <button type="button" id="selectionClear" aria-label="Clear selection" title="Clear selection">×</button></div>
-      <p id="selectionNotice" role="status" hidden></p>
+    <div id="chatHeader">
+      <button id="chatHistoryToggle" type="button" class="chat-icon" aria-label="Chat history" title="Chat history" aria-controls="chatSidebar" aria-expanded="false"></button>
+      <strong id="chatHeading" dir="auto">New chat</strong>
+      <button id="chatNew" type="button" class="chat-icon" aria-label="New chat" title="New chat"></button>
+      <span class="chat-spacer"></span><button id="current" title="Provider settings"></button>
+      <button type="button" id="expandAgent" class="chat-icon" title="Expand agent panel" aria-label="Expand agent panel" aria-pressed="false" aria-controls="agentContent"></button>
+    </div>
+    <div id="chatWorkspace">
+    <div id="chatSidebar" aria-label="Project chats" hidden>
+      <div class="chat-side-title">Project chats</div>
+      <div id="chatList" role="group" aria-label="Project chats"></div>
+      <div class="chat-side-foot"><span>Saved on this device</span><button id="chatDelete" type="button" class="chat-icon" aria-label="Delete current chat" title="Delete current chat"></button></div>
+    </div>
+    <section id="agentContent" aria-label="Agent conversation">
       <div id="agentThread" role="region" aria-label="Agent conversation" tabindex="0">
-      <details id="agentRequest" open><summary>Your request</summary><div id="question" hidden></div></details>
+      <div id="chatFlow">
+      <div id="chatEmpty"><strong>What shall we change?</strong><span>Ask about the scene or describe an edit.</span></div>
+      <div id="chatMessages" role="log" aria-live="off"></div>
+      <div id="agentRequest"><div id="question" dir="auto" hidden></div></div>
       <div id="agentRun" hidden>
         <div id="runStatus" role="status" aria-live="polite">
           <span class="run-mark" aria-hidden="true"></span><strong id="runLabel"></strong>
@@ -171,25 +172,34 @@
         <details id="runResult" hidden><summary>Test report</summary><pre id="runReport"></pre></details>
         <button id="runRefresh" type="button" hidden>Refresh status</button>
       </div>
-      <pre id="reply" role="status" aria-live="polite">Ask for a game or describe a scene edit.</pre>
-      <details id="plan" hidden>
-        <summary id="summary"></summary>
-        <pre id="actions"></pre>
-      </details>
+      <pre id="reply" dir="auto" role="status" aria-live="polite"></pre>
+      <details id="plan" hidden><summary id="summary"></summary><pre id="actions"></pre></details>
+      </div></div>
+      <div id="chatDecision">
+        <span id="chatReviewHint" hidden>Review the proposed changes before applying.</span>
+        <button id="runStop" type="button" hidden>Stop run</button><button id="runApprove" type="button" hidden>Approve run</button>
+        <button id="discard" hidden>Dismiss</button><button id="apply" hidden>Apply plan</button>
       </div>
-      <textarea
-        id="prompt"
-        rows="3"
-        placeholder="Make a game about collecting crystals"
-      ></textarea>
-      <div class="agent-footer">
-      <button id="runStop" type="button" hidden>Stop run</button><button id="runApprove" type="button" hidden>Approve run</button>
-      <button id="discard" hidden>Dismiss</button
-      ><button id="apply" hidden>Apply plan</button
-      ><button id="ask">Send</button
-      ><small id="sharing">Shares scene + prompt</small></div>
-    </section>
+      <div id="chatComposer">
+        <div id="selectionContext" aria-label="Selected object">
+          <div class="selection-readout"><span id="selectionName"></span><small id="selectionMeta"></small></div>
+          <button type="button" id="selectionRebind" hidden>Use this object</button>
+          <button type="button" id="selectionClear" aria-label="Clear selection" title="Clear selection">×</button></div>
+        <p id="selectionNotice" role="status" hidden></p>
+        <textarea id="prompt" rows="1" dir="auto" aria-label="Message" placeholder="Describe an edit or ask a question"></textarea>
+        <div class="agent-footer">
+          <div class="agent-options">
+            <select id="task" aria-label="Agent mode"><option value="edit">Edit scene</option><option value="selected">Selected object</option><option value="game">Generate game</option><option value="auto">Auto · build and test</option></select>
+            <label title="If the plan is invalid, send one more model request with the diagnostic. Uses your provider quota."><input type="checkbox" id="repairOnce"> Retry invalid plan once</label>
+          </div>
+          <small id="sharing">Shares scene + prompt</small>
+          <button id="ask">Send</button>
+        </div>
+      </div>
+      <p id="chatNotice" role="status" hidden></p>
+    </section></div>
   </div>
+<dialog id="chatDeleteDialog" aria-labelledby="chatDeleteTitle"><h3 id="chatDeleteTitle">Delete this chat?</h3><p>This removes its local messages and memory. Scene changes are not undone.</p><div class="dialog-actions"><button id="chatDeleteCancel" type="button">Cancel</button><button id="chatDeleteConfirm" type="button">Delete chat</button></div></dialog>
 <dialog id="preferences" aria-labelledby="preferencesTitle">
   <form method="dialog"><button>Close</button></form>
   <h2 id="preferencesTitle">Editor settings</h2>
@@ -236,6 +246,18 @@
     Connected clients can read scripts and edit the active project. Only connect
     trusted clients.
   </p>
+  <section id="mcpVerification" aria-labelledby="mcpVerifyTitle">
+    <h3 id="mcpVerifyTitle">Verify Codex</h3>
+    <p>With this editor open, paste the request into Codex. It asks for one read-only scene query. No edits.</p>
+    <button id="mcpStartVerify" type="button">Copy test request</button>
+    <p role="status" id="mcpProof"></p>
+    <p id="mcpCopyStatus" role="status"></p><textarea id="mcpRequest" readonly hidden aria-label="Read-only verification request"></textarea>
+    <details id="mcpEvidenceDetails" open><summary>Connection evidence</summary>
+      <h4>External clients</h4><ul id="mcpObserved"></ul>
+      <h4>Registration</h4><p id="mcpRegistered"></p>
+      <small>Client names are self-reported. Recent means within five minutes, not an always-on connection. Registration and the editor self-check do not prove an external client is connected.</small>
+    </details>
+  </section>
   <div class="line">
     <button id="test">Test connection</button
     ><button id="copy">Copy config</button><button id="copyCodex">Copy Codex TOML</button>

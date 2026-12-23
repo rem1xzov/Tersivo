@@ -1,3 +1,4 @@
+import { historyRule } from "./chat-memory";
 import { endpoint } from "./agent";
 export const LIMITS = Object.freeze({
   calls: 3,
@@ -61,8 +62,9 @@ export async function requestPlan(
   onUsage,
   readKey,
   projectInstructions?:string,
+  history:any[]=[],
 ) {
-  const instructions = projectInstructions ?? INSTRUCTIONS[kind],
+  const instructions = (projectInstructions ?? INSTRUCTIONS[kind]) + (history.length?"\n"+historyRule:""),
     claude = config.format === "Anthropic";
   // Truncate only the candidate object page, never the task, approval scope or assertions.
   const context = structuredClone(input);
@@ -83,7 +85,8 @@ export async function requestPlan(
       ? key
       : "Bearer " + key;
   if (claude) headers["anthropic-version"] = "2023-06-01";
-  const messages = [{ role: "user", content: user }],
+  const prior=[...history];
+  function wire(){const messages = [...prior,{ role: "user", content: user }],
     n = LIMITS.outputPerCall;
   const body = claude
     ? { model: config.model, system: instructions, max_tokens: n, messages }
@@ -91,7 +94,7 @@ export async function requestPlan(
       ? {
           model: config.model,
           instructions,
-          input: user,
+          input: prior.length?messages:user,
           max_output_tokens: n,
           store: false,
         }
@@ -102,7 +105,9 @@ export async function requestPlan(
             : "max_tokens"]: n,
           messages: [{ role: "system", content: instructions }, ...messages],
         };
-  const text = JSON.stringify(body);
+  return JSON.stringify(body);}
+  const n=LIMITS.outputPerCall;let text=wire();
+  while(prior.length && Buffer.byteLength(text)>LIMITS.inputBytesPerCall){prior.splice(0,2);text=wire();}
   if (Buffer.byteLength(text) > LIMITS.inputBytesPerCall)
     throw Error("Provider context exceeds its size budget.");
   const response = await fetch(config.url, {

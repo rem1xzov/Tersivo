@@ -1,3 +1,4 @@
+import {attachWorldAssets} from "./world-assets";
 import { validate2D } from "./plane2d";
 import { validateDoor } from "./components";
 import { props, withSceneDefaults } from "./props";
@@ -194,9 +195,11 @@ export class Scene {
       this.restore(from.pop());
       return;
     }
-    const id = this.mutate(op, a);
-    this.record(before);
-    return id;
+    const oldAssets=this.assets;
+    try {
+      if(op==="create")this.assets=attachWorldAssets(oldAssets,[{...a,op}]);
+      const id=this.mutate(op,a); this.record(before);return id;
+    } catch(e){this.assets=oldAssets;throw e;}
   }
   record(before) {
     this.past.push(before);
@@ -206,9 +209,10 @@ export class Scene {
   batch(actions, replace = false) {
     if (this.backup) throw Error("Stop playback first");
     const before = this.rows(),
-      next = this.next;
+      next = this.next, oldAssets=this.assets;
     let i = 0;
     try {
+      this.assets=attachWorldAssets(oldAssets,actions);
       if (replace) this.restore([]);
       const results = actions.map(({ op, ...a }) => {
         i++;
@@ -218,6 +222,7 @@ export class Scene {
       this.record(before);
       return results;
     } catch (e) {
+      this.assets=oldAssets;
       this.restore(before);
       this.next = next;
       throw Error("Action " + i + ": " + e.message);

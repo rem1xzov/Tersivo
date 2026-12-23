@@ -1,3 +1,4 @@
+import { placeAction } from "./semantic-catalog";
 import { z } from "zod";
 import { props } from "./props";
 const kind = z.enum([
@@ -54,7 +55,7 @@ export const queryShape = {
 };
 export const batchShape = {
   revision: z.number().int().min(0),
-  actions: z.array(editAction).min(1).max(25),
+  actions: z.array(z.union([editAction,placeAction])).min(1).max(25),
 };
 export const playtestShape = {
   steps: z
@@ -95,7 +96,7 @@ export const extraDescriptions = {
   scene_query:
     "Compact page of objects without scripts. Filter by IDs/name/kind/role, under an ancestor, or near an entity with radius and one optional relation. detail:spatial adds local p/r/s, normalized world X/Y/Z axes, nearest named ancestors and world AABB (null if unknown). +X right, +Y above, -Z forward; directions/near compare origins, inside compares world bounds. Near defaults to 5 units for relation:near; otherwise no radius limit. Return includes projectId, sceneId, selectedId, revision and nextOffset. Pass projectId/sceneId/revision to fence later pages in Edit mode.",
   apply_batch:
-    "Apply 1–25 create/set/delete actions as a single undo in Edit mode. Read revision via scene_query first. Stale revision or any invalid edit leaves the scene unchanged. Each result includes the affected id. IDs in actions refer to existing entities.",
+    "Apply 1–25 create/set/delete/place actions (25 after expansion; place accepts a key from assets({includeCatalog:true}), ground p and optional size/yaw/tag/relativeTo/repeat) as a single undo in Edit mode. Read revision via scene_query first. Stale revision or any invalid edit leaves the scene unchanged. Each result includes the affected id. IDs in actions refer to existing entities.",
   playtest:
     "Simulate input on an isolated copy of the current edit scene at 60 ticks/second (max 240 ticks). Returns observed outcome, score, position and checks. Optionally require result, minScore, flag or exact meter {key,value}. Returns current meters and countdown. The live world and history are untouched. For deterministic scripts only, repeated inputs should match.",
 };

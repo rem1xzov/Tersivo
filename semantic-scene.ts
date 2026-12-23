@@ -1,3 +1,4 @@
+import { keyForAsset } from "./semantic-catalog";
 import { Box3, Euler, Matrix4, Quaternion, Vector3 } from "three";
 import { z } from "zod";
 import { queryShape } from "./harness-schema";
@@ -113,6 +114,7 @@ function index(rows: any[]) {
       b = bounds(o),
       a = m.elements;
     return {
+      ...(o.kind==="Model" && keyForAsset(o.asset) ? {catalogKey:keyForAsset(o.asset)!.key,nominalLocalSize:keyForAsset(o.asset)!.size}:{}),
       local: { p: o.p.map(round), r: o.r.map(round), s: o.s.map(round) },
       // Unit basis vectors encode mirrored or sheared hierarchies without misleading Euler angles.
       worldAxes: [0, 1, 2].map((i) => {

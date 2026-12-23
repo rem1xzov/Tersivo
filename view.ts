@@ -1,3 +1,4 @@
+import {chatProjectChanged} from "./chat-ui";
 import "./workspace-strings";
 import { syncSelection, captureSelection, setupSelectionControls, patchSelection, confirmedTarget, inputTarget, rememberInput, stale, type SelectionTarget } from "./selection-ui";
 import "./selection.css";
@@ -231,6 +232,7 @@ onLanguageChange(() => {
 });
 function refresh() {
   const { objects, playing } = state;
+  chatProjectChanged(JSON.stringify([state.campaign?.id,state.project]));
   current2d = objects.find((o) => o.camera2d) || null;
   const sig = current2d
     ? JSON.stringify([current2d.id, current2d.p, current2d.camera2d])

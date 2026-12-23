@@ -1,4 +1,4 @@
-# Live scene and campaign requests in Tersivo 0.0.8
+# Live scene and campaign requests in Tersivo 0.0.9
 
 The editor must be running. Use the actual tool metadata supplied by your client. A plugin installation is not an approval to change every level. Responses below are JSON, not screen coordinates or file paths. Reply in the user's language.
 
