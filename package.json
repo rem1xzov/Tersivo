@@ -1,0 +1,49 @@
+{
+  "name": "tersivo",
+  "version": "0.0.1",
+  "description": "Build worlds. Bring your own AI.",
+  "main": "out/main.js",
+  "scripts": {
+    "build": "node build.cjs",
+    "start": "electron .",
+    "test": "node test.cjs",
+    "pack": "electron-builder --win nsis --publish never"
+  },
+  "keywords": [],
+  "author": "Tersivo contributors",
+  "license": "MIT",
+  "type": "commonjs",
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "productName": "Tersivo",
+  "build": {
+    "appId": "io.github.rem1xzov.tersivo",
+    "files": [
+      "out/**",
+      "index.html",
+      "preload.js",
+      "LICENSE"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "rem1xzov",
+        "repo": "Tersivo"
+      }
+    ],
+    "win": {
+      "signAndEditExecutable": false
+    }
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "electron": "^41.10.7",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "three": "^0.188.0",
+    "zod": "^4"
+  }
+}
