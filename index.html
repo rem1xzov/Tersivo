@@ -1,8 +1,16 @@
 <!doctype html><meta charset="utf-8" /><meta
   http-equiv="Content-Security-Policy"
-  content="default-src 'self';style-src 'self' 'unsafe-inline'"
-/><title>Tersivo 0.0.2</title>
+  content="default-src 'self';img-src 'self' data: blob:;connect-src 'self' data: blob:;style-src 'self' 'unsafe-inline'"
+/><title>Tersivo 0.0.3</title>
 <style>
+  :root {
+    color-scheme: dark;
+    scrollbar-color: #555d65 #20242b;
+    scrollbar-width: thin;
+  }
+  * {
+    scrollbar-width: thin;
+  }
   * {
     box-sizing: border-box;
   }
@@ -306,11 +314,92 @@
       margin-right: 4px;
     }
   }
+
+  strong {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  #import {
+    margin: 0 10px 6px;
+    padding: 8px;
+  }
+  #tree button {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #left > * {
+    flex-shrink: 0;
+  }
+  #right > section {
+    overflow: auto;
+    min-height: 180px;
+    flex: 1;
+  }
+  #agent {
+    flex-shrink: 0;
+  }
+  #extra label:has(> input),
+  #extra label:has(> select) {
+    display: grid;
+    grid-template-columns: 85px 1fr;
+    align-items: center;
+    margin: 6px 0;
+  }
+  #extra input,
+  #extra select {
+    min-width: 0;
+    width: 100%;
+    padding: 5px 7px;
+    background: #171b20;
+  }
+  #extra input[type="color"] {
+    height: 28px;
+    padding: 2px;
+  }
+  #surface {
+    margin-top: 16px;
+    padding-top: 8px;
+    border-top: 1px solid #424852;
+  }
+  #load {
+    margin-left: 85px;
+  }
+  #title {
+    margin-bottom: 12px;
+  }
+  #agent section {
+    padding: 10px 14px;
+  }
+  #agent textarea {
+    min-height: 52px;
+    height: 58px;
+  }
+  #reply {
+    max-height: 105px;
+  }
+  #tools {
+    line-height: 1.75;
+  }
+  @media (max-width: 1050px) {
+    header {
+      gap: 3px;
+    }
+    header button {
+      padding: 5px;
+    }
+    #project {
+      max-width: 90px;
+      overflow: hidden;
+    }
+  }
 </style>
 <header>
-  <strong><i>◩</i> Tersivo</strong><button id="new">New</button
-  ><button id="open">Open</button><button id="save">Save</button
-  ><button id="undo">Undo</button><button id="redo">Redo</button>
+  <strong><img width="31" height="31" src="out/logo.png" /> Tersivo</strong
+  ><button id="new">New</button><button id="open">Open</button
+  ><button id="save">Save</button><button id="undo">Undo</button
+  ><button id="redo">Redo</button>
   <div id="project"></div>
   <button id="mcp">Connect MCP</button><button id="play">▶　Play</button
   ><button id="stop">■　Stop</button>
@@ -323,9 +412,11 @@
       <option>Sphere</option>
       <option>Floor</option>
       <option>Light</option>
+      <option>Group</option>
       <option>Camera</option></select
     ><button id="add">+ Add</button>
   </nav>
+  <button id="import">Import GLB / GLTF</button>
   <summary>⌄　Scene</summary>
   <div id="tree"></div>
   <div id="tools">
@@ -347,7 +438,69 @@
   <h3>Inspector</h3>
   <section>
     <div id="title"></div>
-    <div id="fields"></div>
+    <div id="extra">
+      <label>Name<input id="name" maxlength="64" /></label
+      ><label>Parent<select id="parent"></select></label>
+      <div id="fields"></div>
+      <div id="surface">
+        <label>Color<input type="color" id="color" /></label>
+        <div id="materials">
+          <label
+            >Roughness<input
+              type="number"
+              step=".05"
+              min="0"
+              max="1"
+              id="roughness"
+          /></label>
+          <label
+            >Metallic<input
+              type="number"
+              step=".05"
+              min="0"
+              max="1"
+              id="metalness"
+          /></label>
+          <label>Texture<select id="texture"></select></label
+          ><button id="load">Import texture</button>
+          <label
+            >Physics<select id="body">
+              <option>Off</option>
+              <option>Static</option>
+              <option>Dynamic</option>
+            </select></label
+          >
+          <div id="physical">
+            <label
+              >Mass (kg)<input
+                id="mass"
+                type="number"
+                min=".01"
+                step=".1" /></label
+            ><label
+              >Bounce<input
+                type="number"
+                step=".05"
+                min="0"
+                max="1"
+                id="bounce"
+            /></label>
+          </div>
+        </div>
+        <div id="lighting">
+          <label
+            >Light<select id="light">
+              <option>Directional</option>
+              <option>Point</option>
+              <option>Ambient</option>
+            </select></label
+          >
+          <label
+            >Intensity<input id="intensity" type="number" min="0" step=".1"
+          /></label>
+        </div>
+      </div>
+    </div>
     <button id="remove">Delete object</button>
   </section>
   <div id="agent">

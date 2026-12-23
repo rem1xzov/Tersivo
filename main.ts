@@ -1,3 +1,11 @@
+import { loadAsset, library } from "./assets";
+function catalog() {
+  return Object.entries(scene.assets).map(([id, { type, name }]) => ({
+    id,
+    type,
+    name,
+  }));
+}
 import { app, BrowserWindow, ipcMain, dialog } from "electron";
 import { Scene } from "./scene";
 import fs from "node:fs";
@@ -23,10 +31,14 @@ function error(e) {
 }
 function run(op, a) {
   try {
+    if (op === "assets") return catalog();
+    if (op === "collisions") return scene.physics?.hits || [];
     if (op === "errors") return errors;
     if (op === "state")
       return {
         version: app.getVersion(),
+        assets: catalog(),
+        collisions: scene.physics?.hits || [],
         update,
         native: scene.world.hasCpp,
         count: scene.registry.entityCount(),
@@ -54,6 +66,38 @@ function run(op, a) {
 }
 ipcMain.handle("call", async (_, op, a) => {
   try {
+    if (op === "asset") return scene.assets[a]?.data;
+    if (op === "import") {
+      if (scene.backup) return;
+      const type = a.id ? "Texture" : "Model";
+      const file = dialog.showOpenDialogSync(win, {
+        filters: [
+          {
+            name: type,
+            extensions: a.id ? ["png", "jpg", "jpeg"] : ["glb", "gltf"],
+          },
+        ],
+      })?.[0];
+      if (!file) return;
+      const value = loadAsset(file, type);
+      const id = randomUUID();
+      const assets = { ...scene.assets, [id]: value };
+      if (
+        Object.values(assets).reduce((n, x) => n + x.data.length, 0) > 140000000
+      )
+        throw Error("Project asset limit reached");
+      scene.assets = library.parse(assets);
+      const result = a.id
+        ? run("set", { id: a.id, texture: id })
+        : run("create", {
+            kind: "Model",
+            name: value.name.slice(0, 64),
+            asset: id,
+            p: [0, 0, 0],
+          });
+      if (result.error) delete scene.assets[id];
+      return result;
+    }
     if (op === "mcp")
       return path.join(
         app.isPackaged ? process.resourcesPath : __dirname,
@@ -67,6 +111,8 @@ ipcMain.handle("call", async (_, op, a) => {
     if (op === "ask") {
       const version = revision;
       const result = await agent(a, {
+        assets: catalog(),
+        collisions: scene.physics?.hits || [],
         objects: scene.rows(),
         playing: !!scene.backup,
       });
@@ -78,6 +124,7 @@ ipcMain.handle("call", async (_, op, a) => {
       pending = null;
       if (!plan || revision !== plan.version)
         throw Error("Scene changed. Request a fresh plan.");
+      const physics = scene.physics;
       const past = scene.past.slice(),
         future = scene.future.slice(),
         rows = scene.rows(),
@@ -95,6 +142,7 @@ ipcMain.handle("call", async (_, op, a) => {
         return { ok: true };
       } catch (e) {
         scene.restore(rows);
+        scene.physics = physics;
         scene.backup = backup;
         scene.frame = frame;
         scene.past = past;
@@ -129,9 +177,14 @@ ipcMain.handle("call", async (_, op, a) => {
     if (op === "open") {
       const f = dialog.showOpenDialogSync(win, { filters })?.[0];
       if (!f) return;
+      if (fs.statSync(f).size > 160000000)
+        throw Error("Project exceeds 160 MB");
+      const project = JSON.parse(fs.readFileSync(f, "utf8"));
+      if (!Array.isArray(project.objects)) throw Error("Invalid scene");
       const next = new Scene(
         core,
-        JSON.parse(fs.readFileSync(f, "utf8")).objects,
+        project.objects,
+        library.parse(project.assets || {}),
       );
       scene.close();
       scene = next;
@@ -147,7 +200,11 @@ ipcMain.handle("call", async (_, op, a) => {
       if (!f) return;
       fs.writeFileSync(
         f,
-        JSON.stringify({ version: 1, objects: scene.rows() }, null, 2),
+        JSON.stringify(
+          { version: 2, assets: scene.assets, objects: scene.rows() },
+          null,
+          2,
+        ),
       );
       file = f;
     }
@@ -157,6 +214,7 @@ ipcMain.handle("call", async (_, op, a) => {
     error(e);
   }
 });
+app.setAppUserModelId("io.github.rem1xzov.tersivo");
 if (!app.requestSingleInstanceLock()) app.quit();
 else
   app.whenReady().then(async () => {
@@ -169,8 +227,9 @@ else
     scene = new Scene(core);
 
     win = new BrowserWindow({
-      width: 1340,
-      height: 840,
+      icon: path.join(__dirname, "tersivo.ico"),
+      width: 1420,
+      height: 920,
       minWidth: 940,
       minHeight: 600,
       autoHideMenuBar: true,
@@ -183,7 +242,12 @@ else
     let last = performance.now();
     setInterval(() => {
       let now = performance.now();
-      scene.tick(Math.min(0.1, (now - last) / 1000));
+      try {
+        scene.tick(Math.min(0.1, (now - last) / 1000));
+      } catch (e) {
+        error(e);
+        scene.run("stop");
+      }
       last = now;
     }, 16);
     const token = randomUUID();

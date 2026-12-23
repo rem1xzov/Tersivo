@@ -1,12 +1,21 @@
+import { props } from "./props";
 import { vault } from "./vault";
 import { z } from "zod";
 const v = z.array(z.number().min(-100000).max(100000)).length(3).optional();
-const tr = { p: v, r: v, s: v };
+const tr = { ...props, p: v, r: v, s: v };
 const id = z.number().int().positive();
 const action = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("create"),
-    kind: z.enum(["Floor", "Cube", "Sphere", "Light", "Camera"]),
+    kind: z.enum([
+      "Floor",
+      "Cube",
+      "Sphere",
+      "Light",
+      "Camera",
+      "Model",
+      "Group",
+    ]),
     ...tr,
   }),
   z.object({ op: z.literal("set"), id, ...tr }),
@@ -18,7 +27,7 @@ const plan = z.object({
   actions: z.array(action).max(25),
 });
 const instructions =
-  'You are the Tersivo scene agent. Reply in the user language. Return only JSON {"message":"brief explanation","actions":[]} with up to 25 actions. Actions: {"op":"create","kind":"Cube","p":[0,0.5,0],"r":[0,0,0],"s":[1,1,1]}, {"op":"set","id":2,"p":[1,2,3]}, {"op":"delete","id":2}, {"op":"play"} or {"op":"stop"}. Only Floor Cube Sphere Light Camera. Y up. p r s optional XYZ position, degrees YXZ, scale. Use existing IDs only. Stop before editing when playing. Do not claim execution. Questions may have empty actions.';
+  'You are the Tersivo scene agent. Reply in the user language. Return only JSON {"message":"brief explanation","actions":[]} with up to 25 actions. Actions: {"op":"create","kind":"Cube","p":[0,0.5,0],"r":[0,0,0],"s":[1,1,1]}, {"op":"set","id":2,"p":[1,2,3]}, {"op":"delete","id":2}, {"op":"play"} or {"op":"stop"}. Kinds Floor Cube Sphere Light Camera Group Model. Model requires asset UUID from scene.assets. Optional create/set fields: name, parent (id or null, local transform), color (#rrggbb), texture (texture UUID or null), roughness and metalness 0..1, light Directional/Point/Ambient, intensity 0..1000, body Off/Static/Dynamic (root meshes only), mass 0.01..10000, bounce 0..1. Floor is static. Cubes with body Off spin during play. Y up. p r s optional XYZ position, degrees YXZ, scale. Use existing IDs only. Stop before editing when playing. Do not claim execution. Questions may have empty actions.';
 export function endpoint(raw) {
   const u = new URL(raw);
   if (

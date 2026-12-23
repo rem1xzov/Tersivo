@@ -1,10 +1,12 @@
-# Tersivo 0.0.2
+<img src="logo.svg" width="72" alt="Tersivo logo">
+
+# Tersivo 0.0.3
 
 *Build worlds. Bring your own AI.*
 
 A local Windows scene editor for people and text agents. The TypeScript ECS connects directly to the Estella C++ registry compiled to WebAssembly. It owns entity lifetimes and transform components. Three.js draws the viewport. The upstream C++ and C sources are pinned as a Git submodule.
 
-![Tersivo editor](editor.png)
+![Tersivo editor](gallery.png)
 
 ## Run on Windows x64
 
@@ -13,6 +15,17 @@ Download the installer from [Releases](https://github.com/rem1xzov/Tersivo/relea
 New starts a floor, cube, camera and directional light. Select an entity in Hierarchy, edit XYZ fields and press Enter. Drag in the viewport to orbit, right drag to pan and scroll to zoom. Save writes one JSON .tersivo project. Open loads it. Save before closing the window. Play uses the last scene camera and rotates cubes. Stop restores edit transforms.
 
 Select a mesh in the viewport. W, E and R switch between translation, rotation and scaling. F focuses the selection. Delete removes an object. Ctrl+Z and Ctrl+Y navigate up to 40 edits. Ctrl+S saves.
+
+## Models, materials and simulation
+
+Open [Gallery.tersivo](https://github.com/rem1xzov/Tersivo/releases/download/v0.0.3/Gallery.tersivo) for the example shown above. Play drops the sphere onto the floor. Stop restores its original position.
+
+- Import GLB / GLTF reads glTF 2.0 models. For .gltf keep relative BIN, PNG and JPEG files inside the model directory. Use embedded resources for GLB. External URLs, Draco, KTX2 and animation playback are unsupported. Import trusted files only. The project embeds its library, including unused imports. Each import is limited to 48 MiB before encoding. The library has a 140 MB encoded limit.
+- Select a mesh. Scroll in Inspector for color, roughness, metallic factor and PNG/JPEG textures. A model retains its original materials until you override them. Overrides apply across the imported mesh hierarchy. Textures require UVs.
+- Add a Group and choose it as Parent on each child. Transforms become local. Deleting a parent moves its children to the scene root with unchanged local values. IDs persist in saved files. Up to 64 ancestor levels are supported.
+- Light supports directional, ambient and point lighting with adjustable color and intensity. Directional shadows aim at the origin. A hemisphere fill is always present.
+- Set Physics to Static or Dynamic on a root mesh. Floor defaults to Static. Adjust mass and bounce. cannon-es runs at 120 Hz during Play with gravity of 9.81 units/s². Spheres use their largest radius. Other bodies use centered unit boxes scaled by the object transform, including imported models. No mesh colliders, nested rigid bodies or continuous collision detection. Fast objects can tunnel. Cubes with physics off retain preview spin.
+- The editor reads earlier project files. Use a copy when upgrading. Older versions do not preserve embedded resources.
 
 ## Scene agent
 
@@ -65,18 +78,20 @@ Start the editor. Configure the local MCP client to run Node with the absolute p
 | play / stop | {} starts or restores the preview |
 | delete | {"id":2} removes one entity |
 | undo / redo | {} restores an edit snapshot |
+| assets | {} returns resource names, UUIDs and types |
+| collisions | {} returns up to 16 recent contact ID pairs during Play |
 | errors | {} returns the last ten errors |
 
-Kinds are Cube, Sphere, Floor, Camera and Light. Rotation uses degrees in YXZ order. IDs are local to the active world. Read state after opening a file. File operations stay in the UI.
+Kinds are Cube, Sphere, Floor, Camera, Light, Group and Model. Both agent plans and MCP create/set accept name, parent (ID or null), color (#rrggbb), metalness, roughness, texture (UUID or null), intensity, light, body, mass and bounce. Use asset with a model UUID to instantiate an existing import. The model receives asset metadata and recent collisions. Binary assets stay local. Rotation uses degrees in YXZ order. IDs are local to the active world. Read state after opening a file. File operations stay in the UI.
 
 ## Architecture and limits
 
 - scene.ts owns a World backed by a C++ Registry and native Transform components. Editor IDs, names and Euler angles remain in TypeScript. main.ts shares that world between Electron IPC and a loopback service. view.ts renders snapshots. mcp.ts adapts stdio requests to the running editor via a random bearer token under the current Windows profile. Only connect trusted clients running as your user.
-- One flat scene of up to 2,000 objects. No scripting UI, imported meshes, physics or 2D authoring. Full snapshots suit small scenes. Camera scale and directional light rotation have no effect. The preview rotates cubes. Save before closing.
-- Next steps include signing, incremental updates, hierarchy editing, native rendering parity, 2D workflows and more provider adapters.
+- One scene of up to 2,000 objects. No scripting UI or 2D authoring. Full snapshots suit small scenes. Camera scale and directional light rotation have no effect. The preview rotates cubes. Save before closing.
+- Next steps include signing, incremental updates, mesh colliders, native rendering parity, 2D workflows and more provider adapters.
 
 ## Origin and licenses
 
-Tersivo code is [MIT](LICENSE). [Estella 0.137.0](https://github.com/esengine/estella/tree/abb658683ac4c51c2e27b3647b847e263953526b) is Apache-2.0. See [license](LICENSE-Apache-2.0) and [NOTICE](NOTICE). No upstream source files changed. The package includes the SDK subset and C++ WASM core. No private editor, Spine runtime, Spine assets or DragonBones modules are distributed. Koffi, Three.js, Electron, electron-updater, Zod and the MCP TypeScript SDK use MIT licenses. See the bundled license files and Chromium notices. Recheck upstream third-party licenses before enabling optional modules.
+Tersivo code is [MIT](LICENSE). [Estella 0.137.0](https://github.com/esengine/estella/tree/abb658683ac4c51c2e27b3647b847e263953526b) is Apache-2.0. See [license](LICENSE-Apache-2.0) and [NOTICE](NOTICE). No upstream source files changed. The package includes the SDK subset and C++ WASM core. No private editor, Spine runtime, Spine assets or DragonBones modules are distributed. cannon-es, Koffi, Three.js, Electron, electron-updater, Zod and the MCP TypeScript SDK use MIT licenses. See the bundled license files and Chromium notices. Recheck upstream third-party licenses before enabling optional modules.
 
 [Verification notes](VERIFY.md)

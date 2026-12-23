@@ -1,3 +1,11 @@
+# Tersivo 0.0.3
+
+The Windows package passed the existing integration suite and features.cjs. The test generates an icosahedron GLB and a torus GLTF with a separate BIN buffer. It imports both models, assigns the Tersivo PNG as a cube texture, groups the models, sets materials and directional lighting through MCP and saves a portable example. After New and Open, all three resources and group relationships remained. Visual inspection confirmed both meshes and the logo texture. During Play the dynamic sphere fell from Y=3 to Y=0.499998. Contact IDs included the floor and sphere. Stop restored Y=3. The console reported no errors.
+
+![Imported models after reopening](gallery.png)
+
+The seven-size ICO is generated from logo.svg. Windows icon extraction confirmed the custom mark on both the packaged Tersivo executable and the NSIS installer. The app is unsigned.
+
 # Tersivo 0.0.2
 
 The packaged Windows app passed the Electron and MCP integration test. The C++ registry reported four entities, then five after creation. Delete, undo and redo restored the expected counts. The saved cube survived reload, Play advanced 42 frames and Stop restored rotation. The screenshots below are from the new UI. A local HTTP test fixture exercised the three provider formats, authentication headers, plan review, application and undo. The test saved and removed a temporary credential through Windows Credential Manager. No paid provider or external harness was used.

@@ -72,6 +72,7 @@ async function test() {
     await page.screenshot({ path: "settings.png" });
     await page.keyboard.press("Escape");
     await testProtocols(page);
+    await require("./features.cjs")(app, page, tool);
     console.log("PASS", state.frame);
   } finally {
     await client.close();
@@ -90,7 +91,17 @@ async function testProtocols(page) {
     for await (const data of req) body += data;
     const text = JSON.stringify({
       message: "test",
-      actions: [{ op: "create", kind: "Sphere" }],
+      actions: [
+        {
+          op: "create",
+          kind: "Sphere",
+          color: "#aa3355",
+          body: "Dynamic",
+          mass: 3,
+          roughness: 0.4,
+        },
+        { op: "set", id: 4, light: "Point", intensity: 12 },
+      ],
     });
     requests.push({
       body: JSON.parse(body),
@@ -128,7 +139,11 @@ async function testProtocols(page) {
       );
       assert.equal((await ipc("state")).count, 4);
       assert((await ipc("apply")).ok);
-      assert.equal((await ipc("state")).count, 5);
+      const changed = await ipc("state");
+      assert.equal(changed.count, 5);
+      assert.equal(changed.objects.at(-1).mass, 3);
+      assert.equal(changed.objects.at(-1).color, "#aa3355");
+      assert.equal(changed.objects.find((o) => o.id === 4).light, "Point");
       await ipc("undo");
     }
   } finally {

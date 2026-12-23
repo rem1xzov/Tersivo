@@ -1,21 +1,32 @@
+import { props } from "./props";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import fs from "node:fs";
 import path from "node:path";
-const server = new McpServer({ name: "tersivo", version: "0.0.2" });
+const server = new McpServer({ name: "tersivo", version: "0.0.3" });
 const v = z.tuple([z.number(), z.number(), z.number()]).optional();
-const tr = { p: v, r: v, s: v };
+const tr = { ...props, p: v, r: v, s: v };
 for (const [op, inputSchema] of Object.entries({
   state: {},
   errors: {},
+  assets: {},
+  collisions: {},
   play: {},
   stop: {},
   undo: {},
   redo: {},
   delete: { id: z.number().int() },
   create: {
-    kind: z.enum(["Cube", "Sphere", "Floor", "Camera", "Light"]),
+    kind: z.enum([
+      "Cube",
+      "Sphere",
+      "Floor",
+      "Camera",
+      "Light",
+      "Model",
+      "Group",
+    ]),
     ...tr,
   },
   set: { id: z.number().int(), ...tr },
@@ -25,7 +36,7 @@ for (const [op, inputSchema] of Object.entries({
     {
       description:
         op +
-        " in active Tersivo project. p position, r degrees YXZ, s scale. Stop before editing.",
+        " in active Tersivo project. p position, r degrees YXZ, s scale. Stop before editing. Parent is a scene id or null. Dynamic and Static bodies require root meshes. Use assets for imported model and texture UUIDs. Collisions returns recent ID pairs during Play.",
       inputSchema,
     },
     async (a) => {

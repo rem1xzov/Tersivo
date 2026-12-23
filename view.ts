@@ -1,3 +1,4 @@
+import { makeNode, dispose, tint } from "./visuals";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 const $ = (id) => document.getElementById(id);
@@ -46,7 +47,15 @@ $("add").onclick = async () => {
   const result = await call("create", { kind: $("kind").value });
   if (result.id) selected = result.id;
 };
-const symbols = { Cube: "◇", Floor: "▱", Camera: "▣", Light: "☼", Sphere: "○" };
+const symbols = {
+  Model: "⬡",
+  Group: "▤",
+  Cube: "◇",
+  Floor: "▱",
+  Camera: "▣",
+  Light: "☼",
+  Sphere: "○",
+};
 for (const [key, name] of Object.entries({
   p: "Position",
   r: "Rotation (°)",
@@ -90,51 +99,87 @@ function refresh() {
   $("remove").disabled = playing || !selected;
 
   const sig = JSON.stringify([
-    objects.map((o) => [o.kind, o.id]),
+    objects.map(({ p, r, s, ...o }) => o),
+    state.assets,
     selected,
     playing,
   ]);
   if (signature !== sig) {
     signature = sig;
-    for (const n of nodes.values()) {
-      scene.remove(n);
-      n.geometry?.dispose();
-      n.material?.dispose();
-      n.shadow?.dispose();
-    }
-    nodes.clear();
+    gizmo.detach();
+    dispose(nodes, state.assets);
     $("tree").replaceChildren();
+    $("parent").replaceChildren(new Option("Scene root", ""));
+    $("texture").replaceChildren(new Option("Default", ""));
+    for (const a of state.assets)
+      if (a.type === "Texture") $("texture").add(new Option(a.name, a.id));
     for (const o of objects) {
-      const b = document.createElement("button");
-      b.innerHTML = "<b>" + symbols[o.kind] + "</b>" + o.kind + "　" + o.id;
-      b.className = o.id === selected ? "active" : "";
-      b.onclick = () => (selected = o.id);
-      $("tree").append(b);
-      if (o.kind === "Camera") continue;
-      const n =
-        o.kind === "Light"
-          ? new T.DirectionalLight(0xfff0da, 2.4)
-          : new T.Mesh(
-              o.kind === "Sphere"
-                ? new T.SphereGeometry(0.5, 48, 32)
-                : new T.BoxGeometry(),
-              new T.MeshStandardMaterial({
-                color:
-                  o.kind === "Floor"
-                    ? 0x758294
-                    : o.kind === "Sphere"
-                      ? 0x67c7b1
-                      : 0xef824c,
-              }),
-            );
-      n.castShadow = n.receiveShadow = true;
-      if (n.shadow) {
-        n.shadow.mapSize.set(2048, 2048);
-        n.shadow.normalBias = 0.018;
-      }
+      const n = makeNode(o);
+      n.userData.editorId = o.id;
       nodes.set(o.id, n);
-      scene.add(n);
+      if (o.id !== selected)
+        $("parent").add(new Option((o.name || o.kind) + " #" + o.id, o.id));
     }
+    const children = new Map();
+    for (const o of objects) {
+      const key = o.parent || 0;
+      if (!children.has(key)) children.set(key, []);
+      children.get(key).push(o);
+    }
+    function branch(id, depth) {
+      for (const o of children.get(id) || []) {
+        const b = document.createElement("button");
+        const icon = document.createElement("b");
+        icon.textContent = symbols[o.kind];
+        b.append(icon, (o.name || o.kind) + "  " + o.id);
+        b.style.paddingLeft = 14 + depth * 14 + "px";
+        b.className = o.id === selected ? "active" : "";
+        b.onclick = () => (selected = o.id);
+        $("tree").append(b);
+        (nodes.get(id) || scene).add(nodes.get(o.id));
+        branch(o.id, depth + 1);
+      }
+    }
+    branch(0, 0);
+    const o = objects.find((o) => o.id === selected);
+    $("extra").hidden = !o;
+    if (o) {
+      $("surface").hidden = ["Group", "Camera"].includes(o.kind);
+      $("materials").hidden = o.kind === "Light";
+      $("lighting").hidden = o.kind !== "Light";
+      $("physical").hidden = o.body === "Off";
+      const props = {
+        name: o.name,
+        parent: o.parent || "",
+        color: tint(o),
+        texture: o.texture || "",
+        roughness: o.roughness ?? 0.65,
+        metalness: o.metalness ?? 0,
+        light: o.light,
+        intensity: o.intensity,
+        body: o.body,
+        mass: o.mass,
+        bounce: o.bounce,
+      };
+      for (const [key, value] of Object.entries(props)) {
+        const input = $(key);
+        input.value = value;
+        input.disabled = playing;
+        input.onchange = async () => {
+          const value =
+            input.type === "number"
+              ? Number(input.value)
+              : key === "parent"
+                ? Number(input.value) || null
+                : key === "texture"
+                  ? input.value || null
+                  : input.value;
+          const result = await call("set", { id: o.id, [key]: value });
+          if (result.error) signature = "";
+        };
+      }
+    }
+    $("load").disabled = $("import").disabled = playing;
   }
   let active = camera;
   for (const o of objects) {
@@ -142,7 +187,11 @@ function refresh() {
     n.position.fromArray(o.p);
     n.rotation.set(...o.r.map(T.MathUtils.degToRad), "YXZ");
     n.scale.fromArray(o.s);
-    if (n === game && playing) active = game;
+    if (n.isCamera && playing) {
+      n.aspect = camera.aspect;
+      n.updateProjectionMatrix();
+      active = n;
+    }
     if (o.id === selected) {
       $("title").textContent = o.kind + "　#" + o.id;
       for (const key of ["p", "r", "s"])
@@ -158,7 +207,16 @@ function refresh() {
   if ($("fields").hidden) $("title").textContent = "Select an object";
   $("project").textContent = state.project + (state.dirty ? " *" : "");
   $("log").textContent =
-    [...state.errors, state.update].filter(Boolean).join("\n") ||
+    [
+      ...state.errors,
+      state.collisions.length
+        ? "Contacts: " +
+          state.collisions.map((pair) => pair.join(" ↔ ")).join(", ")
+        : "",
+      state.update,
+    ]
+      .filter(Boolean)
+      .join("\n") ||
     "Ready   /   " + objects.length + " entities   /   WebGL 2";
   $("mode").textContent = playing
     ? "Game    ·    Frame " + state.frame
@@ -169,7 +227,7 @@ function refresh() {
   grid.visible = !playing;
   orbit.enabled = active === camera;
   const target = nodes.get(selected);
-  if (playing || !target?.isMesh) gizmo.detach();
+  if (playing || !target || target.isCamera || target.isLight) gizmo.detach();
   else if (gizmo.object !== target) gizmo.attach(target);
   renderer.render(scene, active);
 }
@@ -231,9 +289,13 @@ port.addEventListener("pointerup", (e) => {
     camera,
   );
   const hit = ray.intersectObjects(
-    [...nodes.values()].filter((n) => n.isMesh),
+    [...nodes.values()].filter((n) => n.parent === scene),
   )[0];
-  if (hit) selected = [...nodes].find(([, n]) => n === hit.object)[0];
+  if (hit) {
+    let n = hit.object;
+    while (n && !n.userData.editorId) n = n.parent;
+    if (n) selected = n.userData.editorId;
+  }
 });
 window.addEventListener("keydown", (e) => {
   if (
@@ -251,9 +313,16 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (k === "f" && nodes.has(selected)) {
-    orbit.target.copy(nodes.get(selected).position);
+    nodes.get(selected).getWorldPosition(orbit.target);
     orbit.update();
   }
   const op = { w: "translate", e: "rotate", r: "scale", delete: "remove" }[k];
   if (op) $(op).click();
 });
+
+for (const key of ["import", "load"])
+  $(key).onclick = async () => {
+    const r = await call("import", key === "load" ? { id: selected } : {});
+    if (r?.id) selected = r.id;
+    if (r?.error) call("report", r.error);
+  };

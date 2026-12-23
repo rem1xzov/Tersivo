@@ -1,14 +1,26 @@
+import { props } from "./props";
+import { Physics } from "./physics";
 import { World, Transform } from "esengine";
 import { Euler, Quaternion } from "three";
 import { z } from "zod";
-const kind = z.enum(["Floor", "Cube", "Sphere", "Camera", "Light"]);
+const kind = z.enum([
+  "Floor",
+  "Cube",
+  "Sphere",
+  "Camera",
+  "Light",
+  "Model",
+  "Group",
+]);
 const number = z.number().min(-1e6).max(1e6);
 const vec = z.tuple([number, number, number]);
-const schema = z.object({ kind, p: vec, r: vec, s: vec });
+const schema = z.object({ ...props, kind, p: vec, r: vec, s: vec });
 const base = { kind: "Cube", p: [0, 0, 0], r: [0, 0, 0], s: [1, 1, 1] };
 const xyz = ([x, y, z]) => ({ x, y, z });
 const array = ({ x, y, z }) => [x, y, z];
 export class Scene {
+  assets = {};
+  physics = null;
   world = new World();
   registry;
   items = new Map();
@@ -25,41 +37,101 @@ export class Scene {
       { ...base, kind: "Camera", p: [6, 5, 8], r: [-24, 37, 0] },
       { ...base, kind: "Light", p: [4, 8, 3] },
     ],
+    assets = {},
   ) {
-    const data = schema.array().max(2000).parse(rows);
+    this.assets = assets;
+    const data = z
+      .array(
+        schema.extend({
+          id: z.number().int().positive().max(100000000).optional(),
+        }),
+      )
+      .max(2000)
+      .parse(rows)
+      .map((o, i) => ({ ...o, id: o.id ?? i + 1 }));
+    const byId = new Map(data.map((o) => [o.id, o]));
+    if (byId.size !== data.length) throw Error("Duplicate id");
+    for (const o of data) this.validate(o.id, o, byId);
+    this.next = Math.max(0, ...byId.keys()) + 1;
     this.registry = new module.Registry();
     this.world.connectCpp(this.registry, module, { strict: true });
-    for (const row of data) this.add(row);
+    for (const row of data) this.add(row, row.id, true);
   }
   close() {
     this.world.disconnectCpp();
     this.registry.delete();
   }
-  add(row, id = this.next++) {
+  validate(id, o, items = this.items) {
+    if (o.kind === "Model" && this.assets[o.asset]?.type !== "Model")
+      throw Error("Missing model asset");
+    if (o.texture && this.assets[o.texture]?.type !== "Texture")
+      throw Error("Missing texture");
+    if (
+      o.body &&
+      o.body !== "Off" &&
+      (o.parent || !["Sphere", "Floor", "Cube", "Model"].includes(o.kind))
+    )
+      throw Error("Physics requires a root mesh");
+    let parent = o.parent,
+      depth = 0;
+    while (parent) {
+      if (!items.has(parent) || parent === id || ++depth > 64)
+        throw Error("Invalid parent or cycle");
+      parent = items.get(parent).parent;
+    }
+  }
+  add(row, id = this.next++, loading = false) {
     if (this.items.size >= 2000) throw Error("Scene full");
-    const data = schema.parse(row);
+    const data = schema.parse({
+      name: row.kind,
+      parent: null,
+      body: row.kind === "Floor" ? "Static" : "Off",
+      mass: 1,
+      bounce: 0.2,
+      light: "Directional",
+      intensity: 2.4,
+      ...row,
+    });
+    if (!loading) this.validate(id, data);
     const entity = this.world.spawn(data.kind);
     this.world.insert(entity, Transform);
     this.items.set(id, { entity, kind: data.kind });
-    this.set({ id, ...data });
+    this.set({ id, ...data }, true);
     return id;
   }
   rows() {
-    return Array.from(this.items, ([id, { entity, kind, r }]) => {
+    return Array.from(this.items, ([id, { entity, r, ...meta }]) => {
       const t = this.world.get(entity, Transform);
-      return { id, kind, r: [...r], p: array(t.position), s: array(t.scale) };
+      return {
+        id,
+        ...meta,
+        r: [...r],
+        p: array(t.position),
+        s: array(t.scale),
+      };
     });
   }
-  set({ id, p, r, s }) {
+  set({ id, p, r, s, ...patch }, loading = false) {
     const meta = this.items.get(id);
     if (!meta) throw Error("Unknown entity");
     const t = this.world.get(meta.entity, Transform);
     const row = schema.parse({
+      ...meta,
+      ...patch,
       kind: meta.kind,
       p: p ?? array(t.position),
       r: r ?? meta.r,
       s: s ?? array(t.scale),
     });
+    if (!loading) {
+      this.validate(id, row);
+      if (row.parent !== meta.parent) {
+        const proposed = new Map(this.items);
+        proposed.set(id, row);
+        for (const [key, value] of proposed)
+          this.validate(key, value, proposed);
+      }
+    }
     const { x, y, z, w } = new Quaternion().setFromEuler(
       new Euler(...row.r.map((n) => (n * Math.PI) / 180), "YXZ"),
     );
@@ -69,30 +141,34 @@ export class Scene {
       rotation: { x, y, z, w },
       scale: xyz(row.s),
     });
-    meta.r = row.r;
+    const { p: pos, s: scale, ...rest } = row;
+    Object.assign(meta, rest);
   }
   restore(rows) {
     for (const { entity } of this.items.values()) this.world.despawn(entity);
     this.items.clear();
-    for (const row of rows) this.add(row, row.id);
+    for (const row of rows) this.add(row, row.id, true);
   }
   tick(dt) {
     if (!this.backup) return;
     this.frame++;
-    for (const { id, kind, r } of this.rows())
-      if (kind === "Cube")
+    this.physics.step(dt, (row) => this.set(row));
+    for (const { id, kind, r, body } of this.rows())
+      if (kind === "Cube" && body === "Off")
         this.set({ id, r: [r[0], (r[1] + dt * 45) % 360, r[2]] });
   }
   run(op, a = {}) {
     if (op === "stop") {
       if (this.backup) for (const row of this.backup) this.set(row);
       this.backup = null;
+      this.physics = null;
       return;
     }
     if (this.backup) throw Error("Stop playback first");
     const before = this.rows();
     if (op === "play") {
       this.frame = 0;
+      this.physics = new Physics(before);
       this.backup = before;
       return;
     }
@@ -111,6 +187,8 @@ export class Scene {
       if (!this.items.has(a.id)) throw Error("Unknown entity");
       this.world.despawn(this.items.get(a.id).entity);
       this.items.delete(a.id);
+      for (const item of this.items.values())
+        if (item.parent === a.id) item.parent = null;
     } else throw Error("Unknown operation");
     this.past.push(before);
     if (this.past.length > 40) this.past.shift();
