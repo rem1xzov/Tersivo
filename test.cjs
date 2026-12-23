@@ -146,7 +146,7 @@ async function testProtocols(page) {
     res.end(
       JSON.stringify({
         choices: [{ message: { content: text } }],
-        output: [{ type: "message", content: [{ text }] }],
+        output: [{ type: "message", content: [{ type: "output_text", text }] }],
         content: [{ type: "text", text }],
       }),
     );
@@ -168,6 +168,7 @@ async function testProtocols(page) {
         model: "fixture",
         prompt: "Add a sphere",
       });
+      assert(!plan.error, `${format}: ${plan.error}`);
       assert.equal(plan.actions[0].kind, "Sphere");
       assert.equal(
         requests.at(-1).auth,
