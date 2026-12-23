@@ -1,3 +1,4 @@
+import { designer, generate } from "./generator";
 import { props } from "./props";
 import { vault } from "./vault";
 import { z } from "zod";
@@ -26,8 +27,8 @@ const plan = z.object({
   message: z.string().max(4000),
   actions: z.array(action).max(25),
 });
-const instructions =
-  'You are the Tersivo scene agent. Reply in the user language. Return only JSON {"message":"brief explanation","actions":[]} with up to 25 actions. Actions: {"op":"create","kind":"Cube","p":[0,0.5,0],"r":[0,0,0],"s":[1,1,1]}, {"op":"set","id":2,"p":[1,2,3]}, {"op":"delete","id":2}, {"op":"play"} or {"op":"stop"}. Kinds Floor Cube Sphere Light Camera Group Model. Model requires asset UUID from scene.assets. Optional create/set fields: name, parent (id or null, local transform), color (#rrggbb), texture (texture UUID or null), roughness and metalness 0..1, light Directional/Point/Ambient, intensity 0..1000, body Off/Static/Dynamic (root meshes only), mass 0.01..10000, bounce 0..1. Floor is static. Cubes with body Off spin during play. Y up. p r s optional XYZ position, degrees YXZ, scale. Use existing IDs only. Stop before editing when playing. Do not claim execution. Questions may have empty actions.';
+const editInstructions =
+  'You are the Tersivo scene agent. Reply in the user language. Return only JSON {"message":"brief explanation","actions":[]} with up to 25 actions. Actions: {"op":"create","kind":"Cube","p":[0,0.5,0],"r":[0,0,0],"s":[1,1,1]}, {"op":"set","id":2,"p":[1,2,3]}, {"op":"delete","id":2}, {"op":"play"} or {"op":"stop"}. Kinds Floor Cube Sphere Light Camera Group Model. Model requires asset UUID from scene.assets. Optional create/set fields: name, parent (id or null, local transform), color (#rrggbb), texture (texture UUID or null), roughness and metalness 0..1, light Directional/Point/Ambient, intensity 0..1000, body Off/Static/Dynamic (root meshes only), mass 0.01..10000, bounce 0..1. Floor is static. Cubes with body Off spin during play. Create playable games by assigning role Player to ONE root Cube or Sphere (WASD, space jump, speed default 4), Pickup to collectibles (all collected wins), Hazard to obstacles (contact loses). Name objects. Use existing floor and light. For games set Camera to p [0,9,7], r [-52,0,0]. Keep all objects inside the floor. Optional script is a TypeScript function body only, self.p/r/s are writable number arrays, dt and time seconds, keys string array. Only nonphysical objects permit scripts. No imports. For a game include at least one Pickup. Return the plan in edit mode, no play unless asked. Y up. p r s optional XYZ position, degrees YXZ, scale. Use existing IDs only. Stop before editing when playing. Do not claim execution. Questions may have empty actions.';
 export function endpoint(raw) {
   const u = new URL(raw);
   if (
@@ -46,12 +47,13 @@ export function endpoint(raw) {
     );
   return u.href;
 }
-export async function agent({ url, model, format, prompt }, scene) {
+export async function agent({ url, model, format, prompt, design }, scene) {
   url = endpoint(url);
   const key = vault(url);
   if (!model.trim() || !prompt.trim()) throw Error("Enter a model and request");
   const headers = { "Content-Type": "application/json" };
-  const text = JSON.stringify({ scene, request: prompt });
+  const instructions = design ? designer : editInstructions;
+  const text = design ? prompt : JSON.stringify({ scene, request: prompt });
   const messages = [{ role: "user", content: text }];
   const claude = format === "Anthropic";
   if (key)
@@ -85,9 +87,10 @@ export async function agent({ url, model, format, prompt }, scene) {
       : format === "Responses"
         ? result.output.find((c) => c.type === "message").content[0].text
         : result.choices[0].message.content;
-    return plan.parse(
-      JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)),
+    const value = JSON.parse(
+      raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1),
     );
+    return design ? generate(value) : plan.parse(value);
   } catch {
     throw Error("Model returned an invalid scene plan. Try a simpler request.");
   }

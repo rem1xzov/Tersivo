@@ -1,5 +1,20 @@
 const path = require("node:path");
 module.exports = async ({ appOutDir }) => {
+  const fs = require("node:fs");
+  const bundle = fs.readFileSync(path.join(appOutDir, "resources", "app.asar"));
+  for (const key of [process.env.USERPROFILE, process.cwd()].filter(Boolean)) {
+    for (const text of [
+      key,
+      key.replaceAll("\\", "/"),
+      key.replaceAll("\\", "\\\\"),
+    ]) {
+      if (
+        bundle.includes(text) ||
+        bundle.includes(Buffer.from(text, "utf16le"))
+      )
+        throw Error("Local build path in packaged resources");
+    }
+  }
   const { rcedit } = await import("rcedit");
   const version = require("./package.json").version;
   await rcedit(path.join(appOutDir, "Tersivo.exe"), {

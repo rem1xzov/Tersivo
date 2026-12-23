@@ -1,13 +1,14 @@
 {
   "name": "tersivo",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "Build worlds. Bring your own AI.",
   "main": "out/main.js",
   "scripts": {
     "build": "node icons.mjs && node build.cjs",
     "start": "electron .",
     "test": "node test.cjs",
-    "pack": "electron-builder --win nsis --publish never"
+    "pack": "electron-builder --win nsis --publish never",
+    "test:game": "node game-test.cjs"
   },
   "keywords": [],
   "author": "Tersivo contributors",
@@ -56,15 +57,20 @@
     }
   },
   "devDependencies": {
+    "@jitl/quickjs-singlefile-cjs-release-sync": "^0.32.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@resvg/resvg-js": "^2.6.2",
     "electron": "^41.10.7",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
+    "jsonc-parser": "^3.3.1",
+    "lucide": "^1.96.0",
     "playwright": "^1.66.1",
     "png-to-ico": "^3.0.2",
     "prettier": "^3.10.3",
+    "quickjs-emscripten-core": "^0.32.0",
     "rcedit": "^5.0.2",
+    "sucrase": "^3.35.1",
     "three": "^0.188.0",
     "zod": "^4"
   }

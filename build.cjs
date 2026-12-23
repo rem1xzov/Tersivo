@@ -1,12 +1,12 @@
 const es = require("esbuild"),
   fs = require("fs");
 const root = process.env.TERSIVO_CORE || "engine";
-for (const name of ["main", "view", "mcp"]) {
+for (const name of ["main", "view", "mcp", "player"]) {
   es.buildSync({
     entryPoints: [name + ".ts"],
-    platform: name === "view" ? "browser" : "node",
+    platform: ["view", "player"].includes(name) ? "browser" : "node",
     bundle: true,
-    external: ["electron", "electron-updater", "koffi"],
+    external: ["fs", "electron", "electron-updater", "koffi"],
     alias: { esengine: require("path").resolve(root, "sdk/dist/index.js") },
     outfile: "out/" + name + ".js",
   });
@@ -21,7 +21,7 @@ for (const [dir, entry] of Object.entries(
   if (
     !dir ||
     (entry.dev &&
-      !/three|zod|modelcontextprotocol|ajv|uri-js|fast-deep-equal|fast-uri|json-schema-traverse|require-from-string|fast-json-stable-stringify/.test(
+      !/lucide|sucrase|quickjs|jsonc-parser|three|zod|modelcontextprotocol|ajv|uri-js|fast-deep-equal|fast-uri|json-schema-traverse|require-from-string|fast-json-stable-stringify/.test(
         dir,
       )) ||
     !fs.existsSync(dir)
@@ -42,7 +42,7 @@ for (const [dir, entry] of Object.entries(
 fs.writeFileSync("out/Dependencies.txt", [...packages].join("\n\n"));
 for (const ext of ["js", "wasm"])
   fs.copyFileSync(
-    root + "/build/wasm/web/sdk/esengine." + ext,
+    root + "/build/wasm/public/sdk/esengine." + ext,
     "out/esengine." + (ext === "js" ? "mjs" : ext),
   );
 for (const file of [
@@ -65,3 +65,16 @@ fs.appendFileSync(
         "2017 Sean Barrett\nCopyright (c) 2013-2023 Niels Lohmann\nDominic Szablewski - https://phoboslab.org",
       ),
 );
+
+for (const f of fs.readdirSync("out")) {
+  const b = fs.readFileSync("out/" + f);
+  for (const path of [
+    "C:/Users/",
+    "C:" + String.fromCharCode(92) + "Users" + String.fromCharCode(92),
+    process.env.USERPROFILE,
+    process.env.USERPROFILE?.replaceAll("\\", "/"),
+  ].filter(Boolean)) {
+    if (b.includes(path) || b.includes(Buffer.from(path, "utf16le")))
+      throw Error("Local path in " + f);
+  }
+}

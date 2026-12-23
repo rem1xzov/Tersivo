@@ -1,3 +1,18 @@
+# Tersivo 0.0.4
+
+The Windows package passed the game test. The regression suite also exercised MCP movement and jumping, creation, scene persistence, undo, rigid body contacts, GLB and GLTF loading and local protocol fixtures. Game tests reject invalid TypeScript and interrupt an infinite loop. A typed script animated a pickup. The editor, Chrome and Windows game all reached the win condition. R reset each exported game.
+
+- Run `npm test` with the editor closed. Run `npm run test:game` with Chrome installed. Set TERSIVO_EXE to the packaged executable to test distribution builds. Each export test creates a fresh game directory under the temporary folder.
+- With TEST_CONNECT=1 the game test registers the bridge with temporary CODEX_HOME and XDG_CONFIG_HOME directories. Codex registration was verified by checking the generated TOML. With OPENCODE_EXE set, OpenCode reported Tersivo connected. Claude Code was not installed or tested.
+- A real local Qwen2.5-1.5B-Instruct Q4_K_M model via llama.cpp answered the Russian request shown below. The model chose parameters. Tersivo generated a 12-action plan and applied it after review. demo.cjs expects that server on 127.0.0.1 port 18849 and writes the Orbit project and both exports. Model weights and the server are not bundled. The resulting Windows and HTML games each progressed from 0/6 to 1/6 and restarted.
+- The previous debug WASM included local build paths. Installers for 0.0.2 and 0.0.3 have been withdrawn. The new release uses a Release build with path remapping. The extracted app archive, bridge and sample project and game data passed local username checks in ASCII and UTF-16. The build rejects local path matches in its output.
+
+![Waiting](waiting.png) ![Qwen answer](answer.png)
+
+![Generated game](agent-game.png)
+
+## Earlier releases
+
 # Tersivo 0.0.3
 
 The Windows package passed the existing integration suite and features.cjs. The test generates an icosahedron GLB and a torus GLTF with a separate BIN buffer. It imports both models, assigns the Tersivo PNG as a cube texture, groups the models, sets materials and directional lighting through MCP and saves a portable example. After New and Open, all three resources and group relationships remained. Visual inspection confirmed both meshes and the logo texture. During Play the dynamic sphere fell from Y=3 to Y=0.499998. Contact IDs included the floor and sphere. Stop restored Y=3. The console reported no errors.

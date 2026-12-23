@@ -1,6 +1,6 @@
 <img src="logo.svg" width="72" alt="Tersivo logo">
 
-# Tersivo 0.0.3
+# Tersivo 0.0.4
 
 *Build worlds. Bring your own AI.*
 
@@ -16,6 +16,26 @@ New starts a floor, cube, camera and directional light. Select an entity in Hier
 
 Select a mesh in the viewport. W, E and R switch between translation, rotation and scaling. F focuses the selection. Delete removes an object. Ctrl+Z and Ctrl+Y navigate up to 40 edits. Ctrl+S saves.
 
+## Make and export a game
+
+Try the exported [HTML5 game](https://github.com/rem1xzov/Tersivo/releases/download/v0.0.4/Orbit-HTML5.zip) or [Windows game](https://github.com/rem1xzov/Tersivo/releases/download/v0.0.4/Orbit-Windows.zip). Extract before launching.
+
+Open [Orbit.tersivo](https://github.com/rem1xzov/Tersivo/releases/download/v0.0.4/Orbit.tersivo) or build your own scene. Click Assets to add a primitive, reuse an imported model or assign a texture to the selection. Choose a root mesh and set Game role to Player. Set other meshes to Pickup or Hazard. Only one player is supported. WASD moves along world axes, Space jumps. Collect all pickups to win. A hazard or a fall below Y = -6 ends the round. Player bodies are dynamic and use fixed rotation. Pickups and hazards use distance checks. Keep hazards clear of the starting position.
+
+Select Add TypeScript on a nonphysical object. Supply a function body that runs once per frame. For example, animate a pickup with this script.
+
+```ts
+const amplitude: number = 0.18
+self.p[1] = 0.65 + amplitude * Math.sin(time * 3)
+self.r[1] += 60 * dt
+```
+
+The mutable XYZ arrays are self.p, self.r and self.s. dt and time are in seconds. keys contains the active keyboard codes. Sucrase strips types without static type checking. QuickJS runs scripts in a separate WASM context with a memory limit and interrupt timer. No imports, filesystem or networking APIs. Up to 32 scripts, 8,000 characters each. Use trusted projects and review generated scripts.
+
+Stop playback and select Export. HTML5 writes a local index.html with an embedded player. Windows EXE writes Game.exe **and required runtime files**. Distribute the complete folder including notices. Both use the same TypeScript simulation, QuickJS, Three.js and cannon-es. Export uses a scene snapshot and does not ship the editor, API credentials or MCP server. Assets referenced by the project and source scripts are readable. R restarts an exported game.
+
+![Orbit in Play](agent-game.png)
+
 ## Models, materials and simulation
 
 Open [Gallery.tersivo](https://github.com/rem1xzov/Tersivo/releases/download/v0.0.3/Gallery.tersivo) for the example shown above. Play drops the sphere onto the floor. Stop restores its original position.
@@ -29,15 +49,20 @@ Open [Gallery.tersivo](https://github.com/rem1xzov/Tersivo/releases/download/v0.
 
 ## Scene agent
 
+Edit scene sends your request and scene state, including object scripts, to the selected endpoint. Generate game sends the prompt only. The model chooses a collection game design including layout, colors, pickup and hazard counts and speed. The editor expands this into a level using a ring, cross or zigzag template. Review the proposed actions before Replace scene. Undo restores the previous scene. Save a separate project first if you need to keep an existing file.
+
+![Waiting for a local model](waiting.png) ![Qwen reply](answer.png)
+
+
 Click the model button in Scene agent. Pick DeepSeek, Qwen, OpenAI, Anthropic, Gemini, Kimi, GLM or Custom. Confirm the full request URL and model identifier with your provider. Defaults are editable examples and depend on region and account access. For Qwen use the endpoint assigned to your workspace. ChatGPT subscriptions are separate from API access.
 
 ![Model connection](settings.png)
 
-The three supported protocols are OpenAI Chat Completions, OpenAI Responses and Anthropic Messages. Compatible gateways can route to other models. Use HTTPS or a loopback HTTP endpoint. Keys are stored per endpoint in Windows Credential Manager. Forget key removes that entry. Never put secrets in a URL. Model settings are stored locally. Sending a request shares the prompt and current scene objects with that endpoint. Inspect the proposed JSON before Apply plan. The model has no shell or file access. Plans are limited to 25 actions, and a scene edit invalidates pending plans. Small local models may need explicit JSON instructions.
+The three supported protocols are OpenAI Chat Completions, OpenAI Responses and Anthropic Messages. Compatible gateways can route to other models. Use HTTPS or a loopback HTTP endpoint. Keys are stored per endpoint in Windows Credential Manager. Forget key removes that entry. Never put secrets in a URL. Model settings are stored locally. Inspect the proposed JSON before Apply plan. The model has no shell or file access. Plans are limited to 25 actions, and a scene edit invalidates pending plans. Small local models may need explicit JSON instructions.
 
 ## Build from source
 
-Use Windows PowerShell, Git, Node 24, npm pnpm, Python, CMake and Ninja. Initialize only the top-level engine submodule. Nested upstream repositories include separately licensed runtimes and a private editor.
+Use Windows PowerShell, Git, Node 24, npm, pnpm, Python, CMake and Ninja. Initialize the engine and only the nested modules named below. Nested upstream repositories include separately licensed runtimes and a private editor.
 
 ```powershell
 git clone https://github.com/rem1xzov/Tersivo.git
@@ -48,8 +73,9 @@ pnpm install --frozen-lockfile --ignore-scripts
 git submodule update --init tools/emsdk third_party/glm
 node build-tools/toolchain/setup-emsdk.js
 . ./tools/emsdk/emsdk_env.ps1
-emcmake.bat cmake -S . -B build/wasm/web -G Ninja -DES_BUILD_WEB=ON -DES_ENABLE_SPINE=OFF -DES_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Debug
-cmake --build build/wasm/web --target esengine_sdk -j 6
+$remap="-ffile-prefix-map=$($pwd.Path.Replace('\','/'))=. -ffile-prefix-map=$($pwd.Path)=."
+emcmake.bat cmake -S . -B build/wasm/public -G Ninja -DES_BUILD_WEB=ON -DES_ENABLE_SPINE=OFF -DES_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS=$remap" "-DCMAKE_C_FLAGS=$remap"
+cmake --build build/wasm/public --target esengine_sdk -j 6
 cd sdk
 node scripts/build-worker.mjs
 .\node_modules\.bin\rolldown.cmd -c
@@ -64,11 +90,9 @@ For an unpacked SDK checkout set `$env:TERSIVO_CORE` to its root before building
 
 ## Agent connection
 
-Start the editor. Configure the local MCP client to run Node with the absolute path to the built bridge. Connect MCP shows the installed script path, generic JSON, Codex CLI, Claude Code and OpenCode examples. A DeepSeek harness or other client must support MCP stdio and tool calls. The installer bundles mcp.js alongside app.asar. Use Node 24.
+Open Connect MCP and click Test connection. Tersivo starts a local stdio client, lists tools and reads live scene state through the bridge. Node 24 is required. Choose Codex or Claude Code to register with an installed native CLI, or OpenCode to add a local entry to its user JSON/JSONC settings. Restart the client to load changes. Existing entries are preserved. For other stdio clients, Copy config generates the correct path for your machine. Keep Tersivo open while using the client. Only connect trusted clients. Clients may inspect scripts and edit the active project.
 
-```json
-{"mcpServers":{"tersivo":{"command":"node","args":["C:/Tools/Tersivo/mcp.js"]}}}
-```
+![MCP verification](mcp.png)
 
 | Tool | Input and effect |
 | --- | --- |
@@ -79,19 +103,20 @@ Start the editor. Configure the local MCP client to run Node with the absolute p
 | delete | {"id":2} removes one entity |
 | undo / redo | {} restores an edit snapshot |
 | assets | {} returns resource names, UUIDs and types |
+| input | {"keys":["KeyD","Space"]} holds keys in Play. Send an empty array to release. |
 | collisions | {} returns up to 16 recent contact ID pairs during Play |
 | errors | {} returns the last ten errors |
 
-Kinds are Cube, Sphere, Floor, Camera, Light, Group and Model. Both agent plans and MCP create/set accept name, parent (ID or null), color (#rrggbb), metalness, roughness, texture (UUID or null), intensity, light, body, mass and bounce. Use asset with a model UUID to instantiate an existing import. The model receives asset metadata and recent collisions. Binary assets stay local. Rotation uses degrees in YXZ order. IDs are local to the active world. Read state after opening a file. File operations stay in the UI.
+Kinds are Cube, Sphere, Floor, Camera, Light, Group and Model. Both agent plans and MCP create/set accept role, speed, script, name, parent (ID or null), color (#rrggbb), metalness, roughness, texture (UUID or null), intensity, light, body, mass and bounce. Use asset with a model UUID to instantiate an existing import. The model receives asset metadata and recent collisions. Binary assets stay local. Rotation uses degrees in YXZ order. IDs are local to the active world. Read state after opening a file. File operations stay in the UI.
 
 ## Architecture and limits
 
 - scene.ts owns a World backed by a C++ Registry and native Transform components. Editor IDs, names and Euler angles remain in TypeScript. main.ts shares that world between Electron IPC and a loopback service. view.ts renders snapshots. mcp.ts adapts stdio requests to the running editor via a random bearer token under the current Windows profile. Only connect trusted clients running as your user.
-- One scene of up to 2,000 objects. No scripting UI or 2D authoring. Full snapshots suit small scenes. Camera scale and directional light rotation have no effect. The preview rotates cubes. Save before closing.
+- One scene of up to 2,000 objects. No 2D authoring. Full snapshots suit small scenes. Camera scale and directional light rotation have no effect. The preview rotates cubes. Save before closing.
 - Next steps include signing, incremental updates, mesh colliders, native rendering parity, 2D workflows and more provider adapters.
 
 ## Origin and licenses
 
-Tersivo code is [MIT](LICENSE). [Estella 0.137.0](https://github.com/esengine/estella/tree/abb658683ac4c51c2e27b3647b847e263953526b) is Apache-2.0. See [license](LICENSE-Apache-2.0) and [NOTICE](NOTICE). No upstream source files changed. The package includes the SDK subset and C++ WASM core. No private editor, Spine runtime, Spine assets or DragonBones modules are distributed. cannon-es, Koffi, Three.js, Electron, electron-updater, Zod and the MCP TypeScript SDK use MIT licenses. See the bundled license files and Chromium notices. Recheck upstream third-party licenses before enabling optional modules.
+Tersivo code is [MIT](LICENSE). [Estella 0.137.0](https://github.com/esengine/estella/tree/abb658683ac4c51c2e27b3647b847e263953526b) is Apache-2.0. See [license](LICENSE-Apache-2.0) and [NOTICE](NOTICE). No upstream source files changed. The package includes the SDK subset and C++ WASM core. No private editor, Spine runtime, Spine assets or DragonBones modules are distributed. Lucide icons use ISC and MIT notices. QuickJS, Sucrase, cannon-es, Koffi, Three.js, Electron, electron-updater, Zod and the MCP TypeScript SDK use MIT licenses. See the bundled license files and Chromium notices. Recheck upstream third-party licenses before enabling optional modules.
 
 [Verification notes](VERIFY.md)

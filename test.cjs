@@ -64,8 +64,26 @@ async function test() {
     await page.click("#stop");
     assert.equal((await tool("state")).objects[1].r[1], 0);
     assert.deepEqual(await tool("errors"), []);
+    await tool("set", { id: cube.id, role: "Player" });
+    await tool("play");
+    await page.waitForTimeout(300);
+    await tool("input", { keys: ["KeyD", "Space"] });
+    await page.waitForTimeout(260);
+    await tool("input", { keys: [] });
+    const moved = (await tool("state")).objects[1].p;
+    assert(moved[0] > 0.95 && moved[1] > 0.8, JSON.stringify(moved));
+    await tool("stop");
+    await tool("undo");
     await page.click("#mcp");
-    assert((await page.textContent("#snippet")).includes("codex mcp add"));
+    await page.click("#test");
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector("#snippet")
+          .textContent.includes("live state received"),
+      null,
+      { timeout: 10000 },
+    );
     await page.keyboard.press("Escape");
     await page.click("#current");
     await page.selectOption("#provider", "Qwen");

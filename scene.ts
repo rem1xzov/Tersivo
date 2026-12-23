@@ -1,5 +1,6 @@
 import { props } from "./props";
-import { Physics } from "./physics";
+import { Game } from "./simulation";
+import { compile } from "./compile";
 import { World, Transform } from "esengine";
 import { Euler, Quaternion } from "three";
 import { z } from "zod";
@@ -20,7 +21,10 @@ const xyz = ([x, y, z]) => ({ x, y, z });
 const array = ({ x, y, z }) => [x, y, z];
 export class Scene {
   assets = {};
-  physics = null;
+  game = null;
+  get physics() {
+    return this.game?.physics;
+  }
   world = new World();
   registry;
   items = new Map();
@@ -72,6 +76,12 @@ export class Scene {
       (o.parent || !["Sphere", "Floor", "Cube", "Model"].includes(o.kind))
     )
       throw Error("Physics requires a root mesh");
+    if (
+      o.role &&
+      o.role !== "None" &&
+      (o.parent || !["Cube", "Sphere", "Model"].includes(o.kind))
+    )
+      throw Error("Game roles need a root cube, sphere or model");
     let parent = o.parent,
       depth = 0;
     while (parent) {
@@ -83,6 +93,9 @@ export class Scene {
   add(row, id = this.next++, loading = false) {
     if (this.items.size >= 2000) throw Error("Scene full");
     const data = schema.parse({
+      role: "None",
+      speed: 4,
+      script: "",
       name: row.kind,
       parent: null,
       body: row.kind === "Floor" ? "Static" : "Off",
@@ -152,23 +165,22 @@ export class Scene {
   tick(dt) {
     if (!this.backup) return;
     this.frame++;
-    this.physics.step(dt, (row) => this.set(row));
-    for (const { id, kind, r, body } of this.rows())
-      if (kind === "Cube" && body === "Off")
-        this.set({ id, r: [r[0], (r[1] + dt * 45) % 360, r[2]] });
+    this.game.step(dt);
+    for (const { id, p, r, s } of this.game.rows) this.set({ id, p, r, s });
   }
   run(op, a = {}) {
     if (op === "stop") {
       if (this.backup) for (const row of this.backup) this.set(row);
       this.backup = null;
-      this.physics = null;
+      this.game?.close();
+      this.game = null;
       return;
     }
     if (this.backup) throw Error("Stop playback first");
     const before = this.rows();
     if (op === "play") {
       this.frame = 0;
-      this.physics = new Physics(before);
+      this.game = new Game(structuredClone(before), compile(before));
       this.backup = before;
       return;
     }

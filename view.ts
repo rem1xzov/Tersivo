@@ -1,3 +1,39 @@
+import {
+  createElement as icon,
+  Box,
+  Boxes,
+  Circle,
+  Sun,
+  Camera,
+  Layers,
+  Folder,
+  FilePlus,
+  FolderOpen,
+  Save,
+  Undo2,
+  Redo2,
+  Upload,
+  Plug,
+  Play,
+  Square,
+  Move,
+  Rotate3D,
+  Scaling,
+  Focus,
+  FileCode,
+  Image as Picture,
+  Plus,
+  Trash2,
+  Send,
+  Terminal,
+  PackageOpen,
+  Gamepad2,
+  Cuboid,
+  Globe,
+  Monitor,
+  Link,
+  Settings2,
+} from "lucide";
 import { makeNode, dispose, tint } from "./visuals";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -93,6 +129,16 @@ function refresh() {
     return;
   }
   if (!objects.some((o) => o.id === selected)) selected = objects[0]?.id;
+  if (playing) $("hint").textContent = "WASD · Move    Space · Jump";
+  else
+    $("hint").textContent = "Drag to orbit · Right drag to pan · Wheel to zoom";
+  const status = state.game;
+  $("hud").textContent = status
+    ? [status.total ? status.score + " / " + status.total : "", status.result]
+        .filter(Boolean)
+        .join("    ")
+    : "";
+  $("exportGame").disabled = playing;
   $("native").textContent = "C++ / WASM    ·    " + state.count + " entities";
   $("undo").disabled = playing || !state.undo;
   $("redo").disabled = playing || !state.redo;
@@ -105,10 +151,15 @@ function refresh() {
     playing,
   ]);
   if (signature !== sig) {
+    if ($("right").dataset.id !== String(selected)) {
+      document.querySelector("#right>section").scrollTop = 0;
+      $("right").dataset.id = String(selected);
+    }
     signature = sig;
     gizmo.detach();
     dispose(nodes, state.assets);
     $("tree").replaceChildren();
+    renderLibrary();
     $("parent").replaceChildren(new Option("Scene root", ""));
     $("texture").replaceChildren(new Option("Default", ""));
     for (const a of state.assets)
@@ -129,9 +180,7 @@ function refresh() {
     function branch(id, depth) {
       for (const o of children.get(id) || []) {
         const b = document.createElement("button");
-        const icon = document.createElement("b");
-        icon.textContent = symbols[o.kind];
-        b.append(icon, (o.name || o.kind) + "  " + o.id);
+        b.append(icon(icons[o.kind]), (o.name || o.kind) + "  " + o.id);
         b.style.paddingLeft = 14 + depth * 14 + "px";
         b.className = o.id === selected ? "active" : "";
         b.onclick = () => (selected = o.id);
@@ -148,7 +197,15 @@ function refresh() {
       $("materials").hidden = o.kind === "Light";
       $("lighting").hidden = o.kind !== "Light";
       $("physical").hidden = o.body === "Off";
+      $("speedLabel").hidden = o.role !== "Player";
+      $("editScript").disabled = playing;
+      $("editScript").replaceChildren(
+        icon(FileCode),
+        o.script ? "Edit script" : "Add TypeScript",
+      );
       const props = {
+        role: o.role,
+        speed: o.speed,
         name: o.name,
         parent: o.parent || "",
         color: tint(o),
@@ -184,6 +241,7 @@ function refresh() {
   let active = camera;
   for (const o of objects) {
     const n = nodes.get(o.id) || game;
+    n.visible = !state.game?.hidden.includes(o.id);
     n.position.fromArray(o.p);
     n.rotation.set(...o.r.map(T.MathUtils.degToRad), "YXZ");
     n.scale.fromArray(o.s);
@@ -223,7 +281,10 @@ function refresh() {
     : "Perspective";
   for (const id of ["play", "new", "open", "save", "add"])
     $(id).disabled = playing;
+  if (!playing) keys.clear();
   $("stop").disabled = !playing;
+  $("consoleTab").classList.toggle("error", !!state.errors.length);
+  $("consoleTab").title = state.errors.at(-1) || "Console";
   grid.visible = !playing;
   orbit.enabled = active === camera;
   const target = nodes.get(selected);
@@ -236,7 +297,6 @@ async function loop() {
   refresh();
   requestAnimationFrame(loop);
 }
-loop();
 import "./panels";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 const gizmo = new TransformControls(camera, renderer.domElement);
@@ -303,6 +363,16 @@ window.addEventListener("keydown", (e) => {
     e.target.matches("input,textarea,select")
   )
     return;
+  if (state.playing) {
+    if (["KeyW", "KeyS", "KeyD", "KeyA", "Space"].includes(e.code)) {
+      e.preventDefault();
+      if (!e.repeat) {
+        keys.add(e.code);
+        call("input", { keys: [...keys] });
+      }
+    }
+    return;
+  }
   const k = e.key.toLowerCase();
   if (e.ctrlKey) {
     const op = { s: "save", z: e.shiftKey ? "redo" : "undo", y: "redo" }[k];
@@ -326,3 +396,120 @@ for (const key of ["import", "load"])
     if (r?.id) selected = r.id;
     if (r?.error) call("report", r.error);
   };
+
+const keys = new Set();
+window.addEventListener("keyup", (e) => {
+  if (keys.delete(e.code)) call("input", { keys: [...keys] });
+});
+window.addEventListener("blur", () => {
+  keys.clear();
+  if (state?.playing) call("input", { keys: [] });
+});
+const icons = {
+  Cube: Box,
+  Floor: Layers,
+  Sphere: Circle,
+  Model: Cuboid,
+  Light: Sun,
+  Camera,
+  Group: Folder,
+};
+for (const [id, glyph] of Object.entries({
+  new: FilePlus,
+  open: FolderOpen,
+  save: Save,
+  undo: Undo2,
+  redo: Redo2,
+  exportGame: Upload,
+  mcp: Plug,
+  play: Play,
+  stop: Square,
+  import: PackageOpen,
+  add: Plus,
+  translate: Move,
+  rotate: Rotate3D,
+  scale: Scaling,
+  reset: Focus,
+  remove: Trash2,
+  load: Picture,
+  libraryTab: Boxes,
+  consoleTab: Terminal,
+  web: Globe,
+  win: Monitor,
+  test: Link,
+}))
+  $(id).prepend(icon(glyph));
+$("ask").replaceChildren(icon(Send), "Send");
+let scriptId;
+$("editScript").onclick = () => {
+  scriptId = selected;
+  $("source").value = state.objects.find((o) => o.id === selected).script || "";
+  $("scriptError").textContent = "";
+  $("code").showModal();
+};
+$("sample").onclick = () =>
+  ($("source").value =
+    "const speed: number = 65;\nself.r[1] += speed * dt;\nself.p[1] = 1.2 + Math.sin(time * 2) * 0.3;");
+$("saveScript").onclick = async () => {
+  const valid = await call("validateScript", {
+    id: scriptId,
+    script: $("source").value,
+  });
+  if (valid.error) {
+    $("scriptError").textContent = valid.error;
+    return;
+  }
+  const result = await call("set", { id: scriptId, script: $("source").value });
+  if (result.error) $("scriptError").textContent = result.error;
+  else $("code").close();
+};
+for (const id of ["libraryTab", "consoleTab"])
+  $(id).onclick = () => {
+    const library = id === "libraryTab";
+    $("library").hidden = $("assetHelp").hidden = !library;
+    $("log").hidden = library;
+    $("libraryTab").classList.toggle("selected", library);
+    $("consoleTab").classList.toggle("selected", !library);
+  };
+function renderLibrary() {
+  $("library").replaceChildren();
+  const tile = (title, glyph, action) => {
+    const button = document.createElement("button"),
+      label = document.createElement("span");
+    label.textContent = button.title = title;
+    button.append(icon(glyph), label);
+    button.disabled = state.playing;
+    button.onclick = action;
+    $("library").append(button);
+    return button;
+  };
+  for (const kind of ["Cube", "Sphere", "Floor", "Light", "Camera", "Group"])
+    tile(kind, icons[kind], async () => {
+      const r = await call("create", { kind });
+      if (r.id) selected = r.id;
+    });
+  for (const a of state.assets) {
+    if (a.type === "Texture") {
+      const button = tile(a.name, Picture, () =>
+        call("set", { id: selected, texture: a.id }),
+      );
+      call("asset", a.id).then((data) => {
+        if (button.isConnected) {
+          const img = new Image();
+          img.src = data;
+          button.firstChild.replaceWith(img);
+        }
+      });
+    } else
+      tile(a.name, Cuboid, async () => {
+        const r = await call("create", {
+          kind: "Model",
+          asset: a.id,
+          name: a.name.slice(0, 64),
+        });
+        if (r.id) selected = r.id;
+      });
+  }
+}
+
+loop();

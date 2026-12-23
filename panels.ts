@@ -74,43 +74,98 @@ $("settings").onclose = () => {
   select();
 };
 $("ask").onclick = async () => {
-  $("apply").hidden = true;
+  if (!$("prompt").value.trim()) return;
+  $("discard").hidden = $("apply").hidden = true;
   $("ask").disabled = true;
-  $("reply").textContent = "Waiting for model…";
+  $("plan").hidden = true;
+  $("question").hidden = false;
+  $("question").textContent = $("prompt").value;
+  $("reply").textContent =
+    $("task").value === "game"
+      ? "Designing a game…"
+      : "Reading the scene and waiting for the model…";
   try {
     const result = await call("ask", {
       ...config(),
+      design: $("task").value === "game",
       prompt: $("prompt").value,
     });
-    $("reply").textContent =
-      result.error ||
-      result.message +
-        "\n" +
-        result.actions.map((a) => JSON.stringify(a)).join("\n");
-    $("apply").hidden = !result.actions?.length;
+    $("reply").textContent = result.error || result.message;
+    if (result.error) return;
+    $("prompt").value = "";
+    $("summary").textContent =
+      "Review " + result.actions.length + " actions  ›";
+    $("actions").textContent = result.actions
+      .map(
+        (a, i) =>
+          i +
+          1 +
+          ". " +
+          a.op +
+          " " +
+          (a.kind || "#" + a.id) +
+          "  " +
+          JSON.stringify(a),
+      )
+      .join("\n");
+    $("apply").textContent = result.replace ? "Replace scene" : "Apply plan";
+    $("plan").open = false;
+    $("discard").hidden =
+      $("apply").hidden =
+      $("plan").hidden =
+        !result.actions.length;
   } finally {
     $("ask").disabled = false;
   }
 };
 $("apply").onclick = async () => {
   const r = await call("apply");
-  $("reply").textContent = r.error || "Applied to scene.";
-  $("apply").hidden = true;
+  $("reply").textContent += "\n" + (r.error || "Applied · Undo to revert");
+  $("discard").hidden = $("apply").hidden = true;
 };
 $("mcp").onclick = async () => {
-  const file = await call("mcp");
-  const cfg = { command: "node", args: [file] };
-  $("snippet").textContent =
-    JSON.stringify({ mcpServers: { tersivo: cfg } }, null, 2) +
-    '\n\nCodex CLI\ncodex mcp add tersivo -- node "' +
-    file +
-    '"\n\nClaude Code\nclaude mcp add --transport stdio tersivo -- node "' +
-    file +
-    '"\n\nOpenCode\n' +
-    JSON.stringify(
-      { mcp: { tersivo: { type: "local", command: ["node", file] } } },
-      null,
-      2,
-    );
   $("bridge").showModal();
+  const s = await call("state");
+  $("snippet").textContent = s.lastMcp
+    ? "Last MCP request · " + new Date(s.lastMcp).toLocaleTimeString()
+    : "No MCP requests this session";
+};
+for (const button of ["test", "codex", "opencode", "claude", "copy"])
+  $(button).onclick = async () => {
+    $("snippet").textContent = "Checking…";
+    $(button).disabled = true;
+    try {
+      const r = await call("connect", button);
+      $("snippet").textContent = r.message || r.error;
+    } finally {
+      $(button).disabled = false;
+    }
+  };
+$("exportGame").onclick = () => {
+  $("result").textContent = "";
+  $("publish").showModal();
+};
+for (const target of ["web", "win"])
+  $(target).onclick = async () => {
+    $("result").textContent = "Building…";
+    $("web").disabled = $("win").disabled = true;
+    try {
+      const r = await call("export", target);
+      $("result").textContent = r.error || r.entry || "Cancelled";
+    } finally {
+      $("web").disabled = $("win").disabled = false;
+    }
+  };
+
+$("task").onchange = () => {
+  const design = $("task").value === "game";
+  $("prompt").placeholder = design
+    ? "Describe a collection game"
+    : "Describe an edit or ask a question";
+  $("sharing").textContent = design ? "Shares prompt" : "Shares scene + prompt";
+};
+
+$("discard").onclick = () => {
+  $("discard").hidden = $("apply").hidden = $("plan").hidden = true;
+  $("reply").textContent = "Plan dismissed. No changes applied.";
 };

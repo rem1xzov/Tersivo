@@ -16,6 +16,11 @@ import { autoUpdater } from "electron-updater";
 import { agent, endpoint } from "./agent";
 import { vault } from "./vault";
 import { pathToFileURL } from "node:url";
+import { initialize, Game } from "./simulation";
+import { compile } from "./compile";
+import { exportGame } from "./export";
+import { connect } from "./connect";
+let lastMcp = 0;
 let core,
   pending,
   revision = 0,
@@ -31,12 +36,24 @@ function error(e) {
 }
 function run(op, a) {
   try {
+    if (op === "input") {
+      if (!Array.isArray(a?.keys)) throw Error("Expected keys array");
+      if (!scene.game) return { ok: false };
+      scene.game.keys = new Set(
+        a.keys.filter((k) =>
+          ["KeyW", "KeyA", "KeyS", "KeyD", "Space"].includes(k),
+        ),
+      );
+      return { ok: true };
+    }
     if (op === "assets") return catalog();
     if (op === "collisions") return scene.physics?.hits || [];
     if (op === "errors") return errors;
     if (op === "state")
       return {
         version: app.getVersion(),
+        game: scene.game?.status(),
+        lastMcp,
         assets: catalog(),
         collisions: scene.physics?.hits || [],
         update,
@@ -98,6 +115,33 @@ ipcMain.handle("call", async (_, op, a) => {
       if (result.error) delete scene.assets[id];
       return result;
     }
+    if (op === "validateScript") {
+      const row = scene.rows().find((o) => o.id === a.id);
+      if (!row) throw Error("Select an object");
+      if (!a.script) return { ok: true };
+      row.script = a.script;
+      const trial = new Game([row], compile([row]));
+      try {
+        trial.step(0.016);
+      } finally {
+        trial.close();
+      }
+      return { ok: true };
+    }
+    if (op === "connect")
+      return await connect(
+        a,
+        path.join(app.isPackaged ? process.resourcesPath : __dirname, "mcp.js"),
+      );
+    if (op === "export") {
+      if (scene.backup) throw Error("Stop playback before exporting");
+      if (!["web", "win"].includes(a)) throw Error("Unknown target");
+      const dir = dialog.showOpenDialogSync(win, {
+        title: "Choose parent folder",
+        properties: ["openDirectory", "createDirectory"],
+      })?.[0];
+      return dir ? await exportGame(dir, a, scene) : {};
+    }
     if (op === "mcp")
       return path.join(
         app.isPackaged ? process.resourcesPath : __dirname,
@@ -109,6 +153,7 @@ ipcMain.handle("call", async (_, op, a) => {
       return { saved: !!vault(url) };
     }
     if (op === "ask") {
+      pending = null;
       const version = revision;
       const result = await agent(a, {
         assets: catalog(),
@@ -116,7 +161,7 @@ ipcMain.handle("call", async (_, op, a) => {
         objects: scene.rows(),
         playing: !!scene.backup,
       });
-      pending = { version, actions: result.actions };
+      pending = { version, actions: result.actions, replace: result.replace };
       return result;
     }
     if (op === "apply") {
@@ -124,13 +169,19 @@ ipcMain.handle("call", async (_, op, a) => {
       pending = null;
       if (!plan || revision !== plan.version)
         throw Error("Scene changed. Request a fresh plan.");
-      const physics = scene.physics;
+      if (scene.backup && plan.actions.length > 1)
+        throw Error("Stop first, then request the edit.");
+      const game = scene.game;
       const past = scene.past.slice(),
         future = scene.future.slice(),
         rows = scene.rows(),
         backup = scene.backup,
         frame = scene.frame;
       try {
+        if (plan.replace) {
+          if (scene.backup) throw Error("Stop playback first");
+          scene.restore([]);
+        }
         for (const { op, ...args } of plan.actions) scene.run(op, args);
         if (
           plan.actions.some((x) => ["set", "create", "delete"].includes(x.op))
@@ -141,8 +192,9 @@ ipcMain.handle("call", async (_, op, a) => {
         revision++;
         return { ok: true };
       } catch (e) {
+        if (scene.game !== game) scene.game?.close();
         scene.restore(rows);
-        scene.physics = physics;
+        scene.game = game;
         scene.backup = backup;
         scene.frame = frame;
         scene.past = past;
@@ -218,6 +270,7 @@ app.setAppUserModelId("io.github.rem1xzov.tersivo");
 if (!app.requestSingleInstanceLock()) app.quit();
 else
   app.whenReady().then(async () => {
+    await initialize();
     const factory = (
       await import(pathToFileURL(path.join(__dirname, "esengine.mjs")).href)
     ).default;
@@ -261,11 +314,12 @@ else
       let body = "";
       req.on("data", (d) => {
         body += d;
-        if (body.length > 8192) req.destroy();
+        if (body.length > 32768) req.destroy();
       });
       req.on("end", () => {
         try {
           let { op, a } = JSON.parse(body);
+          lastMcp = Date.now();
           res.end(JSON.stringify(run(op, a)));
         } catch {
           res.writeHead(400).end();
