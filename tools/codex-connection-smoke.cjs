@@ -155,6 +155,7 @@ async function scenario(call, f) {
         stdio: ["ignore", "pipe", "pipe"],
       }),
     );
+  console.log("Codex QA: register and verify the isolated CLI entry");
   let r = await call("connect", "codex");
   assert.equal(r.code, "registered", r.error || r.message);
   assert.equal(current().name, "tersivo");
@@ -162,6 +163,7 @@ async function scenario(call, f) {
   const bridge = current().transport.args[0];
   assert(path.isAbsolute(bridge));
   assert(fs.existsSync(bridge));
+  console.log("Codex QA: discover tools through genuine app-server stdio");
   const count = await codexInventory(native, env, cwd);
   const wait = Date.now() + 6000;
   let evidence;
@@ -173,6 +175,7 @@ async function scenario(call, f) {
   } while (!evidence && Date.now() < wait);
   assert(evidence, "Editor did not observe a real external Codex initialize");
   // The target CLI path contains spaces; the temporary profile has unrelated settings.
+  console.log("Codex QA: test opt-in repair in the disposable CLI profile");
   const old = path.join(
     f.root,
     "Previous Version",
@@ -202,21 +205,50 @@ async function scenario(call, f) {
     `PASS real Codex ${f.version}: fresh register, verified idempotence, ${count} actual tools from mcpServerStatus/list, editor saw external initialize (${evidence.name}); explicit repair preserved unrelated settings. No model or thread.`,
   );
 }
+// Windows Chromium must start with the actual runner's Windows environment. Do
+// not redirect OS known folders or provide the CLI's allowlisted environment to
+// Electron. Registration is isolated separately, once the editor is ready.
+async function useLiveWindowsEditor(app, f) {
+  const pkgBin = path.resolve(f.pkg, "..", "..", ".bin");
+  const actual = await app.evaluate(({ app }, { cliHome, bin }) => {
+    process.env.CODEX_HOME = cliHome;
+    process.env.PATH = bin + ";" + process.env.PATH;
+    delete process.env.CODEX_CLI_PATH;
+    return { appData: process.env.APPDATA, userData: app.getPath("userData") };
+  }, { cliHome: f.ch, bin: pkgBin });
+  assert(actual.appData && path.win32.isAbsolute(actual.appData), "Missing Windows roaming profile");
+  assert.equal(path.win32.normalize(actual.userData).toLowerCase(),
+    path.win32.join(actual.appData, "Tersivo").toLowerCase(),
+    "The Windows editor and its stdio bridge must use the same session directory");
+  // The actual bridge resolves its session via APPDATA/Tersivo. Do not copy
+  // a session token or an authentication file into the CLI test profile.
+  f.env.APPDATA = actual.appData;
+}
+function confirmDisposableWindows(e = process.env) {
+  if ((e.GITHUB_ACTIONS === "true" && e.RUNNER_OS === "Windows" && e.RUNNER_ENVIRONMENT !== "self-hosted") ||
+      e.TERSIVO_DISPOSABLE_WINDOWS_USER === "1") return;
+  throw Error("Run this Windows native test on a hosted CI runner or use a disposable Windows user and set TERSIVO_DISPOSABLE_WINDOWS_USER=1.");
+}
 async function packaged() {
   const file = process.env.TERSIVO_EXE;
   if (!file || !path.isAbsolute(file) || !fs.existsSync(file))
     throw Error("Provide TERSIVO_EXE pointing at the built editor.");
+  const win = process.platform === "win32";
+  if (win) confirmDisposableWindows();
   const f = setup();
   let app;
   try {
+    console.log("Codex QA: launch packaged editor");
     app = await require("playwright")._electron.launch({
       executablePath: file,
       args: [],
-      env: f.env,
+      ...(win ? {} : { env: f.env }),
       timeout: 30000,
     });
     const page = await app.firstWindow();
     await page.waitForSelector("#tree button", { timeout: 20000 });
+    console.log("Codex QA: native editor window ready");
+    if (win) await useLiveWindowsEditor(app, f);
     const call = (op, a) =>
       page.evaluate(([op, a]) => window.call(op, a), [op, a]);
     await scenario(call, f);
@@ -230,7 +262,7 @@ async function packaged() {
     });
   }
 }
-module.exports = { setup, scenario };
+module.exports = { setup, scenario, useLiveWindowsEditor, confirmDisposableWindows };
 if (require.main === module)
   packaged().catch((e) => {
     console.error(e);
