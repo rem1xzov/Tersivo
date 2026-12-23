@@ -44,9 +44,10 @@ function resource(id, texture = false) {
     );
   return cache.get(id);
 }
-export function dispose(nodes, assets) {
+export function pruneResources(assets) {
+  const keep = new Set(assets.map((a) => a.id));
   for (const [id, p] of cache)
-    if (!assets.some((a) => a.id === id)) {
+    if (!keep.has(id)) {
       cache.delete(id);
       p.then((obj) => {
         obj.dispose?.();
@@ -60,20 +61,28 @@ export function dispose(nodes, assets) {
         });
       }).catch(() => {});
     }
-  for (const n of nodes.values()) n.removeFromParent();
-  for (const n of nodes.values()) {
-    n.userData.expired = true;
-    n.shadow?.dispose();
-    n.traverse((m) => {
-      if (m.isMesh) {
-        if (!n.userData.imported) m.geometry.dispose();
-        for (const mat of [m.material].flat()) mat.dispose();
-      }
-    });
-  }
-  nodes.clear();
 }
-function style(m, o, model) {
+// Detach entity children first: their geometry/materials belong to their own
+// cache entry. Imported geometry belongs to the source asset, not the instance.
+export function disposeNode(n) {
+  n.removeFromParent();
+  for (const child of [...n.children])
+    if (child.userData.editorId) n.remove(child);
+  n.userData.expired = true;
+  n.shadow?.dispose();
+  n.traverse((m) => {
+    if (m.isMesh) {
+      if (!n.userData.imported) m.geometry.dispose();
+      for (const mat of [m.material].flat()) mat.dispose();
+    }
+  });
+}
+export function dispose(nodes, assets) {
+  for (const n of nodes.values()) disposeNode(n);
+  nodes.clear();
+  pruneResources(assets);
+}
+function style(m, o, model, changed) {
   m.castShadow = m.receiveShadow = true;
   function material(source) {
     const mat = source.clone();
@@ -85,6 +94,7 @@ function style(m, o, model) {
         .then((map) => {
           mat.map = map;
           mat.needsUpdate = true;
+          changed();
         })
         .catch((e) => call("report", String(e)));
     return mat;
@@ -95,7 +105,7 @@ function style(m, o, model) {
     : material(original);
   if (!model) original.dispose();
 }
-export function makeNode(o) {
+export function makeNode(o, changed = () => {}) {
   if (o.kind === "Light") {
     const C = {
       Point: T.PointLight,
@@ -120,10 +130,11 @@ export function makeNode(o) {
         if (n.userData.expired) return;
         const obj = clone(source);
         obj.traverse((m) => {
-          if (m.isMesh) style(m, o, true);
+          if (m.isMesh) style(m, o, true, changed);
         });
         n.add(obj);
         n.userData.loaded = true;
+        changed();
       })
       .catch((e) => {
         if (!n.userData.expired) call("report", "Model " + o.id + ": " + e);
@@ -136,6 +147,6 @@ export function makeNode(o) {
       : new T.BoxGeometry(),
     new T.MeshStandardMaterial({ roughness: 0.65 }),
   );
-  style(n, o, false);
+  style(n, o, false, changed);
   return n;
 }

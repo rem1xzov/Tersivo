@@ -1,0 +1,160 @@
+name: Desktop preview
+# Main pushes never publish. A maintainer can inspect branches using Run workflow.
+# Only an explicitly pushed release/vX.Y.Z branch matching package.version may publish.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['release/v*']
+permissions:
+  contents: read
+concurrency:
+  group: desktop-preview-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Confirm release branch matches the source version
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          set -euo pipefail
+          v=$(node -p "require('./package.json').version")
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$GITHUB_REF_NAME" = "release/v$v" ]]
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.30.1
+      - name: Build the pinned public C++/WASM core, TS SDK and editor
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tools/build-core-linux.sh
+          npm ci
+          npm run build
+          npm run test:core
+          CHROME_EXECUTABLE="$(command -v google-chrome)" npm run test:viewport
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shared-editor-bundles
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+
+  linux:
+    needs: bundle
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: shared-editor-bundles
+          path: out
+      - run: npm ci
+      - name: Package native Linux x64 and test shipped tarball + AppImage payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run pack:linux
+          src="$RUNNER_TEMP/tersivo-tar"
+          appdir="$RUNNER_TEMP/tersivo-appimage"
+          mkdir -p "$src" "$appdir"
+          tar -xzf dist/*linux-x64.tar.gz -C "$src"
+          exe=$(find "$src" -type f -name tersivo -print -quit)
+          test -x "$exe"
+          xvfb-run -a env TERSIVO_EXE="$exe" node tools/linux-smoke.cjs
+          appimage=$(realpath dist/*linux-x86_64.AppImage)
+          (cd "$appdir" && "$appimage" --appimage-extract >/dev/null)
+          test -x "$appdir/squashfs-root/tersivo"
+          xvfb-run -a env TERSIVO_EXE="$appdir/squashfs-root/tersivo" node tools/linux-smoke.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64
+          path: |
+            dist/*linux-x64.tar.gz
+            dist/*linux-x86_64.AppImage
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    needs: bundle
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: shared-editor-bundles
+          path: out
+      - run: npm ci
+      - run: npm run pack
+      - name: Verify the packaged Windows x64 editor and both game exports
+        shell: pwsh
+        run: |
+          $env:TERSIVO_EXE = (Resolve-Path dist/win-unpacked/Tersivo.exe).Path
+          npm test
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run test:game
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: |
+            dist/Tersivo-Setup-*.exe
+            dist/Tersivo-Setup-*.exe.blockmap
+            dist/latest.yml
+          if-no-files-found: error
+          retention-days: 7
+
+  prerelease:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/v')
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-x64
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+          path: release-assets
+      - name: Publish new prerelease with checksums, never overwrite a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          test "$GITHUB_REF_NAME" = "release/$tag"
+          remote_tag=$(git ls-remote --tags origin "refs/tags/$tag")
+          test -z "$remote_tag" || { echo "Tag $tag already exists; refusing to replace it"; exit 1; }
+          remote_branch=$(git ls-remote --heads origin "refs/heads/$GITHUB_REF_NAME")
+          test "${remote_branch%%[[:space:]]*}" = "$GITHUB_SHA" || { echo "Branch moved"; exit 1; }
+          cp samples/Keygate.tersivo release-assets/Keygate.tersivo
+          assets=( Keygate.tersivo "Tersivo-$version-linux-x64.tar.gz" "Tersivo-$version-linux-x86_64.AppImage" "Tersivo-Setup-$version.exe" "Tersivo-Setup-$version.exe.blockmap" latest.yml )
+          (cd release-assets; for f in "${assets[@]}"; do test -s "$f"; done; sha256sum -- "${assets[@]}" > SHA256SUMS)
+          gh release create "$tag" release-assets/* --target "$GITHUB_SHA" --prerelease --latest=false --title "Tersivo $version (preview)" --notes-file docs/preview-notes.md

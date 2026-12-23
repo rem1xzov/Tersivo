@@ -1,6 +1,6 @@
 {
   "name": "tersivo",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "description": "Build worlds. Bring your own AI.",
   "main": "out/main.js",
   "scripts": {
@@ -8,7 +8,11 @@
     "start": "electron .",
     "test": "node test.cjs",
     "pack": "electron-builder --win nsis --publish never",
-    "test:game": "node game-test.cjs"
+    "test:game": "node game-test.cjs",
+    "pack:linux": "electron-builder --linux AppImage tar.gz --x64 --publish never",
+    "test:platform": "node --test platform-test.cjs",
+    "test:core": "node gameplay-test.cjs && node harness-test.cjs && node --test viewport-cache.test.mjs && npm run test:platform",
+    "test:viewport": "node viewport-test.cjs"
   },
   "keywords": [],
   "author": "Tersivo contributors",
@@ -43,6 +47,10 @@
       {
         "from": "out/mcp.js",
         "to": "mcp.js"
+      },
+      {
+        "from": "samples/Keygate.tersivo",
+        "to": "samples/Keygate.tersivo"
       }
     ],
     "asarUnpack": [
@@ -54,6 +62,16 @@
       "uninstallerIcon": "out/tersivo.ico",
       "installerHeaderIcon": "out/tersivo.ico",
       "artifactName": "Tersivo-Setup-${version}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "tar.gz"
+      ],
+      "category": "Development",
+      "executableName": "tersivo",
+      "icon": "out/logo.png",
+      "artifactName": "Tersivo-${version}-linux-${arch}.${ext}"
     }
   },
   "devDependencies": {

@@ -4,11 +4,16 @@ import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import {
+  StdioClientTransport,
+  getDefaultEnvironment,
+} from "@modelcontextprotocol/sdk/client/stdio.js";
 import { parse, modify, applyEdits } from "jsonc-parser/lib/esm/main.js";
 import { clipboard } from "electron";
+import { cliName, ensureBridge } from "./platform";
 const execute = promisify(execFile);
 export async function connect(mode, file) {
+  file = ensureBridge(file);
   if (mode === "copy") {
     clipboard.writeText(
       JSON.stringify(
@@ -19,7 +24,7 @@ export async function connect(mode, file) {
     );
     return { message: "Local configuration copied." };
   }
-  const client = new Client({ name: "tersivo-check", version: "0.0.4" });
+  const client = new Client({ name: "tersivo-check", version: "0.0.5" });
   let count;
   try {
     await client.connect(
@@ -27,6 +32,13 @@ export async function connect(mode, file) {
         command: "node",
         args: [file],
         stderr: "ignore",
+        env: {
+          ...getDefaultEnvironment(),
+          ...(process.env.XDG_CONFIG_HOME
+            ? { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME }
+            : {}),
+          ...(process.env.APPDATA ? { APPDATA: process.env.APPDATA } : {}),
+        },
       }),
     );
     const tools = await client.listTools();
@@ -69,20 +81,22 @@ export async function connect(mode, file) {
     fs.writeFileSync(config, next);
   } else if (["codex", "claude"].includes(mode)) {
     const exe =
-      [
-        path.join(home, ".local", "bin", mode + ".exe"),
-        ...(mode === "codex"
-          ? [
-              path.join(
-                home,
-                ".codex",
-                "plugins",
-                ".plugin-appserver",
-                "codex.exe",
-              ),
-            ]
-          : []),
-      ].find((f) => fs.existsSync(f)) || mode + ".exe";
+      process.platform !== "win32"
+        ? cliName(mode)
+        : [
+            path.join(home, ".local", "bin", mode + ".exe"),
+            ...(mode === "codex"
+              ? [
+                  path.join(
+                    home,
+                    ".codex",
+                    "plugins",
+                    ".plugin-appserver",
+                    "codex.exe",
+                  ),
+                ]
+              : []),
+          ].find((f) => fs.existsSync(f)) || mode + ".exe";
     const run = (args) =>
       execute(exe, args, { windowsHide: true, timeout: 15000 });
     try {

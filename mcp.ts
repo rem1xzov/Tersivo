@@ -4,10 +4,33 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import fs from "node:fs";
 import path from "node:path";
-const server = new McpServer({ name: "tersivo", version: "0.0.4" });
+import { sessionFile } from "./platform";
+import { extraTools, extraDescriptions } from "./harness-schema";
+const server = new McpServer({ name: "tersivo", version: "0.0.5" });
 const v = z.tuple([z.number(), z.number(), z.number()]).optional();
 const tr = { ...props, p: v, r: v, s: v };
+const describe = {
+  ...extraDescriptions,
+  state:
+    "Full scene with transforms, script sources, frame, game and errors. Prefer scene_query for compact discovery.",
+  errors: "Read the last ten editor errors.",
+  input:
+    "Hold the listed keys in live Play mode. An empty array releases them.",
+  assets:
+    "List available model and texture asset IDs and names, not binary data.",
+  collisions: "Read up to 16 recent collider ID pairs from the live game.",
+  play: "Start live gameplay from the active edit scene. Use playtest for isolated assertions.",
+  stop: "Stop live gameplay and restore original edit transforms.",
+  undo: "Revert one edit or an entire successful batch. Only in Edit mode.",
+  redo: "Reapply the most recently undone edit. Only in Edit mode.",
+  create:
+    "Create an entity in Edit mode. p/r/s are local position/degrees YXZ/scale. Model needs an asset ID. Parent is another entity ID. Physical bodies and game roles require suitable root meshes.",
+  set: "Edit fields by ID in Edit mode. p/r/s are local position/degrees YXZ/scale. parent:null detaches. Editable script is a per-frame TypeScript body using self.p/r/s, dt, time, keys on nonphysical objects.",
+  delete:
+    "Delete the entity in Edit mode; children become root objects. Undo is available.",
+};
 for (const [op, inputSchema] of Object.entries({
+  ...extraTools,
   state: {},
   errors: {},
   input: {
@@ -37,15 +60,16 @@ for (const [op, inputSchema] of Object.entries({
   server.registerTool(
     op,
     {
-      description:
-        op +
-        " in active Tersivo project. p position, r degrees YXZ, s scale. Stop before editing. Set role to Player, Pickup or Hazard for root meshes. Send input during play, [] releases keys. Script is the TypeScript body with self.p/r/s, dt, time, keys on nonphysical objects. Parent is a scene id or null. Dynamic and Static bodies require root meshes. Use assets for imported model and texture UUIDs. Collisions returns recent ID pairs during Play.",
+      description: describe[op],
       inputSchema,
     },
     async (a) => {
       const { token, port } = JSON.parse(
         fs.readFileSync(
-          path.join(process.env.APPDATA, "Tersivo", "session.json"),
+          process.platform === "linux" &&
+            path.basename(__filename) === "mcp-bridge.cjs"
+            ? path.join(__dirname, "session.json")
+            : sessionFile(),
           "utf8",
         ),
       );

@@ -1,3 +1,5 @@
+import { sessionFile, ensureBridge } from "./platform";
+import { queryScene, batch, playtest, editContext } from "./harness";
 import { loadAsset, library } from "./assets";
 function catalog() {
   return Object.entries(scene.assets).map(([id, { type, name }]) => ({
@@ -20,7 +22,8 @@ import { initialize, Game } from "./simulation";
 import { compile } from "./compile";
 import { exportGame } from "./export";
 import { connect } from "./connect";
-let lastMcp = 0;
+let lastMcp = 0,
+  askId = 0;
 let core,
   pending,
   revision = 0,
@@ -36,6 +39,17 @@ function error(e) {
 }
 function run(op, a) {
   try {
+    if (op === "scene_query") return queryScene(scene.rows(), revision, a);
+    if (op === "apply_batch") {
+      const result = batch(scene, revision, a);
+      revision++;
+      dirty = true;
+      return result;
+    }
+    if (op === "playtest") {
+      if (scene.backup) throw Error("Stop live playback before a playtest");
+      return playtest(scene.rows(), a);
+    }
     if (op === "input") {
       if (!Array.isArray(a?.keys)) throw Error("Expected keys array");
       if (!scene.game) return { ok: false };
@@ -52,6 +66,8 @@ function run(op, a) {
     if (op === "state")
       return {
         version: app.getVersion(),
+        platform: process.platform,
+        revision,
         game: scene.game?.status(),
         lastMcp,
         assets: catalog(),
@@ -83,6 +99,20 @@ function run(op, a) {
 }
 ipcMain.handle("call", async (_, op, a) => {
   try {
+    if (op === "viewState") {
+      const token = JSON.stringify([
+        revision,
+        scene.backup ? scene.frame : -1,
+        lastMcp,
+        dirty,
+        path.basename(file),
+        update,
+        errors,
+      ]);
+      return a === token
+        ? { unchanged: true, token }
+        : { token, revision, snapshot: run("state", {}) };
+    }
     if (op === "asset") return scene.assets[a]?.data;
     if (op === "import") {
       if (scene.backup) return;
@@ -135,6 +165,10 @@ ipcMain.handle("call", async (_, op, a) => {
       );
     if (op === "export") {
       if (scene.backup) throw Error("Stop playback before exporting");
+      if (a === "win" && process.platform !== "win32")
+        throw Error(
+          "Windows games must be exported on Windows. Use HTML5 on Linux.",
+        );
       if (!["web", "win"].includes(a)) throw Error("Unknown target");
       const dir = dialog.showOpenDialogSync(win, {
         title: "Choose parent folder",
@@ -142,11 +176,15 @@ ipcMain.handle("call", async (_, op, a) => {
       })?.[0];
       return dir ? await exportGame(dir, a, scene) : {};
     }
-    if (op === "mcp")
-      return path.join(
+    if (op === "mcp") {
+      const file = path.join(
         app.isPackaged ? process.resourcesPath : __dirname,
         "mcp.js",
       );
+      return app.isPackaged && process.platform === "linux"
+        ? ensureBridge(file)
+        : file;
+    }
     if (op === "key") {
       const url = endpoint(a.url);
       if (a.key !== undefined) vault(url, a.key);
@@ -154,53 +192,88 @@ ipcMain.handle("call", async (_, op, a) => {
     }
     if (op === "ask") {
       pending = null;
-      const version = revision;
-      const result = await agent(a, {
-        assets: catalog(),
-        collisions: scene.physics?.hits || [],
-        objects: scene.rows(),
-        playing: !!scene.backup,
-      });
-      pending = { version, actions: result.actions, replace: result.replace };
-      return result;
+      const version = revision,
+        request = ++askId;
+      const snapshot = scene.rows();
+      // The dry-run validates edits on a disposable scene. Never execute scripts or play before approval.
+      const context = a.design
+        ? null
+        : editContext(
+            snapshot,
+            a.prompt,
+            catalog(),
+            scene.physics?.hits || [],
+            !!scene.backup,
+          );
+      let feedback;
+      for (
+        let attempt = 0;
+        attempt < (a.repairOnce === true ? 2 : 1);
+        attempt++
+      ) {
+        let result;
+        try {
+          result = await agent(a, context, feedback);
+          if (revision !== version || askId !== request)
+            throw Error("Scene or request changed. Request a fresh plan.");
+          const controls = result.actions.filter(
+            (x) => x.op === "play" || x.op === "stop",
+          );
+          if (controls.length && result.actions.length !== 1)
+            throw Error("Request play or stop separately from edits.");
+          if (!controls.length && result.actions.length) {
+            if (scene.backup) throw Error("Stop playback before editing.");
+            const preview = new Scene(
+              core,
+              result.replace ? [] : snapshot,
+              scene.assets,
+            );
+            try {
+              preview.next = scene.next;
+              preview.batch(result.actions);
+              compile(preview.rows());
+            } finally {
+              preview.close();
+            }
+          }
+        } catch (e) {
+          if (
+            revision !== version ||
+            askId !== request ||
+            attempt !== 0 ||
+            !a.repairOnce ||
+            (!result &&
+              !String(e.message).startsWith(
+                "Model returned an invalid scene plan",
+              ))
+          )
+            throw e;
+          feedback = {
+            diagnostic: String(e.message).slice(0, 400),
+            previous: result?.actions,
+          };
+          continue;
+        }
+        pending = { version, actions: result.actions, replace: result.replace };
+        return { ...result, repaired: attempt === 1 };
+      }
     }
     if (op === "apply") {
       const plan = pending;
       pending = null;
       if (!plan || revision !== plan.version)
         throw Error("Scene changed. Request a fresh plan.");
-      if (scene.backup && plan.actions.length > 1)
-        throw Error("Stop first, then request the edit.");
-      const game = scene.game;
-      const past = scene.past.slice(),
-        future = scene.future.slice(),
-        rows = scene.rows(),
-        backup = scene.backup,
-        frame = scene.frame;
-      try {
-        if (plan.replace) {
-          if (scene.backup) throw Error("Stop playback first");
-          scene.restore([]);
-        }
-        for (const { op, ...args } of plan.actions) scene.run(op, args);
-        if (
-          plan.actions.some((x) => ["set", "create", "delete"].includes(x.op))
-        ) {
-          scene.past = [...past, backup || rows].slice(-40);
-          dirty = true;
-        }
-        revision++;
-        return { ok: true };
-      } catch (e) {
-        if (scene.game !== game) scene.game?.close();
-        scene.restore(rows);
-        scene.game = game;
-        scene.backup = backup;
-        scene.frame = frame;
-        scene.past = past;
-        scene.future = future;
-        throw e;
+      if (!plan.actions.length) return { ok: true };
+      if (
+        plan.actions.length === 1 &&
+        ["play", "stop"].includes(plan.actions[0].op)
+      ) {
+        return run(plan.actions[0].op, {});
       }
+      scene.batch(plan.actions, plan.replace);
+      dirty = true;
+      revision++;
+      return { ok: true };
     }
   } catch (e) {
     return { error: String(e.message).slice(0, 200) };
@@ -278,6 +351,14 @@ else
       wasmBinary: fs.readFileSync(path.join(__dirname, "esengine.wasm")),
     });
     scene = new Scene(core);
+    if (app.isPackaged && process.platform === "linux") {
+      // AppImage mount paths are ephemeral. Refresh the bridge at its stable profile path.
+      try {
+        ensureBridge(path.join(process.resourcesPath, "mcp.js"));
+      } catch (e) {
+        error("Could not refresh the local MCP bridge: " + e.message);
+      }
+    }
 
     win = new BrowserWindow({
       icon: path.join(__dirname, "tersivo.ico"),
@@ -326,14 +407,21 @@ else
         }
       });
     });
+    if (process.platform === "linux")
+      fs.mkdirSync(path.dirname(sessionFile()), {
+        recursive: true,
+        mode: 0o700,
+      });
     server.listen(0, "127.0.0.1", () =>
       fs.writeFileSync(
-        path.join(app.getPath("userData"), "session.json"),
+        process.platform === "linux"
+          ? sessionFile()
+          : path.join(app.getPath("userData"), "session.json"),
         JSON.stringify({ token, port: server.address().port }),
         { mode: 0o600 },
       ),
     );
-    if (app.isPackaged) {
+    if (app.isPackaged && process.platform === "win32") {
       autoUpdater.on("error", error);
       autoUpdater.on(
         "update-available",

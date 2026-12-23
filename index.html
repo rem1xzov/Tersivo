@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8" /><meta
   http-equiv="Content-Security-Policy"
   content="default-src 'self';img-src 'self' data: blob:;connect-src 'self' data: blob:;style-src 'self' 'unsafe-inline'"
-/><title>Tersivo 0.0.4</title>
+/><title>Tersivo 0.0.5</title>
 <style>
   :root {
     color-scheme: dark;
@@ -792,6 +792,7 @@
         <option value="edit">Edit scene</option>
         <option value="game">Generate game</option>
       </select>
+      <label title="If the plan is invalid, send one more model request with the diagnostic. Uses your provider quota."><input type="checkbox" id="repairOnce"> Retry invalid plan once</label>
       <div id="question" hidden></div>
       <pre id="reply">Ask for a game or describe a scene edit.</pre>
       <details id="plan" hidden>

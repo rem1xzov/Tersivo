@@ -2,6 +2,7 @@ const { _electron } = require("playwright");
 const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
 const {
   StdioClientTransport,
+  getDefaultEnvironment,
 } = require("@modelcontextprotocol/sdk/client/stdio.js");
 const assert = require("node:assert/strict");
 const file = require("path").join(
@@ -27,6 +28,13 @@ async function test() {
     await client.connect(
       new StdioClientTransport({
         command: process.execPath,
+        env: {
+          ...getDefaultEnvironment(),
+          ...(process.env.XDG_CONFIG_HOME
+            ? { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME }
+            : {}),
+          ...(process.env.APPDATA ? { APPDATA: process.env.APPDATA } : {}),
+        },
         args: [await page.evaluate(() => call("mcp"))],
       }),
     );
@@ -91,6 +99,7 @@ async function test() {
     await page.keyboard.press("Escape");
     await testProtocols(page);
     await require("./features.cjs")(app, page, tool);
+    await require("./harness-e2e.cjs")(page, tool);
     console.log("PASS", state.frame);
   } finally {
     await client.close();

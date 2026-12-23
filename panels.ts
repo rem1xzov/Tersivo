@@ -29,7 +29,7 @@ function status(text) {
 }
 async function credential(key?) {
   const res = await call("key", { url: config().url, key });
-  status(res.error || (res.saved ? "Key saved in Windows" : "No saved key"));
+  status(res.error || (res.saved ? "Key saved in system keyring" : "No saved key"));
   if (key === null) $("secret").value = "";
 }
 function select() {
@@ -88,9 +88,13 @@ $("ask").onclick = async () => {
     const result = await call("ask", {
       ...config(),
       design: $("task").value === "game",
+      repairOnce: $("repairOnce").checked,
       prompt: $("prompt").value,
     });
-    $("reply").textContent = result.error || result.message;
+    $("reply").textContent =
+      result.error ||
+      result.message +
+        (result.repaired ? "\nCorrected after one validation retry." : "");
     if (result.error) return;
     $("prompt").value = "";
     $("summary").textContent =

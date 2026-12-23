@@ -66,6 +66,13 @@ export class Scene {
     this.registry.delete();
   }
   validate(id, o, items = this.items) {
+    if (
+      o.trigger &&
+      (o.parent ||
+        o.role === "Player" ||
+        !["Cube", "Sphere", "Floor", "Model"].includes(o.kind))
+    )
+      throw Error("A gameplay trigger needs a non-player root mesh");
     if (o.kind === "Model" && this.assets[o.asset]?.type !== "Model")
       throw Error("Missing model asset");
     if (o.texture && this.assets[o.texture]?.type !== "Texture")
@@ -192,6 +199,36 @@ export class Scene {
       this.restore(from.pop());
       return;
     }
+    const id = this.mutate(op, a);
+    this.record(before);
+    return id;
+  }
+  record(before) {
+    this.past.push(before);
+    if (this.past.length > 40) this.past.shift();
+    this.future = [];
+  }
+  batch(actions, replace = false) {
+    if (this.backup) throw Error("Stop playback first");
+    const before = this.rows(),
+      next = this.next;
+    let i = 0;
+    try {
+      if (replace) this.restore([]);
+      const results = actions.map(({ op, ...a }) => {
+        i++;
+        const id = this.mutate(op, a);
+        return { op, id: id ?? a.id };
+      });
+      this.record(before);
+      return results;
+    } catch (e) {
+      this.restore(before);
+      this.next = next;
+      throw Error("Action " + i + ": " + e.message);
+    }
+  }
+  private mutate(op, a) {
     let id;
     if (op === "create") id = this.add({ ...base, p: [0, 0.5, 0], ...a });
     else if (op === "set") this.set(a);
@@ -202,9 +239,6 @@ export class Scene {
       for (const item of this.items.values())
         if (item.parent === a.id) item.parent = null;
     } else throw Error("Unknown operation");
-    this.past.push(before);
-    if (this.past.length > 40) this.past.shift();
-    this.future = [];
     return id;
   }
 }

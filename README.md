@@ -1,16 +1,22 @@
 <img src="logo.svg" width="72" alt="Tersivo logo">
 
-# Tersivo 0.0.4
+# Tersivo 0.0.5 preview
 
 *Build worlds. Bring your own AI.*
 
-A local Windows scene editor for people and text agents. The TypeScript ECS connects directly to the Estella C++ registry compiled to WebAssembly. It owns entity lifetimes and transform components. Three.js draws the viewport. The upstream C++ and C sources are pinned as a Git submodule.
+A local Windows and Linux scene editor for people and text agents. The TypeScript ECS connects directly to the Estella C++ registry compiled to WebAssembly. It owns entity lifetimes and transform components. Three.js draws the viewport. The upstream C++ and C sources are pinned as a Git submodule.
 
 ![Tersivo editor](gallery.png)
 
+## Try the 0.0.5 preview
+
+[Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.5) · [Linux setup](docs/linux.md) · [Release notes](docs/preview-notes.md).
+
+Open [Keygate.tersivo](samples/Keygate.tersivo) and press **Play**. Try the blue gate first, then find the golden key and return. This level uses [gameplay triggers](docs/gameplay-triggers.md), not collectibles. To edit or test it with a text-only agent, see the [MCP guide](HARNESS.md). The editor and this sample run locally; no AI account is needed.
+
 ## Run on Windows x64
 
-Download the installer from [Releases](https://github.com/rem1xzov/Tersivo/releases/latest). The installer is unsigned. Windows may warn about the unknown publisher. The packaged application checks this repository for stable updates at startup and every six hours, downloads updates automatically and installs on exit. This trusts the GitHub release publisher. Offline editing works without an account. Update errors can appear in the console.
+Download the installer from [Releases](https://github.com/rem1xzov/Tersivo/releases). The preview is opt-in; it does not replace the stable release. The installer is unsigned. Windows may warn about the unknown publisher. The packaged application checks this repository for stable updates at startup and every six hours, downloads updates automatically and installs on exit. This trusts the GitHub release publisher. Offline editing works without an account. Update errors can appear in the console.
 
 New starts a floor, cube, camera and directional light. Select an entity in Hierarchy, edit XYZ fields and press Enter. Drag in the viewport to orbit, right drag to pan and scroll to zoom. Save writes one JSON .tersivo project. Open loads it. Save before closing the window. Play uses the last scene camera and rotates cubes. Stop restores edit transforms.
 
@@ -49,7 +55,7 @@ Open [Gallery.tersivo](https://github.com/rem1xzov/Tersivo/releases/download/v0.
 
 ## Scene agent
 
-Edit scene sends your request and scene state, including object scripts, to the selected endpoint. Generate game sends the prompt only. The model chooses a collection game design including layout, colors, pickup and hazard counts and speed. The editor expands this into a level using a ring, cross or zigzag template. Review the proposed actions before Replace scene. Undo restores the previous scene. Save a separate project first if you need to keep an existing file.
+**Edit scene** sends your request and a bounded scene summary to the endpoint you chose. **Generate game** initially sends only your prompt. Ask for a collection game (ring, cross or zigzag) or an ordered checkpoint quest, such as “touch the key, then the switch, then the exit.” The second format supports 2–6 named checkpoints and produces editable triggers rather than a fixed script. Neither format generates arbitrary games. Review the actions before replacing your scene; a single Undo restores the previous scene. See the [agent guide](HARNESS.md) for what is sent and how the optional retry works.
 
 ![Waiting for a local model](waiting.png) ![Qwen reply](answer.png)
 
@@ -58,9 +64,11 @@ Click the model button in Scene agent. Pick DeepSeek, Qwen, OpenAI, Anthropic, G
 
 ![Model connection](settings.png)
 
-The three supported protocols are OpenAI Chat Completions, OpenAI Responses and Anthropic Messages. Compatible gateways can route to other models. Use HTTPS or a loopback HTTP endpoint. Keys are stored per endpoint in Windows Credential Manager. Forget key removes that entry. Never put secrets in a URL. Model settings are stored locally. Inspect the proposed JSON before Apply plan. The model has no shell or file access. Plans are limited to 25 actions, and a scene edit invalidates pending plans. Small local models may need explicit JSON instructions.
+The three supported protocols are OpenAI Chat Completions, OpenAI Responses and Anthropic Messages. Compatible gateways can route to other models. Use HTTPS or a loopback HTTP endpoint. Keys are stored per endpoint in Windows Credential Manager or the Linux desktop Secret Service. Forget key removes that entry. Never put secrets in a URL. Model settings are stored locally. Inspect the proposed JSON before Apply plan. The model has no shell or file access. Plans are limited to 25 actions, and a scene edit invalidates pending plans. Small local models may need explicit JSON instructions.
 
 ## Build from source
+
+For Linux, use the [native Linux build instructions](docs/linux.md). The steps below are for Windows.
 
 Use Windows PowerShell, Git, Node 24, npm, pnpm, Python, CMake and Ninja. Initialize the engine and only the nested modules named below. Nested upstream repositories include separately licensed runtimes and a private editor.
 
@@ -94,6 +102,8 @@ Open Connect MCP and click Test connection. Tersivo starts a local stdio client,
 
 ![MCP verification](mcp.png)
 
+See [the harness guide](HARNESS.md) for the additional `scene_query`, `apply_batch`, and `playtest` tools.
+
 | Tool | Input and effect |
 | --- | --- |
 | state | {} returns project name, dirty flag, playback frame, objects and errors |
@@ -111,7 +121,7 @@ Kinds are Cube, Sphere, Floor, Camera, Light, Group and Model. Both agent plans 
 
 ## Architecture and limits
 
-- scene.ts owns a World backed by a C++ Registry and native Transform components. Editor IDs, names and Euler angles remain in TypeScript. main.ts shares that world between Electron IPC and a loopback service. view.ts renders snapshots. mcp.ts adapts stdio requests to the running editor via a random bearer token under the current Windows profile. Only connect trusted clients running as your user.
+- scene.ts owns a World backed by a C++ Registry and native Transform components. Editor IDs, names and Euler angles remain in TypeScript. main.ts shares that world between Electron IPC and a loopback service. view.ts renders snapshots. mcp.ts adapts stdio requests to the running editor via a random bearer token under the current user profile. Only connect trusted clients running as your user.
 - One scene of up to 2,000 objects. No 2D authoring. Full snapshots suit small scenes. Camera scale and directional light rotation have no effect. The preview rotates cubes. Save before closing.
 - Next steps include signing, incremental updates, mesh colliders, native rendering parity, 2D workflows and more provider adapters.
 

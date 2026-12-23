@@ -1,6 +1,7 @@
 import variant from "@jitl/quickjs-singlefile-cjs-release-sync";
 import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
 import { Physics } from "./physics";
+import { Triggers } from "./triggers";
 let engine;
 export async function initialize() {
   engine = await newQuickJSWASMModuleFromVariant(variant);
@@ -14,6 +15,7 @@ export class Game {
   physics;
   total;
   player;
+  triggers: Triggers;
   vm;
   deadline = 0;
   constructor(
@@ -24,6 +26,7 @@ export class Game {
     this.player = rows.find((o) => o.role === "Player");
     if (rows.filter((o) => o.role === "Player").length > 1)
       throw Error("Choose one player");
+    this.triggers = new Triggers(rows);
     this.physics = new Physics(
       rows.map((o) =>
         o.role === "Player"
@@ -82,6 +85,8 @@ export class Game {
       score: this.score,
       total: this.total,
       result: this.result,
+      flags: [...this.triggers.flags],
+      objective: this.triggers.objective,
       hidden: [...this.hidden],
       player: this.player?.id,
     };
@@ -161,7 +166,11 @@ export class Game {
         }
       }
     }
-    if (player?.p[1] < -6) this.result = "Game over";
+    const triggerOutcome = this.triggers.step(player);
+    // Loss (including the existing fall/hazard rules) wins any same-tick tie.
+    if (player?.p[1] < -6 || triggerOutcome === "lose")
+      this.result = "Game over";
+    if (!this.result && triggerOutcome === "win") this.result = "You win";
     if (!this.result && this.total && this.score === this.total)
       this.result = "You win";
   }
@@ -170,6 +179,7 @@ export function hud(status) {
   return [
     status.player ? "WASD · Space to jump" : "",
     status.total ? status.score + " / " + status.total : "",
+    status.objective,
     status.result,
   ]
     .filter(Boolean)

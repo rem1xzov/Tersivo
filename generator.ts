@@ -1,7 +1,10 @@
 import { z } from "zod";
-export const designer = `You design small playable 3D collection games. Return ONLY one valid JSON object, no Markdown. Design a level matching the player's request. The engine provides a square platform, a WASD-controlled cube, pickups, and danger zones. Collect all pickups to win. Use these exact keys and types:
+export const designer = `Design a small playable 3D game. Return ONE JSON object without Markdown. Write the message and objectives in the user's language. For ordinary collection games, collect every pickup to win. Use:
 {"message":"Briefly describe your design and the win condition in the same language as the user.","title":"Short name","layout":"ring","player":"#73dfc5","prize":"#ffba3d","floor":"#445061","count":5,"hazards":2,"speed":4}
-Choose layout ring, zigzag or cross. Colors must be six-digit hex with #. count 2 to 8, hazards 0 to 4, speed 2 to 7. Reply in JSON.`;
+Choose layout ring, zigzag or cross. Colors must be six-digit hex with #. count 2 to 8, hazards 0 to 4, speed 2 to 7.
+For a key and exit, ordered switches, a checkpoint run, or a relay, use a route instead:
+{"layout":"route","message":"Find the key, then cross the gate.","title":"Keygate","player":"#73dfc5","floor":"#445061","speed":4,"checkpoints":[{"name":"Gold key","x":-2,"z":0,"color":"#ffba3d","objective":"Find the gold key."},{"name":"Blue gate","x":2,"z":0,"color":"#67abff","objective":"Reach the blue gate."}]}
+List 2 to 6 checkpoints in the order the player must enter them. X/Z each -4..4. Keep each at least 1.6 units from every other checkpoint and 1 unit from the spawn at (0,0). The last checkpoint wins. Use only these two formats. Reply in JSON.`;
 const color = z.string().regex(/^#[0-9a-f]{6}$/i);
 const level = z.object({
   message: z.string().min(1).max(900),
@@ -14,8 +17,36 @@ const level = z.object({
   hazards: z.coerce.number().int().min(0).max(4),
   speed: z.coerce.number().min(2).max(7),
 });
+const point = z.object({
+  name: z.string().trim().min(1).max(64),
+  objective: z.string().trim().min(1).max(120),
+  x: z.number().min(-4).max(4),
+  z: z.number().min(-4).max(4),
+  color,
+});
+const route = level
+  .pick({ message: true, title: true, player: true, floor: true, speed: true })
+  .extend({
+    layout: z.literal("route"),
+    checkpoints: z.array(point).min(2).max(6),
+  })
+  .superRefine((route, ctx) => {
+    for (const [i, p] of route.checkpoints.entries()) {
+      if (
+        Math.hypot(p.x, p.z) < 1 ||
+        route.checkpoints
+          .slice(0, i)
+          .some((q) => Math.hypot(p.x - q.x, p.z - q.z) < 1.6)
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: ["checkpoints", i],
+          message: "Checkpoints must be clear of spawn and separated",
+        });
+    }
+  });
 export function generate(value) {
-  const d = level.parse(value);
+  const d = value?.layout === "route" ? route.parse(value) : level.parse(value);
   const actions = [];
   const add = (kind, p, props) =>
     actions.push({ op: "create", kind, p, ...props });
@@ -35,6 +66,35 @@ export function generate(value) {
     roughness: 0.38,
     name: "Runner",
   });
+  if (d.layout === "route") {
+    const points = d.checkpoints;
+    add("Cube", [0, 0.03, 0], {
+      s: [1.2, 0.06, 1.2],
+      color: d.player,
+      name: "Start",
+      trigger: { when: "enter", radius: 0.9, message: points[0].objective },
+    });
+    for (const [i, p] of points.entries()) {
+      const last = i === points.length - 1;
+      add(last ? "Cube" : "Sphere", [p.x, 0.5, p.z], {
+        s: last ? [0.85, 1.15, 0.85] : [0.65, 0.65, 0.65],
+        color: p.color,
+        name: p.name,
+        trigger: {
+          when: "enter",
+          radius: 0.76,
+          ...(i > 0 ? { require: "checkpoint_" + i } : {}),
+          ...(last
+            ? { finish: "win", message: p.name }
+            : {
+                set: "checkpoint_" + (i + 1),
+                message: points[i + 1].objective,
+              }),
+        },
+      });
+    }
+    return { message: d.message, replace: true, actions };
+  }
   for (let i = 0; i < d.count; i++) {
     const a = (i * Math.PI * 2) / d.count;
     const rad = i < 4 ? 2 : 4;

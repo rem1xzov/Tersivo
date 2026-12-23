@@ -34,10 +34,21 @@ import {
   Link,
   Settings2,
 } from "lucide";
-import { makeNode, dispose, tint } from "./visuals";
+import { makeNode, disposeNode, pruneResources, tint } from "./visuals";
+import { reconcileSceneNodes } from "./viewport-cache.mjs";
+import { syncTriggerPanel } from "./trigger-panel";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 const $ = (id) => document.getElementById(id);
+let drawFrame = 0,
+  activeCamera;
+function requestDraw() {
+  if (drawFrame || document.hidden) return;
+  drawFrame = requestAnimationFrame(() => {
+    drawFrame = 0;
+    if (!document.hidden) renderer.render(scene, activeCamera || camera);
+  });
+}
 window.onerror = (m) => {
   $("log").textContent = m;
   call("report", String(m));
@@ -57,6 +68,7 @@ const grid = new T.GridHelper(60, 60, 0x758594, 0x505864);
 grid.position.y = 0.005;
 scene.add(grid, new T.HemisphereLight(0xfffaff, 0xb0c4ef, 1.35));
 const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.addEventListener("change", requestDraw);
 function reset() {
   camera.position.set(5, 4, 6);
   orbit.target.set(0, 0.6, 0);
@@ -65,23 +77,46 @@ function reset() {
 $("reset").onclick = reset;
 reset();
 new ResizeObserver(() => {
+  if (!port.clientWidth || !port.clientHeight) return;
   renderer.setSize(port.clientWidth, port.clientHeight, false);
   for (const c of [game, camera]) {
     c.aspect = port.clientWidth / port.clientHeight;
     c.updateProjectionMatrix();
   }
+  requestDraw();
 }).observe(port);
 let selected = 2,
   state,
-  signature = "",
+  selectionDirty = false,
+  metadataDirty = true,
   nodes = new Map();
+let staticRevision = -1,
+  librarySig = "",
+  treeSig = "",
+  oldSelected,
+  lastMode;
+const treeButtons = new Map();
+function selectId(id) {
+  if (selected === id) return;
+  selected = id;
+  selectionDirty = true;
+  // A just-created ID may not be in our last asynchronous snapshot yet.
+  wake();
+}
+async function edit(op, a?) {
+  try {
+    return await call(op, a);
+  } finally {
+    wake();
+  }
+}
 for (const op of ["new", "open", "save", "play", "stop"])
   $(op).onclick = async () => {
-    if (await call(op)) signature = "";
+    await edit(op);
   };
 $("add").onclick = async () => {
-  const result = await call("create", { kind: $("kind").value });
-  if (result.id) selected = result.id;
+  const result = await edit("create", { kind: $("kind").value });
+  if (result.id) selectId(result.id);
 };
 const symbols = {
   Model: "⬡",
@@ -119,22 +154,31 @@ for (const [key, name] of Object.entries({
     $(key + i).onchange = (e) => {
       const v = state.objects.find((o) => o.id === selected)[key].slice();
       v[i] = Number(e.target.value);
-      call("set", { id: selected, [key]: v });
+      edit("set", { id: selected, [key]: v });
     };
 }
 function refresh() {
   const { objects, playing } = state;
   if (dragging && !playing) {
-    renderer.render(scene, camera);
+    requestDraw();
     return;
   }
-  if (!objects.some((o) => o.id === selected)) selected = objects[0]?.id;
+  if (!nodes.has(selected) || metadataDirty) {
+    if (!objects.some((o) => o.id === selected)) {
+      selected = objects[0]?.id;
+      selectionDirty = true;
+    }
+  }
   if (playing) $("hint").textContent = "WASD · Move    Space · Jump";
   else
     $("hint").textContent = "Drag to orbit · Right drag to pan · Wheel to zoom";
   const status = state.game;
   $("hud").textContent = status
-    ? [status.total ? status.score + " / " + status.total : "", status.result]
+    ? [
+        status.total ? status.score + " / " + status.total : "",
+        status.objective,
+        status.result,
+      ]
         .filter(Boolean)
         .join("    ")
     : "";
@@ -144,53 +188,72 @@ function refresh() {
   $("redo").disabled = playing || !state.redo;
   $("remove").disabled = playing || !selected;
 
-  const sig = JSON.stringify([
-    objects.map(({ p, r, s, ...o }) => o),
-    state.assets,
-    selected,
-    playing,
-  ]);
-  if (signature !== sig) {
+  if (metadataDirty || selectionDirty || lastMode !== playing) {
+    const modeChanged = lastMode !== playing;
+    lastMode = playing;
+    if (metadataDirty) {
+      reconcileSceneNodes(
+        objects,
+        nodes,
+        scene,
+        (row) => makeNode(row, requestDraw),
+        disposeNode,
+      );
+      pruneResources(state.assets);
+    }
+    const assetSig = JSON.stringify(state.assets);
+    if (assetSig !== librarySig || modeChanged) renderLibrary();
+    if (assetSig !== librarySig) {
+      $("texture").replaceChildren(new Option("Default", ""));
+      for (const a of state.assets)
+        if (a.type === "Texture") $("texture").add(new Option(a.name, a.id));
+      librarySig = assetSig;
+    }
+    const sig = metadataDirty
+      ? JSON.stringify(objects.map((o) => [o.id, o.kind, o.name, o.parent]))
+      : treeSig;
+    if (sig !== treeSig) {
+      const fragment = document.createDocumentFragment(),
+        children = new Map();
+      treeButtons.clear();
+      for (const o of objects) {
+        const key = o.parent || 0;
+        if (!children.has(key)) children.set(key, []);
+        children.get(key).push(o);
+      }
+      function branch(id, depth) {
+        for (const o of children.get(id) || []) {
+          const b = document.createElement("button");
+          b.append(icon(icons[o.kind]), (o.name || o.kind) + "  " + o.id);
+          b.style.paddingLeft = 14 + depth * 14 + "px";
+          b.onclick = () => selectId(o.id);
+          treeButtons.set(o.id, b);
+          fragment.append(b);
+          branch(o.id, depth + 1);
+        }
+      }
+      branch(0, 0);
+      $("tree").replaceChildren(fragment);
+    }
+    if (sig !== treeSig || selected !== oldSelected) {
+      treeButtons.get(oldSelected)?.classList.remove("active");
+      treeButtons.get(selected)?.classList.add("active");
+      const fragment = document.createDocumentFragment();
+      fragment.append(new Option("Scene root", ""));
+      for (const o of objects)
+        if (o.id !== selected)
+          fragment.append(new Option((o.name || o.kind) + " #" + o.id, o.id));
+      $("parent").replaceChildren(fragment);
+    }
+    treeSig = sig;
+    oldSelected = selected;
+    metadataDirty = selectionDirty = false;
     if ($("right").dataset.id !== String(selected)) {
       document.querySelector("#right>section").scrollTop = 0;
       $("right").dataset.id = String(selected);
     }
-    signature = sig;
-    gizmo.detach();
-    dispose(nodes, state.assets);
-    $("tree").replaceChildren();
-    renderLibrary();
-    $("parent").replaceChildren(new Option("Scene root", ""));
-    $("texture").replaceChildren(new Option("Default", ""));
-    for (const a of state.assets)
-      if (a.type === "Texture") $("texture").add(new Option(a.name, a.id));
-    for (const o of objects) {
-      const n = makeNode(o);
-      n.userData.editorId = o.id;
-      nodes.set(o.id, n);
-      if (o.id !== selected)
-        $("parent").add(new Option((o.name || o.kind) + " #" + o.id, o.id));
-    }
-    const children = new Map();
-    for (const o of objects) {
-      const key = o.parent || 0;
-      if (!children.has(key)) children.set(key, []);
-      children.get(key).push(o);
-    }
-    function branch(id, depth) {
-      for (const o of children.get(id) || []) {
-        const b = document.createElement("button");
-        b.append(icon(icons[o.kind]), (o.name || o.kind) + "  " + o.id);
-        b.style.paddingLeft = 14 + depth * 14 + "px";
-        b.className = o.id === selected ? "active" : "";
-        b.onclick = () => (selected = o.id);
-        $("tree").append(b);
-        (nodes.get(id) || scene).add(nodes.get(o.id));
-        branch(o.id, depth + 1);
-      }
-    }
-    branch(0, 0);
     const o = objects.find((o) => o.id === selected);
+    syncTriggerPanel(o, playing);
     $("extra").hidden = !o;
     if (o) {
       $("surface").hidden = ["Group", "Camera"].includes(o.kind);
@@ -231,23 +294,29 @@ function refresh() {
                 : key === "texture"
                   ? input.value || null
                   : input.value;
-          const result = await call("set", { id: o.id, [key]: value });
-          if (result.error) signature = "";
+          const result = await edit("set", { id: o.id, [key]: value });
+          if (result.error) {
+            selectionDirty = true;
+            wake();
+          }
         };
       }
     }
     $("load").disabled = $("import").disabled = playing;
   }
   let active = camera;
+  const hidden = new Set(status?.hidden);
   for (const o of objects) {
     const n = nodes.get(o.id) || game;
-    n.visible = !state.game?.hidden.includes(o.id);
+    n.visible = !hidden.has(o.id);
     n.position.fromArray(o.p);
     n.rotation.set(...o.r.map(T.MathUtils.degToRad), "YXZ");
     n.scale.fromArray(o.s);
     if (n.isCamera && playing) {
-      n.aspect = camera.aspect;
-      n.updateProjectionMatrix();
+      if (n.aspect !== camera.aspect) {
+        n.aspect = camera.aspect;
+        n.updateProjectionMatrix();
+      }
       active = n;
     }
     if (o.id === selected) {
@@ -288,19 +357,75 @@ function refresh() {
   grid.visible = !playing;
   orbit.enabled = active === camera;
   const target = nodes.get(selected);
-  if (playing || !target || target.isCamera || target.isLight) gizmo.detach();
-  else if (gizmo.object !== target) gizmo.attach(target);
-  renderer.render(scene, active);
+  if (playing || !target || target.isCamera || target.isLight) {
+    if (gizmo.object) gizmo.detach();
+  } else if (gizmo.object !== target) gizmo.attach(target);
+  activeCamera = active;
+  requestDraw();
+}
+// At rest, the main process only answers with a revision token, never scene
+// rows. Playback remains frame paced; a hidden window requests no snapshots.
+let token,
+  timer,
+  pollFrame = 0,
+  pendingRead = false,
+  missedWake = false;
+function cancelPoll() {
+  clearTimeout(timer);
+  if (pollFrame) cancelAnimationFrame(pollFrame);
+  pollFrame = 0;
+}
+function wake() {
+  if (document.hidden) return;
+  if (pendingRead) {
+    missedWake = true;
+    return;
+  }
+  cancelPoll();
+  timer = setTimeout(loop, 0);
 }
 async function loop() {
-  state = await call("state");
-  refresh();
-  requestAnimationFrame(loop);
+  pollFrame = 0;
+  if (document.hidden || pendingRead) return;
+  pendingRead = true;
+  try {
+    const reply = await call("viewState", token);
+    if (reply.error) throw Error(reply.error);
+    if (reply.snapshot) {
+      state = reply.snapshot;
+      token = reply.token;
+      metadataDirty ||= staticRevision !== reply.revision;
+      staticRevision = reply.revision;
+      $("win").hidden = state.platform === "linux";
+    }
+    if (state && (reply.snapshot || selectionDirty || metadataDirty)) refresh();
+  } catch (e) {
+    $("log").textContent = String(e);
+  } finally {
+    pendingRead = false;
+    if (!document.hidden) {
+      if (missedWake) {
+        missedWake = false;
+        wake();
+      } else if (state?.playing) pollFrame = requestAnimationFrame(loop);
+      else timer = setTimeout(loop, 160);
+    }
+  }
 }
+document.addEventListener("visibilitychange", () => {
+  cancelPoll();
+  if (!document.hidden) {
+    requestDraw();
+    wake();
+  }
+});
+document.addEventListener("click", wake);
+window.addEventListener("focus", wake);
 import "./panels";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 const gizmo = new TransformControls(camera, renderer.domElement);
 scene.add(gizmo.getHelper());
+gizmo.addEventListener("change", requestDraw);
 gizmo.setSize(0.85);
 let dragging = false;
 gizmo.addEventListener("dragging-changed", (e) => {
@@ -308,7 +433,7 @@ gizmo.addEventListener("dragging-changed", (e) => {
   orbit.enabled = !dragging;
   if (!dragging && gizmo.object) {
     const n = gizmo.object;
-    call("set", {
+    edit("set", {
       id: selected,
       p: n.position.toArray(),
       s: n.scale.toArray(),
@@ -322,8 +447,8 @@ for (const mode of modes)
     gizmo.setMode(mode);
     modes.forEach((x) => $(x).classList.toggle("active", x === mode));
   };
-for (const op of ["undo", "redo"]) $(op).onclick = () => call(op);
-$("remove").onclick = () => call("delete", { id: selected });
+for (const op of ["undo", "redo"]) $(op).onclick = () => edit(op);
+$("remove").onclick = () => edit("delete", { id: selected });
 let start;
 port.addEventListener(
   "pointerdown",
@@ -354,7 +479,7 @@ port.addEventListener("pointerup", (e) => {
   if (hit) {
     let n = hit.object;
     while (n && !n.userData.editorId) n = n.parent;
-    if (n) selected = n.userData.editorId;
+    if (n) selectId(n.userData.editorId);
   }
 });
 window.addEventListener("keydown", (e) => {
@@ -392,8 +517,8 @@ window.addEventListener("keydown", (e) => {
 
 for (const key of ["import", "load"])
   $(key).onclick = async () => {
-    const r = await call("import", key === "load" ? { id: selected } : {});
-    if (r?.id) selected = r.id;
+    const r = await edit("import", key === "load" ? { id: selected } : {});
+    if (r?.id) selectId(r.id);
     if (r?.error) call("report", r.error);
   };
 
@@ -459,7 +584,7 @@ $("saveScript").onclick = async () => {
     $("scriptError").textContent = valid.error;
     return;
   }
-  const result = await call("set", { id: scriptId, script: $("source").value });
+  const result = await edit("set", { id: scriptId, script: $("source").value });
   if (result.error) $("scriptError").textContent = result.error;
   else $("code").close();
 };
@@ -485,13 +610,13 @@ function renderLibrary() {
   };
   for (const kind of ["Cube", "Sphere", "Floor", "Light", "Camera", "Group"])
     tile(kind, icons[kind], async () => {
-      const r = await call("create", { kind });
-      if (r.id) selected = r.id;
+      const r = await edit("create", { kind });
+      if (r.id) selectId(r.id);
     });
   for (const a of state.assets) {
     if (a.type === "Texture") {
       const button = tile(a.name, Picture, () =>
-        call("set", { id: selected, texture: a.id }),
+        edit("set", { id: selected, texture: a.id }),
       );
       call("asset", a.id).then((data) => {
         if (button.isConnected) {
@@ -502,12 +627,12 @@ function renderLibrary() {
       });
     } else
       tile(a.name, Cuboid, async () => {
-        const r = await call("create", {
+        const r = await edit("create", {
           kind: "Model",
           asset: a.id,
           name: a.name.slice(0, 64),
         });
-        if (r.id) selected = r.id;
+        if (r.id) selectId(r.id);
       });
   }
 }

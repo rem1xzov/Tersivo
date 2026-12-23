@@ -6,3 +6,6 @@ dist/
 *.tersivo
 *.pem
 *.pfx
+
+# Share intentional sample projects, not user saves.
+!samples/*.tersivo

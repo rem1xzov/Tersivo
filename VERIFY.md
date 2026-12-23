@@ -1,3 +1,11 @@
+# Tersivo 0.0.5 verification
+
+- Built the SDK from the pinned public engine submodule and its C++ WASM in Release mode on x86-64 Linux. The build finished all 111 Ninja steps without the private editor or Spine. The combined editor, MCP and player bundles passed the build.
+- `npm run test:core` covers both generator formats, checkpoint order and reset, legacy collectibles, QuickJS, playtest isolation and assertions, edit bounds, scene revisions, viewport caching, and Linux platform/credential behavior through isolated fixtures.
+- A real headless Chrome for Testing ran the exported HTML5 key-and-exit game with keyboard input. Separately, `npm run test:viewport` loaded the actual editor renderer with a fixture supplying its IPC state. Selection, transforms, orbit, play, objective HUD and stop passed. One idle probe had 5 version polls, 0 full snapshots and 0 WebGL clears. These are fixture observations, not claims about frame rates on user hardware.
+- On a controlled 500-object scene, the provider context serialized to 9,498 UTF-8 bytes versus 112,231 bytes for the earlier full scene. Bytes are not tokens or a model-quality benchmark. A real compiled C++ WASM scene also exercised batch edits and undo.
+- Browser checks do not substitute for launching an installed native editor. [Desktop preview CI](.github/workflows/desktop-preview.yml) separately packages and tests on Windows and Ubuntu, and only publishes a preview if both native jobs pass.
+
 # Tersivo 0.0.4
 
 The Windows package passed the game test. The regression suite also exercised MCP movement and jumping, creation, scene persistence, undo, rigid body contacts, GLB and GLTF loading and local protocol fixtures. Game tests reject invalid TypeScript and interrupt an infinite loop. A typed script animated a pickup. The editor, Chrome and Windows game all reached the win condition. R reset each exported game.
