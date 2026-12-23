@@ -20,18 +20,33 @@ async function main() {
   const env = { ...process.env, XDG_CONFIG_HOME: config };
   const version = require("../package.json").version;
   const client = new Client({ name: "linux-smoke", version: "1" });
-  let app;
+  const softGL = process.env.GITHUB_ACTIONS === "true" || process.env.TERSIVO_SMOKE_SWIFTSHADER === "1";
+  const diagnostics = [];
+  const remember = (line) => {
+    diagnostics.push(String(line).slice(0, 400));
+    if (diagnostics.length > 12) diagnostics.shift();
+  };
+  let app, page;
   try {
     app = await _electron.launch({
       executablePath,
-      args: [],
+      // Xvfb has no GPU. Exercise the real viewport with the packaged ANGLE
+      // software driver on CI only; never change installed editor defaults.
+      args: softGL ? ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [],
       env,
       timeout: 30000,
     });
-    const page = await app.firstWindow();
+    app.process().stderr?.on("data", chunk => {
+      for (const line of String(chunk).split("\n")) if (/GPU|ANGLE|WebGL|EGL|FATAL|ERR_FAILED/i.test(line)) remember(line);
+    });
+    page = await app.firstWindow();
+    page.on("pageerror", e => remember(e.message));
+    page.on("console", msg => { if (["warning", "error"].includes(msg.type())) remember(msg.text()); });
+    await page.bringToFront();
     await page.waitForSelector("#tree button", { timeout: 30000 });
     const call = (op, a) =>
       page.evaluate(([op, a]) => window.call(op, a), [op, a]);
+    assert(await page.evaluate(() => !!document.querySelector("#port canvas")?.getContext("webgl2")), "Expected an actual WebGL2 viewport");
     const initial = await call("state");
     assert.equal(initial.version, version);
     assert(initial.native);
@@ -75,6 +90,17 @@ async function main() {
         version +
         ": C++/WASM, stdio MCP read/change/undo, Play/Stop, HTML5 export, native target guard",
     );
+  } catch (error) {
+    // Capture even failures that occurred before Playwright attached its listeners.
+    const ui = page && !page.isClosed() && await page.evaluate(() => ({
+      visibility: document.visibilityState, ready: document.readyState,
+      bridge: typeof window.call, tree: document.querySelectorAll("#tree button").length,
+      canvas: !!document.querySelector("#port canvas"),
+      log: (document.querySelector("#log")?.textContent || "").slice(-750),
+    })).catch(() => null);
+    const gpu = app && await app.evaluate(({ app }) => app.getGPUFeatureStatus()).catch(() => null);
+    console.error("Packaged editor diagnostics:", JSON.stringify({ softGL, ui, gpu, messages: diagnostics }));
+    throw error;
   } finally {
     await client.close().catch(() => {});
     if (app) await app.close();
