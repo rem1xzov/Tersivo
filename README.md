@@ -1,6 +1,6 @@
 <img src="logo.svg" width="72" alt="Tersivo logo">
 
-# Tersivo 0.0.7
+# Tersivo 0.0.8
 
 *Build worlds. Bring your own AI.*
 
@@ -10,7 +10,11 @@ A local Windows and Linux scene editor for people and text agents. The TypeScrip
 
 ## Get started
 
-[Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.7) · [Linux setup](docs/linux.md) · [Release notes](docs/release-notes.md).
+[Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.8) · [Linux setup](docs/linux.md) · [Release notes](docs/release-notes.md).
+
+**New in 0.0.8**: select an object and ask your model for a change limited to that object and new children. For example, select a cube named Window, choose the selected-object task and ask for red curtains. Inspect the proposed geometry and apply it; the agent doesn't need a screenshot. For multi-level edits choose the project task and review the proposed levels, links and changes before applying. Try the editable [Windward Station](samples/WindwardStation.tersivo) for the new model kit and effects, or the [RailRunner Android demo](https://github.com/rem1xzov/Tersivo/releases/download/v0.0.8/RailRunner-Android-debug.apk) to play a game on a phone. The demo APK is a game, not a mobile editor.
+
+[Selected object & spatial JSON](docs/spatial-harness.md) · [Project agent](docs/project-agent.md) · [Field Kit](docs/STUDIO-KIT.md) · [Android SDK setup](docs/android-games.md).
 
 **[Быстрый старт на русском](docs/start-ru.md).** Open [RailRunner](samples/RailRunner.tersivo) for a [side-scrolling game](docs/2d.md) (A/D + Space), or [TwinBeacons](samples/TwinBeacons.tersivo) for a [two-level campaign](docs/projects.md) with a menu and local checkpoint. These are editable projects, not screenshots. Export HTML5 to play them outside the editor.
 
@@ -42,7 +46,7 @@ self.r[1] += 60 * dt
 
 The mutable XYZ arrays are self.p, self.r and self.s. dt and time are in seconds. keys contains the active keyboard codes. Sucrase strips types without static type checking. QuickJS runs scripts in a separate WASM context with a memory limit and interrupt timer. No imports, filesystem or networking APIs. Up to 32 scripts, 8,000 characters each. Use trusted projects and review generated scripts.
 
-Stop playback and select Export. HTML5 writes a local index.html with an embedded player. Windows EXE writes Game.exe **and required runtime files**. Distribute the complete folder including notices. Both use the same TypeScript simulation, QuickJS, Three.js and cannon-es. Export bundles the project’s levels and referenced assets, and does not ship the editor, API credentials or MCP server. Assets referenced by the project and source scripts are readable. R restarts an exported game.
+Stop playback and select Export. Android project writes an offline WebView game project; Android debug APK additionally requires JDK 17+ and Android SDK Platform 35 / Build Tools 35.0.0 on the exporting desktop. The debug package uses a temporary development key; use your own signing identity and release configuration to distribute store updates. HTML5 writes a local index.html with an embedded player. Windows EXE writes Game.exe **and required runtime files**. Distribute the complete folder including notices. Both use the same TypeScript simulation, QuickJS, Three.js and cannon-es. Export bundles the project’s levels and referenced assets, and does not ship the editor, API credentials or MCP server. Assets referenced by the project and source scripts are readable. R restarts an exported game.
 
 ![Orbit in Play](agent-game.png)
 
@@ -50,7 +54,7 @@ Stop playback and select Export. HTML5 writes a local index.html with an embedde
 
 Open [Gallery.tersivo](https://github.com/rem1xzov/Tersivo/releases/download/v0.0.3/Gallery.tersivo) for the example shown above. Play drops the sphere onto the floor. Stop restores its original position.
 
-- Import GLB / GLTF reads glTF 2.0 models. For .gltf keep relative BIN, PNG and JPEG files inside the model directory. Use embedded resources for GLB. External URLs, Draco, KTX2 and animation playback are unsupported. Import trusted files only. The project embeds its library, including unused imports. Each import is limited to 48 MiB before encoding. The library has a 140 MB encoded limit.
+- Import GLB / GLTF reads glTF 2.0 models. For .gltf keep relative BIN, PNG and JPEG files inside the model directory. Use embedded resources for GLB. External URLs, Draco and KTX2 are unsupported. Compatible embedded animation clips can play in the editor and exports; this is not a timeline editor or an animation retargeter. Import trusted files only. The project embeds its library, including unused imports. Each import is limited to 48 MiB before encoding. The library has a 140 MB encoded limit.
 - Select a mesh. Scroll in Inspector for color, roughness, metallic factor and PNG/JPEG textures. A model retains its original materials until you override them. Overrides apply across the imported mesh hierarchy. Textures require UVs.
 - Add a Group and choose it as Parent on each child. Transforms become local. Deleting a parent moves its children to the scene root with unchanged local values. IDs persist in saved files. Up to 64 ancestor levels are supported.
 - Light supports directional, ambient and point lighting with adjustable color and intensity. Directional shadows aim at the origin. A hemisphere fill is always present.
@@ -125,13 +129,13 @@ See [the harness guide](HARNESS.md) for the additional `scene_query`, `apply_bat
 | collisions | {} returns up to 16 recent contact ID pairs during Play |
 | errors | {} returns the last ten errors |
 
-Kinds are Cube, Sphere, Floor, Camera, Light, Group and Model. Both agent plans and MCP create/set accept role, speed, script, name, parent (ID or null), color (#rrggbb), metalness, roughness, texture (UUID or null), intensity, light, body, mass and bounce. Use asset with a model UUID to instantiate an existing import. The model receives asset metadata and recent collisions. Binary assets stay local. Rotation uses degrees in YXZ order. IDs are local to the active world. Read state after opening a file. File operations stay in the UI.
+Kinds are Cube, Sphere, Floor, Camera, Light, Group and Model. Both agent plans and MCP create/set accept role, speed, script, name, parent (ID or null), color (#rrggbb), metalness, roughness, texture (UUID or null), intensity, light, body, mass and bounce. Use asset with a model UUID to instantiate an existing import. The model receives asset metadata and recent collisions. Binary assets stay local. Rotation uses degrees in YXZ order. IDs are local to the active world. Read state after opening a file. External project-file requests require human approval and use native local file dialogs; clients cannot choose arbitrary paths.
 
 ## Architecture and limits
 
 - scene.ts owns a World backed by a C++ Registry and native Transform components. Editor IDs, names and Euler angles remain in TypeScript. main.ts shares that world between Electron IPC and a loopback service. view.ts renders snapshots. mcp.ts adapts stdio requests to the running editor via a random bearer token under the current user profile. Only connect trusted clients running as your user.
-- One scene of up to 2,000 objects. No 2D authoring. Full snapshots suit small scenes. Camera scale and directional light rotation have no effect. The preview rotates cubes. Save before closing.
-- Next steps include signing, incremental updates, mesh colliders, native rendering parity, 2D workflows and more provider adapters.
+- A project has up to 24 levels, 2,000 objects per level and 10,000 objects overall. There is one active edit scene. Large projects are not automatically high-performance; use filtered, paginated queries for text clients. Side-view 2D uses sprites, atlas animation and a platformer collision grid. Camera scale and directional light rotation have no effect. The preview rotates cubes. Save before closing.
+- Current limits include unsigned desktop installers, approximate colliders, no full mesh-aware spatial reasoning for imported models, and no general DCC or mobile editor.
 
 ## Origin and licenses
 

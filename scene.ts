@@ -1,6 +1,6 @@
 import { validate2D } from "./plane2d";
 import { validateDoor } from "./components";
-import { props } from "./props";
+import { props, withSceneDefaults } from "./props";
 import { Game } from "./simulation";
 import { compile } from "./compile";
 import { World, Transform } from "esengine";
@@ -69,6 +69,9 @@ export class Scene {
   }
   validate(id, o, items = this.items) {
     validate2D(id, o, items);
+    if(o.animation && o.kind!=="Model") throw Error("Animation playback requires an imported model");
+    if(o.feedback && (o.parent || !["Cube","Sphere","Floor","Model"].includes(o.kind))) throw Error("Event effects need a root mesh");
+    if(o.feedback?.event==="collect" && o.role!=="Pickup") throw Error("Set the Pickup role to use collection effects.");
     validateDoor(o);
     if (
       o.trigger &&
@@ -103,19 +106,7 @@ export class Scene {
   }
   add(row, id = this.next++, loading = false) {
     if (this.items.size >= 2000) throw Error("Scene full");
-    const data = schema.parse({
-      role: "None",
-      speed: 4,
-      script: "",
-      name: row.kind,
-      parent: null,
-      body: row.kind === "Floor" ? "Static" : "Off",
-      mass: 1,
-      bounce: 0.2,
-      light: "Directional",
-      intensity: 2.4,
-      ...row,
-    });
+    const data = schema.parse(withSceneDefaults(row));
     if (!loading) this.validate(id, data);
     const entity = this.world.spawn(data.kind);
     this.world.insert(entity, Transform);

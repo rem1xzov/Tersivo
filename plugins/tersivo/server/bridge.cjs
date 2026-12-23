@@ -26,7 +26,7 @@ function start() {
   const file = profile(process.env);
   if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile())
     throw Error(
-      "Start Tersivo Desktop 0.0.7 or newer under the same OS user first, then reconnect this plugin.",
+      "Start Tersivo Desktop 0.0.8 or newer under the same OS user first, then reconnect this plugin.",
     );
   require(file);
 }

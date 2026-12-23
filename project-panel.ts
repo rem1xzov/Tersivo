@@ -1,3 +1,4 @@
+import { syncProjectReview } from "./project-review";
 import "./project-panel.css";
 import {
   registerRussian,
@@ -172,6 +173,7 @@ function options(id: string, items: any[], value: string, empty?: string) {
 export function syncProjectPanel(state: any, entity: number) {
   if (!state.campaign || !document.getElementById("tree")) return;
   if (!panel) mount();
+  syncProjectReview(panel,state.projectReview,state.revision,state.playing);
   active = state;
   selected = entity;
   const c = state.campaign,

@@ -41,6 +41,7 @@ module.exports = async function (page, tool) {
   await tool("undo");
   assert.deepEqual((await tool("state")).objects, snapshot.objects);
   const ipc = (op, a) => page.evaluate(([op, a]) => call(op, a), [op, a]);
+  await require("./selection-editor-e2e.cjs")(ipc, tool);
   for (const optIn of [false, true]) {
     const requests = [];
     const server = http.createServer(async (req, res) => {

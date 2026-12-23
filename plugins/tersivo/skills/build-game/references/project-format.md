@@ -1,4 +1,4 @@
-# File-first games, Tersivo 0.0.7
+# File-first games, Tersivo 0.0.8
 
 Small, playable, text-editable projects. Work only in a workspace the person has chosen. No remote server, package installation, editor process or API key is needed to author these JSON files. Saving a document does not render, export, or verify its game. For runtime testing use Tersivo on the same machine and open the new project.
 

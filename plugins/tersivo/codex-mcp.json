@@ -4,7 +4,7 @@
       "command": "node",
       "args": [
         "-e",
-        "const p=require('node:path'),f=require('node:fs'),h=require('node:os').homedir(),w=process.platform==='win32',s=w?process.env.APPDATA:process.env.XDG_CONFIG_HOME;if(!w&&process.platform!=='linux')throw Error('Use Tersivo Desktop on Windows or Linux');const b=p.join(s&&p.isAbsolute(s)?s:w?p.join(h,'AppData','Roaming'):p.join(h,'.config'),'Tersivo','mcp-bridge.cjs');if(+process.versions.node.split('.')[0]<24||!f.lstatSync(b,{throwIfNoEntry:false})?.isFile())throw Error('Start Tersivo Desktop 0.0.7+ under the same OS user and install Node.js 24+');require(b);"
+        "const p=require('node:path'),f=require('node:fs'),h=require('node:os').homedir(),w=process.platform==='win32',s=w?process.env.APPDATA:process.env.XDG_CONFIG_HOME;if(!w&&process.platform!=='linux')throw Error('Use Tersivo Desktop on Windows or Linux');const b=p.join(s&&p.isAbsolute(s)?s:w?p.join(h,'AppData','Roaming'):p.join(h,'.config'),'Tersivo','mcp-bridge.cjs');if(+process.versions.node.split('.')[0]<24||!f.lstatSync(b,{throwIfNoEntry:false})?.isFile())throw Error('Start Tersivo Desktop 0.0.8+ under the same OS user and install Node.js 24+');require(b);"
       ],
       "env_vars": [
         "XDG_CONFIG_HOME",

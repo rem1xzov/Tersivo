@@ -70,6 +70,9 @@ const { chromium } = require("playwright");
       let rev = 1,
         frame = 0,
         playing = false;
+      const projectId="00000000-0000-4000-8000-000000000001";let level="room-a",selection=null;
+      window.selCalls=[];window.selRev=()=>rev;window.bumpSelectionFixture=()=>++rev;
+      window.switchSelectionScene=()=>{level=level==="room-a"?"room-b":"room-a";selection=null;rev++;};
       window.stats = { polls: 0, full: 0, draws: 0 };
       const gl = WebGL2RenderingContext.prototype,
         clear = gl.clear;
@@ -78,6 +81,20 @@ const { chromium } = require("playwright");
         return clear.apply(this, args);
       };
       window.call = async (op, a) => {
+        if(["ask","apply","selectionUpdate","selectionSet","validateScript","import","delete"].includes(op))
+          window.selCalls.push({op,payload:structuredClone(a)});
+        if(op==="selectionUpdate"){selection=a;return {ok:true,target:a};}
+        if(op==="import"||op==="delete"){
+          if(!selection||a.target.objectId!==a.id||a.id!==selection.objectId||a.target.sceneId!==level||a.target.revision!==rev)return {error:"Stale fixture selection"};
+          if(op==="delete"){objects.splice(objects.findIndex(o=>o.id===a.id),1);rev++;}
+          return {ok:true};
+        }
+        if(op==="validateScript") return {ok:true};
+        if(op==="selectionSet"){
+          if(!selection||a.target.objectId!==selection.objectId||a.target.revision!==rev||a.target.sceneId!==level) return {error:"Stale fixture selection"};
+          Object.assign(objects.find(o=>o.id===a.target.objectId),a.patch);rev++;return {ok:true};
+        }
+        if(op==="ask"&&a.target) return {message:"Scoped",reviewId:"fixture-review",actions:[{op:"create",kind:"Cube",parent:a.target.objectId}]};
         if (op === "ask")
           return {
             message: "Cube",
@@ -120,7 +137,7 @@ const { chromium } = require("playwright");
             revision: rev,
             token,
             snapshot: structuredClone({
-              objects,
+              objects,revision:rev,campaign:{id:projectId,current:level,title:"Fixture",start:"room-a",menu:false,prefabs:[],levels:[{id:"room-a",name:"Room A",next:null},{id:"room-b",name:"Room B",next:null}]},
               assets: [],
               collisions: [],
               errors: [],
@@ -306,6 +323,7 @@ const { chromium } = require("playwright");
     await page.reload();
     await page.waitForSelector("#tree button");
     assert.equal(await page.locator("#save").innerText(), "Save");
+    await require("./selection-editor-checks.cjs")(page,switchTo);
     assert.deepEqual(errors, []);
     console.log(
       "PASS actual editor renderer: selection, transform, orbit, play, objective HUD, stop, Linux export options. Idle probe delta:",

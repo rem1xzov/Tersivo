@@ -1,3 +1,4 @@
+import {guardForm,saveForm} from "./selection-ui";
 import {
   registerRussian,
   localizeStatic,
@@ -103,6 +104,7 @@ function mountDoor() {
   document.getElementById("extra")!.append(door);
   localizeStatic(door);
   const form = door.querySelector("form")!;
+  guardForm(form);
   async function write(remove: boolean) {
     const id = target;
     if (!id || busy) return;
@@ -117,7 +119,8 @@ function mountDoor() {
               flag: (form.elements.namedItem("flag") as HTMLInputElement).value,
             },
           };
-      const r = await (window as any).call("set", payload);
+      const {id:ownId,...patch}=payload;
+      const r=await saveForm(form,ownId,patch);
       if (id === target)
         liveText(form.querySelector("output")!, () =>
           r?.error

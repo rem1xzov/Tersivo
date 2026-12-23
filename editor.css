@@ -956,3 +956,14 @@ body:has(#expandAgent[aria-pressed="true"]) #agent {
     column-gap: 2px;
   }
 }
+
+#studioKit{width:min(35rem,88vw)}
+#studioKit h2{margin-bottom:3px}
+#studioKit p{color:var(--muted)}
+.studio-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0}
+.studio-cards button{display:grid;grid-template-columns:52px 1fr;grid-template-rows:auto auto;align-content:center;align-items:end;column-gap:8px;min-height:75px;padding:8px;text-align:left;background:#272c2d}
+.studio-cards svg{width:52px;height:53px;grid-row:span 2}.studio-cards small{align-self:start;white-space:normal;color:var(--muted);font-size:11px}
+#studioInspector details p{font-size:11px;color:var(--muted);margin:7px 0}
+#studioInspector p:empty{display:none}
+#studioSurface{padding-bottom:4px}#studioInspector button{margin:4px 1px}
+#publish .line{flex-wrap:wrap}

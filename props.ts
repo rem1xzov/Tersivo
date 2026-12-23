@@ -39,6 +39,8 @@ export const trigger = z
   );
 export const props = {
   ...props2d,
+  animation: z.object({ clip:z.number().int().min(-1).max(255), speed:z.number().min(.1).max(4) }).strict().nullable().optional(),
+  feedback: z.object({ event:z.enum(["collect","win","lose"]), particles:z.enum(["none","sparks","dust","petals"]), sound:z.enum(["none","chime","thump","bell"]), volume:z.number().min(0).max(1) }).strict().nullable().optional(),
   trigger: trigger.nullable().optional(),
   door: z.object({ flag }).strict().nullable().optional(),
   role: z.enum(["None", "Player", "Pickup", "Hazard"]).optional(),
@@ -60,3 +62,20 @@ export const props = {
   texture: z.string().uuid().nullable().optional(),
   asset: z.string().uuid().optional(),
 };
+
+// Anonymous and older project rows use exactly the same defaults in the editor and export smoke fixtures.
+export function withSceneDefaults(row) {
+  return {
+    role: "None",
+    speed: 4,
+    script: "",
+    name: row.kind,
+    parent: null,
+    body: row.kind === "Floor" ? "Static" : "Off",
+    mass: 1,
+    bounce: 0.2,
+    light: "Directional",
+    intensity: 2.4,
+    ...row,
+  };
+}

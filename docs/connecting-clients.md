@@ -1,5 +1,8 @@
 # Connecting a local MCP client
 
+For installable Codex and Claude Code plugins and the closed-editor workflow, see the [0.0.8 plugin guide](../plugins/tersivo/README.md). Live 0.0.8 tools include selection-aware spatial scene queries, campaign playtests and project proposals with human review. Keep normal client workspace permissions for file-first creation. The following manual MCP setup remains available as an alternative; do not install duplicate servers.
+
+
 For the installable game-authoring plugins (rather than a manual MCP entry), see [Tersivo for Codex and Claude Code](../plugins/tersivo/README.md). Do not register both methods in one client.
 
 

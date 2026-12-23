@@ -5,6 +5,7 @@ export const fileActions = [
   "save",
   "export_web",
   "export_win",
+  "export_android_project",
 ] as const;
 type Action = (typeof fileActions)[number];
 type State = {

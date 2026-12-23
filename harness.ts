@@ -1,68 +1,12 @@
 import { z } from "zod";
-import { Euler, Matrix4, Quaternion, Vector3 } from "three";
+import { semanticPage, FRAME } from "./semantic-scene";
 import { queryShape, playtestShape, batchShape } from "./harness-schema";
 import { Game } from "./simulation";
 import { compile } from "./compile";
-const deg = Math.PI / 180;
+
 const rounded = (n: number) => Number(n.toFixed(3));
 const vector = (a: number[]) => a.map(rounded);
-export function queryScene(rows, revision, request = {}) {
-  const q = z.object(queryShape).strict().parse(request);
-  if (q.radius !== undefined && q.near === undefined)
-    throw Error("radius requires near");
-  const byId = new Map<number, any>(rows.map((o) => [o.id, o]));
-  const cache = new Map<number, Matrix4>();
-  function matrix(id: number): Matrix4 {
-    if (cache.has(id)) return cache.get(id)!;
-    const o = byId.get(id);
-    if (!o) throw Error("Unknown entity " + id);
-    const m = new Matrix4().compose(
-      new Vector3(...o.p),
-      new Quaternion().setFromEuler(
-        new Euler(o.r[0] * deg, o.r[1] * deg, o.r[2] * deg, "YXZ"),
-      ),
-      new Vector3(...o.s),
-    );
-    if (o.parent) m.premultiply(matrix(o.parent));
-    cache.set(id, m);
-    return m;
-  }
-  const pos = (id: number) => new Vector3().setFromMatrixPosition(matrix(id));
-  const origin = q.near === undefined ? null : pos(q.near);
-  const items = rows
-    .filter(
-      (o) =>
-        (!q.ids || q.ids.includes(o.id)) &&
-        (!q.name || o.name?.toLowerCase().includes(q.name.toLowerCase())) &&
-        (!q.kind || o.kind === q.kind) &&
-        (!q.role || o.role === q.role) &&
-        o.id !== q.near,
-    )
-    .map((o) => {
-      const world = pos(o.id);
-      return { o, world, distance: origin ? world.distanceTo(origin) : 0 };
-    })
-    .filter((x) => q.radius === undefined || x.distance <= q.radius)
-    .sort((a, b) => a.distance - b.distance || a.o.id - b.o.id);
-  const start = q.offset ?? 0,
-    end = start + (q.limit ?? 12);
-  return {
-    revision,
-    total: items.length,
-    nextOffset: end < items.length ? end : null,
-    objects: items.slice(start, end).map(({ o, world, distance }) => ({
-      id: o.id,
-      name: o.name,
-      kind: o.kind,
-      role: o.role ?? "None",
-      parent: o.parent ?? null,
-      world: vector(world.toArray()),
-      ...(o.door ? { doorFlag: o.door.flag } : {}),
-      ...(o.trigger ? { trigger: o.trigger.when } : {}),
-      ...(origin ? { distance: rounded(distance) } : {}),
-    })),
-  };
-}
+export const queryScene = semanticPage;
 export function batch(scene, revision, request) {
   const a = z.object(batchShape).strict().parse(request);
   if (revision !== a.revision)
@@ -133,7 +77,14 @@ export function playtest(rows, request) {
 
 // Give a small text model a useful page instead of serializing a 2,000-entity level.
 // Rank named/#id matches first, then gameplay entities. Truncation is always explicit.
-export function editContext(rows, prompt: string, assets, collisions, playing) {
+export function editContext(
+  rows,
+  prompt: string,
+  assets,
+  collisions,
+  playing,
+  meta: any = {},
+) {
   const tokens = prompt.toLowerCase().match(/[\p{L}\p{N}_-]{2,}/gu) || [];
   const ids = new Set([...prompt.matchAll(/#(\d+)/g)].map((x) => Number(x[1])));
   const rank = (o) =>
@@ -148,33 +99,66 @@ export function editContext(rows, prompt: string, assets, collisions, playing) {
   const ordered = rows
     .map((o) => [o, rank(o)])
     .sort((a, b) => b[1] - a[1] || a[0].id - b[0].id);
-  const objects = [];
-  let budget = 18000;
-  for (const [o] of ordered) {
-    if (objects.length === 48) break;
-    const { script, ...fields } = o;
-    const row = {
-      ...fields,
-      ...(script
-        ? script.length <= 1000
-          ? { script }
-          : { scriptOmittedChars: script.length }
-        : {}),
-    };
-    for (const [k, v] of Object.entries(row))
-      if (v === null || v === undefined || v === "") delete row[k];
-    const size = JSON.stringify(row).length;
-    if (size > budget) continue;
-    objects.push(row);
-    budget -= size;
+  const idsForPage = ordered.slice(0, 20).map(([o]) => o.id);
+  const page = semanticPage(
+      rows,
+      meta.revision ?? 0,
+      { ids: idsForPage, limit: 20 },
+      meta,
+    ),
+    world = new Map(page.objects.map((o) => [o.id, o.world])),
+    objects = [];
+  let bytes = 0;
+  for (const [o] of ordered.slice(0, 20)) {
+    const entry: any = { id: o.id, name: o.name, kind: o.kind, p: o.p };
+    if (o.r.some(Boolean)) entry.r = o.r;
+    if (o.s.some((n) => n !== 1)) entry.s = o.s;
+    if (o.parent) {
+      entry.parent = o.parent;
+      entry.world = world.get(o.id);
+    }
+    for (const k of [
+      "color",
+      "asset",
+      "texture",
+      "camera2d",
+      "sprite2d",
+      "door",
+      "trigger",
+    ])
+      if (o[k]) entry[k] = o[k];
+    if (o.tilemap2d)
+      entry.tilemap2d = {
+        rows: o.tilemap2d.cells.length,
+        columns: o.tilemap2d.cells[0]?.length,
+        size: o.tilemap2d.size,
+      };
+    if (o.body && o.body !== "Off") entry.body = o.body;
+    if (o.role && o.role !== "None") {
+      entry.role = o.role;
+      entry.speed = o.speed;
+    }
+    if (o.script) entry.scriptOmittedChars = o.script.length;
+    const n = Buffer.byteLength(JSON.stringify(entry));
+    if (bytes + n > 8500) continue;
+    objects.push(entry);
+    bytes += n;
   }
   return {
+    ...meta,
+    frame: FRAME,
     objects,
     totalObjects: rows.length,
     omittedObjects: rows.length - objects.length,
-    assets: assets.slice(0, 32),
-    omittedAssets: Math.max(0, assets.length - 32),
-    collisions: collisions.slice(-16),
+    assets: assets
+      .slice(0, 16)
+      .map(({ id, type, name }) => ({
+        id,
+        type,
+        name: String(name).slice(0, 80),
+      })),
+    omittedAssets: Math.max(0, assets.length - 16),
+    collisions: collisions.slice(-8),
     playing,
   };
 }

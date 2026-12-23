@@ -52,3 +52,11 @@
   overflow-wrap: anywhere;
   opacity: 0.85;
 }
+#campaign-review{margin:.5rem .3rem;border-block-end:1px solid #35424a;font-size:12px}
+#campaign-review>summary,#campaign-review details>summary{cursor:pointer;padding:.4rem .1rem;font-weight:600;list-style:revert}
+#campaign-review .campaign-review-inner{display:grid;gap:.45rem;padding:0 .2rem .65rem}
+#campaign-review p,#campaign-review h4{margin:.2em 0}
+#campaign-review button,#campaign-review textarea{font:inherit;white-space:normal;max-width:100%;margin:0}
+#campaign-review pre,#campaign-review output,#campaign-check{white-space:pre-wrap;overflow-wrap:anywhere;max-height:14rem;overflow:auto;display:block}
+#campaign-summary{padding-inline-start:1.5rem;max-height:12rem;overflow:auto}
+#campaign-review-box[hidden],#campaign-review [hidden]{display:none}

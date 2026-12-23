@@ -7,7 +7,7 @@ async function run() {
   const bundle = es.buildSync({
     stdin: {
       contents:
-        'import {syncTriggerPanel} from "./trigger-panel";import {setLanguage} from "./i18n";Object.assign(window,{syncTriggerPanel,setLanguage})',
+        'import {syncTriggerPanel as raw} from "./trigger-panel";import {syncSelection} from "./selection-ui";function syncTriggerPanel(row,playing){syncSelection({campaign:{id:"project",current:"test"},objects:row?[row]:[],playing},row?.id??null,1);raw(row,playing);}import {setLanguage} from "./i18n";Object.assign(window,{syncTriggerPanel,setLanguage})',
       resolveDir: __dirname,
     },
     bundle: true,
@@ -46,12 +46,12 @@ async function run() {
     await input("resSeconds").fill("20");
     await form.locator('[type="submit"]').click();
     const applied = await page.evaluate(() => window.ops.at(-1));
-    assert.deepEqual(applied.payload.trigger.meter, {
+    assert.deepEqual(applied.payload.patch.trigger.meter, {
       key: "energy",
       label: "Сила",
       add: 2,
     });
-    assert.deepEqual(applied.payload.trigger.clock, {
+    assert.deepEqual(applied.payload.patch.trigger.clock, {
       label: "Power",
       seconds: 20,
     });
@@ -60,8 +60,8 @@ async function run() {
     await door.locator('[name="flag"]').fill("power_on");
     await door.locator('[type="submit"]').click();
     assert.deepEqual(await page.evaluate(() => window.ops.at(-1)), {
-      op: "set",
-      payload: { id: 8, body: "Static", door: { flag: "power_on" } },
+      op: "selectionSet",
+      payload: { target:{projectId:"project",sceneId:"test",objectId:8,revision:1},patch:{body: "Static", door: { flag: "power_on" }} },
     });
     await page.evaluate(() => window.setLanguage("ru"));
     assert.equal(await door.locator("summary").innerText(), "Дверь");
@@ -77,7 +77,7 @@ async function run() {
     );
     await door.locator('[type="button"]').click();
     assert.equal(
-      await page.evaluate(() => window.ops.at(-1).payload.door),
+      await page.evaluate(() => window.ops.at(-1).payload.patch.door),
       null,
     );
     await page.evaluate((o) => window.syncTriggerPanel(o, true), row);

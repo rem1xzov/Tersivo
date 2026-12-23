@@ -23,6 +23,26 @@ export const editAction = z.discriminatedUnion("op", [
   z.object({ op: z.literal("delete"), id }).strict(),
 ]);
 export const queryShape = {
+  projectId: z.string().uuid().optional(),
+  sceneId: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,48}$/)
+    .optional(),
+  revision: z.number().int().nonnegative().optional(),
+  detail: z.enum(["summary", "spatial"]).optional(),
+  under: id.optional(),
+  relation: z
+    .enum([
+      "left",
+      "right",
+      "above",
+      "below",
+      "forward",
+      "behind",
+      "inside",
+      "near",
+    ])
+    .optional(),
   name: z.string().max(64).optional(),
   kind: kind.optional(),
   role: props.role,
@@ -73,7 +93,7 @@ export const extraTools = {
 };
 export const extraDescriptions = {
   scene_query:
-    "Compact page of objects without scripts. Filter by IDs, substring, kind or role. near is an entity ID: sort by distance between world-space origins; optional radius uses scene units. Returns revision, total and nextOffset. Use state for full details.",
+    "Compact page of objects without scripts. Filter by IDs/name/kind/role, under an ancestor, or near an entity with radius and one optional relation. detail:spatial adds local p/r/s, normalized world X/Y/Z axes, nearest named ancestors and world AABB (null if unknown). +X right, +Y above, -Z forward; directions/near compare origins, inside compares world bounds. Near defaults to 5 units for relation:near; otherwise no radius limit. Return includes projectId, sceneId, selectedId, revision and nextOffset. Pass projectId/sceneId/revision to fence later pages in Edit mode.",
   apply_batch:
     "Apply 1–25 create/set/delete actions as a single undo in Edit mode. Read revision via scene_query first. Stale revision or any invalid edit leaves the scene unchanged. Each result includes the affected id. IDs in actions refer to existing entities.",
   playtest:

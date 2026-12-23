@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Game } from "./simulation";
+import { exportAndroid } from "./android-export";
 import { compile } from "./compile";
 export async function exportGame(parent, target, scene, doc?) {
   const shape = doc || {
@@ -39,7 +40,8 @@ export async function exportGame(parent, target, scene, doc?) {
   );
   const dir = await fs.mkdtemp(path.join(parent, "Tersivo-Game-"));
   const win = target === "win";
-  const root = win ? path.join(dir, "resources", "app") : dir;
+  const android = target === "android-project" || target === "android-apk";
+  const root = android ? path.join(dir,"app","src","main","assets","game") : win ? path.join(dir, "resources", "app") : dir;
   await fs.mkdir(root, { recursive: true });
   const script = await fs.readFile(path.join(__dirname, "player.js"), "utf8");
   const assets = Object.fromEntries(
@@ -66,6 +68,7 @@ export async function exportGame(parent, target, scene, doc?) {
     path.join(__dirname, "../LICENSE"),
     path.join(dir, "Tersivo-LICENSE"),
   );
+  if (android) return exportAndroid(dir,target,shape.id,shape.title);
   if (win) {
     const base = path.dirname(process.execPath);
     await fs.copyFile(process.execPath, path.join(dir, "Game.exe"));

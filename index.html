@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8" /><meta
   http-equiv="Content-Security-Policy"
   content="default-src 'self';img-src 'self' data: blob:;media-src 'self' data:;connect-src 'self' data: blob:;style-src 'self' 'unsafe-inline'"
-/><title>Tersivo 0.0.7</title>
+/><title>Tersivo 0.0.8</title>
 <link rel="stylesheet" href="out/view.css" />
 <header>
   <strong><img width="28" height="28" alt="" src="out/logo.png" /> Tersivo</strong
@@ -54,7 +54,7 @@
 <aside id="right">
   <h3>Inspector</h3>
   <section>
-    <div id="title"></div>
+    <div id="title"></div><small id="selectionError" role="status"></small>
     <div id="extra">
       <label>Name<input id="name" maxlength="64" /></label
       ><label>Parent<select id="parent"></select></label>
@@ -69,7 +69,9 @@
       <label id="speedLabel"
         >Speed<input id="speed" type="number" step=".1" min=".1" max="25"
       /></label>
-      <button id="editScript">TypeScript</button>
+      <div id="behaviorPanel"><h4>Object behavior</h4>
+        <button id="objectAsk" type="button">Ask about this object</button>
+        <button id="editScript" type="button" title="Edit the script of this object. Changes are checked before saving.">Edit object logic</button></div>
       <div id="fields"><h4>Transform</h4></div>
       <div id="surface">
         <h4>Appearance</h4>
@@ -140,11 +142,17 @@
       <div class="agent-options">
       <select id="task">
         <option value="edit">Edit scene</option>
+        <option value="selected">Selected object</option>
         <option value="game">Generate game</option>
         <option value="auto">Auto · build and test</option>
       </select>
       <label title="If the plan is invalid, send one more model request with the diagnostic. Uses your provider quota."><input type="checkbox" id="repairOnce"> Retry invalid plan once</label>
       </div>
+      <div id="selectionContext" aria-label="Selected object">
+        <div class="selection-readout"><span id="selectionName"></span><small id="selectionMeta"></small></div>
+        <button type="button" id="selectionRebind" hidden>Use this object</button>
+        <button type="button" id="selectionClear" aria-label="Clear selection" title="Clear selection">×</button></div>
+      <p id="selectionNotice" role="status" hidden></p>
       <div id="agentThread" role="region" aria-label="Agent conversation" tabindex="0">
       <details id="agentRequest" open><summary>Your request</summary><div id="question" hidden></div></details>
       <div id="agentRun" hidden>
@@ -238,16 +246,18 @@
   <p>Choose a parent folder. A new game folder will be created.</p>
   <div class="line">
     <button id="web">HTML5</button><button id="win">Windows EXE</button>
+    <button id="android-project">Android project</button><button id="android-apk">Android APK</button>
   </div>
   <p>
     Open index.html in your browser or run Game.exe. Share the entire folder,
     including its licenses.
   </p>
+  <p>Android project exports source files. Building an APK here requires Android SDK 35 and JDK 17+; no Gradle download is needed.</p>
   <pre id="result"></pre>
 </dialog>
 <dialog id="code">
   <form method="dialog"><button>Cancel</button></form>
-  <h2>TypeScript · Update</h2>
+  <h2>TypeScript · Update</h2><p id="scriptTargetName" dir="auto"></p>
   <p>
     Runs each frame during Play on non-physical objects. Edit self.p, self.r or
     self.s. Read dt, time and keys.

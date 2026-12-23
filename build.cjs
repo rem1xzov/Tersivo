@@ -11,6 +11,7 @@ for (const name of ["main", "view", "mcp", "player"]) {
     outfile: "out/" + name + ".js",
   });
 }
+fs.copyFileSync("android-builder.cjs", "out/android-builder.cjs");
 for (const f of ["NOTICE", "LICENSE"])
   fs.copyFileSync(root + "/" + f, "out/" + f);
 fs.copyFileSync("node_modules/three/LICENSE", "out/THREE-LICENSE");

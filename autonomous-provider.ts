@@ -60,8 +60,9 @@ export async function requestPlan(
   signal,
   onUsage,
   readKey,
+  projectInstructions?:string,
 ) {
-  const instructions = INSTRUCTIONS[kind],
+  const instructions = projectInstructions ?? INSTRUCTIONS[kind],
     claude = config.format === "Anthropic";
   // Truncate only the candidate object page, never the task, approval scope or assertions.
   const context = structuredClone(input);

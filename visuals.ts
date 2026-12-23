@@ -40,6 +40,7 @@ function resource(id, texture = false) {
           (c) => c.charCodeAt(0),
         );
         const result = await new GLTFLoader(manager).parseAsync(raw.buffer, "");
+        result.scene.animations = result.animations;
         return result.scene;
       })(),
     );
@@ -70,9 +71,18 @@ export function disposeNode(n) {
   for (const child of [...n.children])
     if (child.userData.editorId) n.remove(child);
   n.userData.expired = true;
+  const animation=n.userData.animation;
+  if (animation) {
+    animation.mixer.stopAllAction();
+    animation.mixer.uncacheRoot(animation.root);
+    delete n.userData.animation;
+  }
   n.shadow?.dispose();
   n.userData.ownedSpriteTexture?.dispose();
+  const skeletons=new Set();
   n.traverse((m) => {
+    // SkeletonUtils supplies an independent skeleton for each placed instance.
+    if(n.userData.imported && m.isSkinnedMesh && !skeletons.has(m.skeleton)){skeletons.add(m.skeleton);m.skeleton.dispose();}
     if (m.isMesh) {
       if (!n.userData.imported) m.geometry.dispose();
       for (const mat of [m.material].flat()) mat.dispose();
@@ -137,6 +147,13 @@ export function makeNode(o, changed = () => {}) {
         obj.traverse((m) => {
           if (m.isMesh) style(m, o, true, changed);
         });
+        n.userData.clipNames = source.animations.slice(0,256).map((clip,i)=>clip.name || "Clip "+(i+1));
+        const cfg=o.animation, clip=source.animations[cfg?.clip ?? 0];
+        if (clip && cfg?.clip !== -1) {
+          const mixer=new T.AnimationMixer(obj);
+          mixer.clipAction(clip).play();
+          n.userData.animation={mixer,root:obj,speed:cfg?.speed ?? 1,last:-1};
+        }
         n.add(obj);
         n.userData.loaded = true;
         changed();
@@ -154,4 +171,10 @@ export function makeNode(o, changed = () => {}) {
   );
   style(n, o, false, changed);
   return n;
+}
+
+// Play-time, not wall-clock: editor stop, restart and export all sample the same pose.
+export function stepModel(node, time:number) {
+  const a=node.userData.animation;
+  if(a && a.last!==time) {a.mixer.setTime(Math.max(0,time)*a.speed); a.last=time;}
 }

@@ -17,7 +17,7 @@ module.exports = async function checkInstalledSamples(app, page, tool) {
       throw new Error("Unexpected confirmation while opening a shipped sample");
     };
   });
-  for (const name of ["Keygate","BatteryVault","TwinBeacons","RailRunner"]) {
+  for (const name of ["Keygate","BatteryVault","WindwardStation","TwinBeacons","RailRunner"]) {
     const file = name + ".tersivo";
     const source = path.resolve(__dirname, "..", "samples", file);
     const shipped = path.join(resources, "samples", file);
@@ -29,7 +29,13 @@ module.exports = async function checkInstalledSamples(app, page, tool) {
     assert.equal(state.project, file);
     assert.equal(state.native, true);
     assert(state.count > 0);
-    if (name === "TwinBeacons") assert(state.campaign.levels.length > 1, "Missing linked levels");
+    if(name==="WindwardStation")assert(state.objects.some(o=>o.kind==="Model" && state.assets.some(a=>a.id===o.asset && a.type==="Model")),"Missing embedded station model");
+    if (name === "TwinBeacons"){
+      assert(state.campaign.levels.length > 1, "Missing linked levels");
+      const graph=await tool("project_graph",{});assert.deepEqual(graph.path,["east","west"]);
+      const test=await tool("campaign_playtest",{revision:graph.revision,steps:[{keys:["KeyD"],frames:120,level:"east"},{keys:["KeyA"],frames:120,level:"west"}],expect:{result:"win",visited:["east","west"]}});
+      assert(test.passed,JSON.stringify(test));assert.equal((await call("state")).revision,graph.revision);
+    }
     if (name === "RailRunner") assert(state.objects.some(o => o.sprite2d), "Missing packaged sprites");
     assert.equal((await call("play")).ok, true);
     await page.waitForFunction(async () => (await window.call("state")).frame > 1, null, {timeout: 10000});
@@ -40,9 +46,16 @@ module.exports = async function checkInstalledSamples(app, page, tool) {
   // Never save over a shipped project or dismiss a real file-picker here.
   const before = await tool("project_state");
   const level = await tool("project_edit", {op:"addScene", mode:"2d", name:"Plugin test level"});
+  assert.equal(level.status,"awaiting_user");
+  assert.deepEqual((await call("state")).campaign.levels,before.levels);
+  await page.locator("#campaign-approve").click({timeout:15000});
+  await page.waitForFunction(async n=>(await window.call("state")).campaign.levels.length===n,before.levels.length+1,{timeout:10000});
+  const approval=await tool("project_propose",{statusId:level.id});assert.equal(approval.status,"committed");
   const visible = await call("state");
+  assert.deepEqual(visible.campaign.levels.slice(0,-1),before.levels);
+
   assert.equal(visible.campaign.levels.length, before.levels.length + 1);
-  assert.equal(visible.campaign.current, level.id);
+  assert.equal(visible.campaign.current, approval.aliases.$level);
   assert(visible.objects.some(o => o.role === "Player" && o.sprite2d));
   await app.evaluate(({dialog}) => {dialog.showMessageBox = async () => ({response:0});});
   const request = await tool("project_file", {action:"new"});
@@ -53,7 +66,7 @@ module.exports = async function checkInstalledSamples(app, page, tool) {
     status = await tool("project_file", {action:"status", requestId:request.requestId});
   }
   assert.equal(status.status, "cancelled");
-  assert.equal((await call("state")).campaign.current, level.id);
+  assert.equal((await call("state")).campaign.current, approval.aliases.$level);
   console.log("PASS external project tools: authored playable 2D level is visible in the packaged editor; declined file request made no changes.");
   console.log("PASS installed samples: old and new projects match the source, open into C++/WASM, Play/Stop.");
 };

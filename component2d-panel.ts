@@ -1,3 +1,4 @@
+import {guardForm,saveForm} from "./selection-ui";
 import { t, localizeStatic, registerRussian, diagnostic } from "./i18n";
 registerRussian({
   "2D components": "Компоненты 2D",
@@ -83,6 +84,7 @@ function mount() {
     q("textarea").value = rows.join("\n");
     grid();
   };
+  guardForm(q("form"));
   q("form").onsubmit = (e) => {
     e.preventDefault();
     void write(false);
@@ -130,7 +132,7 @@ async function write(remove) {
     };
   busy = true;
   try {
-    const result = await (window as any).call("set", { id, ...patch });
+    const result = await saveForm(q("form"),id,patch);
     if (cur?.id === id)
       q("output").textContent = result?.error
         ? diagnostic(result.error)

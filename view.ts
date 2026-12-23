@@ -1,3 +1,7 @@
+import { syncSelection, captureSelection, setupSelectionControls, patchSelection, confirmedTarget, inputTarget, rememberInput, stale, type SelectionTarget } from "./selection-ui";
+import "./selection.css";
+import { addKitButton,studioInspector } from "./studio-assets-panel";
+import { SceneFeedback } from "./scene-feedback";
 import { syncProjectPanel } from "./project-panel";
 import "./editor.css";
 import {
@@ -44,7 +48,7 @@ import {
   Link,
   Settings2,
 } from "lucide";
-import { makeNode, disposeNode, pruneResources, tint } from "./visuals";
+import { makeNode, disposeNode, pruneResources, tint, stepModel } from "./visuals";
 import { reconcileSceneNodes } from "./viewport-cache.mjs";
 import { makeCamera2D, stepSprite, sizeCamera2D } from "./render2d";
 import { syncComponent2D } from "./component2d-panel";
@@ -70,6 +74,16 @@ const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(45, 1, 0.05, 500),
   game = camera.clone(),
   renderer = new T.WebGLRenderer({ antialias: true });
+// Single reusable outline, outside the pickable scene graph. Recompute only
+// after a changed selection/revision, never on every stationary editor frame.
+const selectionBounds=new T.Box3Helper(new T.Box3(),0x8bc4e3);
+selectionBounds.material.transparent=true;selectionBounds.material.opacity=.8;
+selectionBounds.material.depthTest=false;selectionBounds.renderOrder=10;selectionBounds.visible=false;
+scene.add(selectionBounds);
+let outlineKey="";
+const feedback=new SceneFeedback(scene);
+let feedbackTime=0, feedbackLevel="", feedbackFrame=-1,hasFeedback=false;
+$("play").addEventListener("click",()=>{if(state?.objects.some(o=>o.feedback?.sound && o.feedback.sound!=="none"))feedback.unlock();});
 const port = $("port");
 port.append(renderer.domElement);
 renderer.setPixelRatio(Math.min(2, devicePixelRatio));
@@ -123,7 +137,8 @@ new ResizeObserver(() => {
     sizeCamera2D(activeCamera, port.clientWidth / port.clientHeight);
   requestDraw();
 }).observe(port);
-let selected = 2,
+let selected:number|null = null,
+  locationKey="",
   state,
   selectionDirty = false,
   metadataDirty = true,
@@ -138,9 +153,18 @@ function selectId(id) {
   if (selected === id) return;
   selected = id;
   selectionDirty = true;
+  if(state)syncSelection(state,selected,staticRevision);
   // A just-created ID may not be in our last asynchronous snapshot yet.
   wake();
 }
+setupSelectionControls(()=>selectId(null));
+async function userPatch(target:SelectionTarget|null,patch){
+  const result=await patchSelection(target,patch);
+  if(result?.error) { selectionDirty=true; liveText($("selectionError"),()=>diagnostic(result.error)); }
+  else liveText($("selectionError"),()=>"");
+  wake();return result;
+}
+$("right").addEventListener("focusin",e=>{if(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement) rememberInput(e.target);});
 async function edit(op, a?) {
   try {
     return await call(op, a);
@@ -190,9 +214,10 @@ for (const [key, name] of Object.entries({
   );
   for (let i = 0; i < 3; i++)
     $(key + i).onchange = (e) => {
-      const v = state.objects.find((o) => o.id === selected)[key].slice();
+      const target=inputTarget(e.target), row=state.objects.find((o) => o.id===target?.objectId);
+      if(!row)return; const v=row[key].slice();
       v[i] = Number(e.target.value);
-      edit("set", { id: selected, [key]: v });
+      userPatch(target,{[key]:v});
     };
 }
 localizeStatic($("fields"));
@@ -211,16 +236,18 @@ function refresh() {
     cameraSignature = sig;
     if (current2d) fit2d(current2d);
   }
+  const nextLocation = JSON.stringify([state.campaign?.id,state.campaign?.current]);
+  const changedLocation=!!locationKey&&locationKey!==nextLocation;
+  if(changedLocation || selected!=null&&!objects.some(o=>o.id===selected)){
+    selected=null;selectionDirty=true;oldSelected=undefined;treeSig="";
+    if(changedLocation){ syncTriggerPanel(null,false);syncComponent2D(null,false); }
+  }
+  locationKey=nextLocation;
   syncProjectPanel(state,selected);
+  syncSelection(state,selected,staticRevision);
   if (dragging && !playing) {
     requestDraw();
     return;
-  }
-  if (!nodes.has(selected) || metadataDirty) {
-    if (!objects.some((o) => o.id === selected)) {
-      selected = objects[0]?.id;
-      selectionDirty = true;
-    }
   }
   if (playing)
     $("hint").textContent = t(
@@ -254,11 +281,15 @@ function refresh() {
     const modeChanged = lastMode !== playing;
     lastMode = playing;
     if (metadataDirty) {
+      hasFeedback=objects.some(o=>o.feedback);
       reconcileSceneNodes(
         objects,
         nodes,
         scene,
-        (row) => makeNode(row, requestDraw),
+        (row) => makeNode(row, () => {
+          requestDraw();
+          if(state && selected===row.id) studioInspector(state.objects.find(r=>r.id===selected),nodes.get(selected),state.playing,edit);
+        }),
         disposeNode,
       );
       pruneResources(state.assets);
@@ -323,6 +354,7 @@ function refresh() {
       $("right").dataset.id = String(selected);
     }
     const o = objects.find((o) => o.id === selected);
+    studioInspector(o,nodes.get(selected),playing,edit);
     syncTriggerPanel(o, playing);
     syncComponent2D(o, playing);
     $("extra").hidden = !o;
@@ -365,7 +397,8 @@ function refresh() {
                 : key === "texture"
                   ? input.value || null
                   : input.value;
-          const result = await edit("set", { id: o.id, [key]: value });
+          const target=inputTarget(input);
+          const result = await userPatch(target?.objectId===o.id?target:null,{[key]:value});
           if (result.error) {
             selectionDirty = true;
             wake();
@@ -383,6 +416,7 @@ function refresh() {
     n.position.fromArray(o.p);
     n.rotation.set(...o.r.map(T.MathUtils.degToRad), "YXZ");
     n.scale.fromArray(o.s);
+    if (o.kind==="Model") stepModel(n,playing?(status?.time??state.frame/60):0);
     if (o.sprite2d)
       stepSprite(
         n,
@@ -406,6 +440,12 @@ function refresh() {
         });
     }
   }
+  if(playing && hasFeedback){
+    const level=state.campaign?.preview||"";
+    if(level!==feedbackLevel || state.frame<feedbackFrame){feedback.reset(false);feedbackTime=0;}
+    feedbackLevel=level;feedbackFrame=state.frame;
+    const time=performance.now()/1000;feedback.sample(objects,hidden,status?.result||"");feedback.step(feedbackTime?time-feedbackTime:0);feedbackTime=time;
+  } else if(feedbackTime){feedback.reset();feedbackTime=0;}
   $("fields").hidden =
     !nodes.has(selected) && !objects.some((o) => o.id === selected);
   if ($("fields").hidden) $("title").textContent = t("Select an object");
@@ -447,6 +487,16 @@ function refresh() {
   gizmo.camera = active;
   gizmo.showZ = !current2d;
   const target = nodes.get(selected);
+  const boundaryKey=JSON.stringify([locationKey,selected,staticRevision,playing]);
+  if(boundaryKey!==outlineKey){
+    outlineKey=boundaryKey;
+    selectionBounds.visible=false;
+    if(!playing&&target&&!target.isCamera&&!target.isLight){
+      target.updateWorldMatrix(true,true);
+      selectionBounds.box.setFromObject(target);
+      selectionBounds.visible=!selectionBounds.box.isEmpty();
+    }
+  }
   if (playing || !target || target.isCamera || target.isLight) {
     if (gizmo.object) gizmo.detach();
   } else if (gizmo.object !== target) gizmo.attach(target);
@@ -518,15 +568,15 @@ const gizmo = new TransformControls(camera, renderer.domElement);
 scene.add(gizmo.getHelper());
 gizmo.addEventListener("change", requestDraw);
 gizmo.setSize(0.85);
-let dragging = false;
+let dragging = false, dragTarget:SelectionTarget|null=null;
 gizmo.addEventListener("dragging-changed", (e) => {
   dragging = e.value;
+  if(dragging) dragTarget=captureSelection();
   orbit.enabled = !current2d && !dragging;
   orbit2d.enabled = !!current2d && !dragging;
   if (!dragging && gizmo.object) {
     const n = gizmo.object;
-    edit("set", {
-      id: selected,
+    userPatch(dragTarget,{
       p: n.position.toArray(),
       s: n.scale.toArray(),
       r: [n.rotation.x, n.rotation.y, n.rotation.z].map(T.MathUtils.radToDeg),
@@ -540,7 +590,12 @@ for (const mode of modes)
     modes.forEach((x) => $(x).classList.toggle("active", x === mode));
   };
 for (const op of ["undo", "redo"]) $(op).onclick = () => edit(op);
-$("remove").onclick = () => edit("delete", { id: selected });
+$("remove").onclick = async () => {
+  const target=captureSelection();
+  if(!await confirmedTarget(target))return;
+  const r=await edit("delete",{id:target.objectId,target});
+  if(r?.error)liveText($("selectionError"),()=>diagnostic(r.error));
+};
 let start;
 port.addEventListener(
   "pointerdown",
@@ -572,7 +627,7 @@ port.addEventListener("pointerup", (e) => {
     let n = hit.object;
     while (n && !n.userData.editorId) n = n.parent;
     if (n) selectId(n.userData.editorId);
-  }
+  } else selectId(null);
 });
 window.addEventListener("keydown", (e) => {
   if (
@@ -616,7 +671,9 @@ window.addEventListener("keydown", (e) => {
 
 for (const key of ["import", "load"])
   $(key).onclick = async () => {
-    const r = await edit("import", key === "load" ? { id: selected } : {});
+    const target=key==="load"?captureSelection():null;
+    if(key==="load"&&!await confirmedTarget(target))return;
+    const r = await edit("import", target ? {id:target.objectId,target} : {});
     if (r?.id) selectId(r.id);
     if (r?.error) call("report", r.error);
   };
@@ -665,9 +722,11 @@ for (const [id, glyph] of Object.entries({
   $(id).prepend(icon(glyph));
 $("ask").replaceChildren(icon(Send), document.createElement("span"));
 liveText($("ask").lastElementChild, () => t("Send"));
-let scriptId;
+let scriptTarget:SelectionTarget|null=null;
 $("editScript").onclick = () => {
-  scriptId = selected;
+  scriptTarget = captureSelection();
+  if(!scriptTarget)return;
+  $("scriptTargetName").textContent=$("selectionName").textContent;
   $("source").value = state.objects.find((o) => o.id === selected).script || "";
   liveText($("scriptError"), () => "");
   $("code").showModal();
@@ -676,15 +735,19 @@ $("sample").onclick = () =>
   ($("source").value =
     "const speed: number = 65;\nself.r[1] += speed * dt;\nself.p[1] = 1.2 + Math.sin(time * 2) * 0.3;");
 $("saveScript").onclick = async () => {
+  if(!await confirmedTarget(scriptTarget)) {
+    liveText($("scriptError"),()=>diagnostic(stale().error));return;
+  }
+  const source=$("source").value;
   const valid = await call("validateScript", {
-    id: scriptId,
-    script: $("source").value,
+    id: scriptTarget.objectId, target:scriptTarget,
+    script:source,
   });
   if (valid.error) {
     liveText($("scriptError"), () => diagnostic(valid.error));
     return;
   }
-  const result = await edit("set", { id: scriptId, script: $("source").value });
+  const result = await userPatch(scriptTarget,{script:source});
   if (result.error) liveText($("scriptError"), () => diagnostic(result.error));
   else $("code").close();
 };
@@ -713,10 +776,12 @@ function renderLibrary() {
       const r = await edit("create", { kind });
       if (r.id) selectId(r.id);
     });
+  addKitButton($("library"),state.playing,async (key)=>{const r=await edit("studioAsset",{key});if(r?.id)selectId(r.id);return r;});
+  const gallery=$("studioKitOpen");$("library").insertBefore(gallery,$("library").children[1]||null);
   for (const a of state.assets) {
     if (a.type === "Texture") {
       const button = tile(a.name, Picture, () =>
-        edit("set", { id: selected, texture: a.id }),
+        userPatch(captureSelection(),{texture:a.id}),
       );
       call("asset", a.id).then((data) => {
         if (button.isConnected) {

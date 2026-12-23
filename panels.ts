@@ -1,3 +1,4 @@
+import { captureSelection, scopeReady, confirmedTarget, sameTarget, onSelection, resetSelectionDraft, refreshSelectionMode, stale, type SelectionTarget } from "./selection-ui";
 import { setupRunUI, setClassicActivity } from "./agent-run-ui";
 import {
   diagnostic,
@@ -113,10 +114,24 @@ function revealLatestAgentReply() {
   });
 }
 const autoRun = setupRunUI(config);
+let planTarget:SelectionTarget|null=null, reviewId:string|undefined;
+onSelection(()=>{
+  if(!planTarget||sameTarget(planTarget,captureSelection()))return;
+  planTarget=null;reviewId=undefined;
+  $("apply").hidden=$("discard").hidden=$("plan").hidden=true;
+  activeReply=()=>t("Object changed. Review a new plan before applying.");
+  liveText($("reply"),activeReply);
+});
 let activeReply: () => string = () => "";
 $("ask").onclick = async () => {
   if (!$("prompt").value.trim()) return;
   if ($("task").value === "auto") return autoRun.start($("prompt").value.trim());
+  const scoped=$("task").value==="selected", target=scoped?scopeReady():null;
+  if(scoped&&(!target||!await confirmedTarget(target))){
+    activeReply=()=>t(target?stale().error:"Selection changed. Choose the target for this draft.");
+    liveText($("reply"),activeReply);return;
+  }
+  planTarget=null;reviewId=undefined;
   setClassicActivity(true);
   $("task").disabled = true;
   $("discard").hidden = $("apply").hidden = true;
@@ -140,10 +155,14 @@ $("ask").onclick = async () => {
   try {
     const result = await call("ask", {
       ...config(),
+      ...(scoped?{target}:{}),
       design: $("task").value === "game",
       repairOnce: $("repairOnce").checked,
       prompt: $("prompt").value,
     });
+    if(scoped&&(!sameTarget(target,captureSelection())||!result.error&&result.actions?.length&&!result.reviewId)){
+      showReply(()=>t("Object changed. Review a new plan before applying."));return;
+    }
     showReply(() =>
       result.error
         ? diagnostic(result.error)
@@ -154,6 +173,8 @@ $("ask").onclick = async () => {
     );
     if (result.error) return;
     $("prompt").value = "";
+    resetSelectionDraft();
+    planTarget=target;reviewId=result.reviewId;
     liveText($("summary"), () =>
       t("Review actions ({count})  ›", { count: result.actions.length }),
     );
@@ -196,7 +217,12 @@ $("ask").onclick = async () => {
   }
 };
 $("apply").onclick = async () => {
-  const r = await call("apply");
+  const scopedTarget=planTarget,id=reviewId;
+  // No fallback from a stale scoped proposal to the broad apply operation.
+  if($("apply").hidden||scopedTarget&&(!id||!await confirmedTarget(scopedTarget)))return;
+  $("apply").disabled=true;
+  const r = id ? await call("apply",{reviewId:id}) : await call("apply");
+  $("apply").disabled=false;planTarget=null;reviewId=undefined;
   const previous = activeReply;
   activeReply = () =>
     previous() +
@@ -302,30 +328,34 @@ $("exportGame").onclick = () => {
   liveText($("result"), () => "");
   $("publish").showModal();
 };
-for (const target of ["web", "win"])
+const exportTargets=["web","win","android-project","android-apk"];
+for (const target of exportTargets)
   $(target).onclick = async () => {
     liveText($("result"), () => t("Building…"));
-    $("web").disabled = $("win").disabled = true;
+    exportTargets.forEach(id=>$(id).disabled=true);
     try {
       const r = await call("export", target);
       liveText($("result"), () =>
         r.error ? diagnostic(r.error) : r.entry || t("Cancelled"),
       );
     } finally {
-      $("web").disabled = $("win").disabled = false;
+      exportTargets.forEach(id=>$(id).disabled=false);
     }
   };
 
 const refreshTask = () => {
+  refreshSelectionMode();
+  const scoped = $("task").value === "selected";
   const design = $("task").value === "game";
   const auto = $("task").value === "auto";
   $("prompt").placeholder = t(
-    auto ? "Describe an edit and how to verify it" : design
+    scoped ? "Describe a change to this object" : auto ? "Describe an edit and how to verify it" : design
       ? "Describe a collection game"
       : "Describe an edit or ask a question",
   );
+  $("repairOnce").parentElement.hidden=scoped;
   $("sharing").textContent = t(
-    auto ? "Shares prompt + scene metadata" : design ? "Shares prompt" : "Shares scene + prompt",
+    scoped ? "Shares prompt, object and nearby scene metadata" : auto ? "Shares prompt + scene metadata" : design ? "Shares prompt" : "Shares scene + prompt",
   );
 };
 
@@ -335,6 +365,7 @@ refreshTask();
 
 $("discard").onclick = () => {
   $("discard").hidden = $("apply").hidden = $("plan").hidden = true;
+  planTarget=null;reviewId=undefined;
   activeReply = () => t("Plan dismissed. No changes applied.");
   liveText($("reply"), activeReply);
   revealLatestAgentReply();

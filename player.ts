@@ -1,8 +1,10 @@
 import { initLocale, t, diagnostic } from "./i18n";
+import {SceneFeedback} from "./scene-feedback";
 import * as T from "three";
 import { Game, initialize, hud } from "./simulation";
-import { makeNode, disposeNode } from "./visuals";
+import { makeNode, disposeNode, stepModel } from "./visuals";
 import { sizeCamera2D, stepSprite } from "./render2d";
+import { bindTouch, mobileInput } from "./touch-player";
 import { createCampaignUI } from "./campaign-ui";
 const data = JSON.parse(document.getElementById("data")!.textContent!),
   label = document.getElementById("hud")!;
@@ -17,8 +19,16 @@ async function start() {
   await initialize();
   const world = new T.Scene(),
     camera = new T.PerspectiveCamera(45, 1, 0.05, 500),
-    renderer = new T.WebGLRenderer({ antialias: true });
-  renderer.shadowMap.enabled = true;
+    touchDevice = mobileInput(),
+    renderer = new T.WebGLRenderer({ antialias: !touchDevice, powerPreference: touchDevice ? "low-power" : "default" });
+  renderer.shadowMap.enabled = !touchDevice;
+  const feedback = new SceneFeedback(world);
+  const wantsSound = data.levels.some(l => l.rows.some(o => o.feedback?.sound && o.feedback.sound !== "none"));
+  const unlock = () => { if (wantsSound) feedback.unlock(); };
+  if (wantsSound) {
+    window.addEventListener("pointerdown",unlock,{once:true});
+    window.addEventListener("keydown",unlock,{once:true});
+  }
   world.background = new T.Color(0x353c47);
   world.add(new T.HemisphereLight(0xfffaff, 0xb0c4ef, 1.35));
   document.body.append(renderer.domElement);
@@ -28,9 +38,12 @@ async function start() {
     nodes = new Map();
   let active: any = camera,
     level: any,
+    eventRows:any[] = [],
     game: Game | null = null,
     last = performance.now();
+  const touch=bindTouch(()=>game && !ui.paused ? game.keys : undefined,()=>{ if(game && !ui.paused)enter(level.id); });
   function resize() {
+    if(touchDevice)renderer.setPixelRatio(Math.min(1,1280/Math.max(1,innerWidth,innerHeight)));
     renderer.setSize(innerWidth, innerHeight);
     const aspect = innerWidth / Math.max(1, innerHeight);
     if (!sizeCamera2D(active, aspect)) {
@@ -38,7 +51,9 @@ async function start() {
       active.updateProjectionMatrix();
     }
   }
-  function unload() {
+  function unload(keepSound=false) {
+    feedback.reset(!keepSound);
+    touch?.reset();
     game?.close();
     game = null;
     for (const n of nodes.values()) disposeNode(n);
@@ -46,9 +61,10 @@ async function start() {
     active = camera;
   }
   function enter(id: string) {
-    unload();
+    unload(true);
     level = levels.get(id);
     game = new Game(structuredClone(level.rows), level.code);
+    eventRows=game.rows.filter(o=>o.feedback);
     let two: any = null;
     for (const o of level.rows) {
       const n = makeNode(o);
@@ -104,10 +120,13 @@ async function start() {
   window.onblur = () => game?.keys.clear();
   function draw(now: number) {
     try {
+      if(document.hidden){last=now;requestAnimationFrame(draw);return;}
+      touch?.sync(!!game?.planar,!!game && !ui.paused);
       const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
       last = now;
       if (game && !ui.paused) {
         game.step(dt);
+        feedback.mute(ui.muted);if(eventRows.length)feedback.sample(eventRows,game.hidden,game.result);feedback.step(dt);
         if (game.result === "You win" && level.next) enter(level.next);
         for (const o of game.rows) {
           const n = nodes.get(o.id);
@@ -115,19 +134,21 @@ async function start() {
           n.position.fromArray(o.p);
           n.rotation.set(...o.r.map(T.MathUtils.degToRad), "YXZ");
           n.scale.fromArray(o.s);
+          if(o.kind==="Model") stepModel(n,game.time);
           if (o.sprite2d) stepSprite(n, o.sprite2d, game.time);
         }
         label.textContent =
           (data.levels.length > 1 ? level.name + "   ·   " : "") +
-          hud(game.status(), t) +
+          hud({...game.status(),player:touchDevice?null:game.player?.id}, t) +
           "     " +
-          t("R · Restart");
+          t(touchDevice ? "Use the arrows and Jump" : "R · Restart");
         renderer.render(world, active);
       }
       requestAnimationFrame(draw);
     } catch (e) {
       label.textContent = diagnostic(e);
       unload();
+      feedback.close();
       ui.close();
     }
   }

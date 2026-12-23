@@ -94,6 +94,9 @@ const routeTypes = {
         };
       }, sample);
       await p.goto("http://workbench.test/index.html");
+      // No implicit object selection in 0.0.8. Interact just as the user does,
+      // and assert the resulting active inspector before measuring both layouts.
+      await p.locator("#tree button").filter({hasText: "Runner"}).click();
       await p.waitForSelector("#tree button.active");
       await p.waitForFunction(() =>
         document.querySelector("#project").textContent.includes("Keygate"),

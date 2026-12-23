@@ -1,3 +1,6 @@
+import { selectedAgent } from "./selection-agent";
+import { campaignController } from "./campaign-api";
+import {studioAsset} from "./studio-kit";
 import { createAutonomousAgent } from "./autonomous-agent";
 import { requestPlan } from "./autonomous-provider";
 import {saveProjectDocument} from "./project-io";
@@ -44,6 +47,15 @@ let studio: Project, scene,
   errors = [],
   dirty = false,
   win;
+const focus = selectedAgent({
+  current(){ const d=studio.doc;return {scene,projectId:d.id,sceneId:studio.info().preview??d.current,revision}; },
+  set(args){return run('set',args);},
+});
+const campaigns=campaignController({
+  get:()=>({p:studio,revision,dirty}),
+  swap(next:Project,nextDirty=true){studio=next;scene=studio.active;revision++;dirty=nextDirty;pending=null;askId++;return revision;},
+  model(cfg,input,instructions){return requestPlan(cfg,"project",input,new AbortController().signal,()=>{},vault,instructions);}
+});
 const autonomous = createAutonomousAgent({
   capture() {
     if (!scene || scene.backup) throw Error("Stop live playback before starting the agent.");
@@ -53,7 +65,7 @@ const autonomous = createAutonomousAgent({
   context(rows,prompt) {
     // No original scripts, textures, models, filesystem paths or asset bytes leave the app.
     const safe=rows.map(({script,...o})=>o);
-    return editContext(safe,prompt,catalog(),[],false);
+    return editContext(safe,prompt,catalog(),[],false,{...focus.identity(),revision});
   },
   stage(base) { const staged=new Scene(core,base.rows,base.assets);staged.next=base.next;return staged; },
   test:playtest,
@@ -74,7 +86,9 @@ function run(op, a) {
       !["state", "errors"].includes(op)
     )
       throw Error("Editor is restarting");
-    if (op === "project_state") return studio.info();
+    if (op === "project_state") return campaigns.state();
+    if (["project_graph","campaign_playtest","project_propose"].includes(op))return campaigns.op(op,a);
+    if(op==="external_project_edit")return campaigns.legacy(a);
     if (op === "project_edit") {
       const result = studio.edit(a); scene=studio.active; revision++; dirty=true; return {ok:true,...result};
     }
@@ -82,7 +96,7 @@ function run(op, a) {
       if(op==="play")studio.play();else studio.stop();
       scene=studio.active;revision++;return {ok:true};
     }
-    if (op === "scene_query") return queryScene(scene.rows(), revision, a);
+    if (op === "scene_query") return queryScene(scene.rows(), revision, a, focus.identity());
     if (op === "apply_batch") {
       const result = batch(scene, revision, a);
       revision++;
@@ -122,6 +136,7 @@ function run(op, a) {
         redo: !!scene.future.length,
         project: path.basename(file) || "Untitled",
         campaign: studio.info(),
+        projectReview: campaigns.info(),
         dirty,
         playing: !!scene.backup,
         frame: scene.frame,
@@ -146,13 +161,13 @@ function run(op, a) {
 const requestFile = createFileRequests({
   context: () => !win || win.isDestroyed() || scene.backup || updates?.state.phase === "installing" ? null : JSON.stringify([file,revision]),
   confirm: async action => {
-    const labels={new:"Create a new project?",open:"Open a project?",save:"Save the active project?",export_web:"Export the active project as HTML5?",export_win:"Export the active project for Windows?"};
+    const labels={new:"Create a new project?",open:"Open a project?",save:"Save the active project?",export_web:"Export the active project as HTML5?",export_win:"Export the active project for Windows?",export_android_project:"Export the active project as an Android project?"};
     const result = await dialog.showMessageBox(win,{type:"question",title:t("Tersivo plugin"),message:t(labels[action]),detail:t("A connected agent requested this action. You choose any file or destination."),buttons:[t("Cancel"),t("Continue")],defaultId:0,cancelId:0});
     return result.response===1;
   },
   perform: async action => {
-    const result=action==="export_web" || action==="export_win"
-      ? await editorCall(null,"export",action==="export_win"?"win":"web")
+    const result=action==="export_web" || action==="export_win" || action==="export_android_project"
+      ? await editorCall(null,"export",action==="export_win"?"win":action==="export_android_project"?"android-project":"web")
       : await editorCall(null,action,undefined);
     return result?.error ? "failed" : result===true || result?.entry ? "done" : "cancelled";
   },
@@ -160,6 +175,23 @@ const requestFile = createFileRequests({
 ipcMain.handle("call", (event,op,a)=>editorCall(event,op,a));
 async function editorCall(event, op, a) {
   try {
+    if (['selectionUpdate','selectionSet'].includes(op) || ((['ask','delete','import','validateScript'].includes(op) && a?.target) || (op==='apply' && (a?.reviewId || pending?.target)))) {
+      if(!win || event?.sender!==win.webContents || event?.senderFrame!==win.webContents.mainFrame)throw Error('Selection controls require the editor window.');
+      if(updates?.state.phase==='installing')throw Error('Editor is restarting');
+      if(op==='selectionUpdate')return focus.update(a);
+      if(op==='selectionSet')return focus.set(a);
+      if(['delete','import','validateScript'].includes(op) && a?.target){focus.guard(a.target);if(a.id!==a.target.objectId)throw Error('Selected object does not match the edit.');}
+
+    }
+    if(["projectReview","projectDecision","projectRollback","projectAgentPlan"].includes(op)) {
+      if(!win || event?.sender!==win.webContents || event?.senderFrame!==win.webContents.mainFrame)throw Error("Project approval requires the editor window.");
+      if(updates?.state.phase==="installing")throw Error("Editor is restarting");
+      if(op==="projectReview")return campaigns.review();
+      if(op==="projectAgentPlan")return await campaigns.plan(a);
+      if(op==="projectRollback"){if(a?.revision!==revision)throw Error("Project revision changed.");return campaigns.revert();}
+      if(typeof a?.id!=="string"||typeof a.approve!=="boolean")throw Error("Invalid project decision");
+      return campaigns.decision(a.id,a.approve);
+    }
     if (["autoPlan","autoApprove","autoStop","autoStatus"].includes(op)) {
       if (!win || event.sender!==win.webContents || event.senderFrame!==win.webContents.mainFrame) throw Error("Agent controls require the editor window.");
       if (op==="autoStatus") return autonomous.status();
@@ -191,6 +223,7 @@ async function editorCall(event, op, a) {
       const token = JSON.stringify([
         revision,
         scene.backup ? scene.frame : -1,
+        campaigns.info().serial,
         lastMcp,
         dirty,
         path.basename(file),
@@ -206,6 +239,16 @@ async function editorCall(event, op, a) {
           };
     }
     if (op === "asset") return scene.assets[a]?.data;
+    if (op === "studioAsset") {
+      if (scene.backup) throw Error("Stop playback first");
+      const {id,...asset}=studioAsset(a?.key), previous=scene.assets[id];
+      if (previous && (previous.type!==asset.type || previous.data!==asset.data)) throw Error("Asset ID already in use");
+      if (!previous && (Object.keys(scene.assets).length>=1024 || Object.values(scene.assets).reduce((n,x)=>n+x.data.length,asset.data.length)>140000000)) throw Error("Project asset limit reached");
+      if (!previous) scene.assets={...scene.assets,[id]:asset};
+      const result=run("create",{kind:"Model",name:asset.name.replace(/[.]gltf$/,""),asset:id,p:[0,0,0]});
+      if (result?.error && !previous) delete scene.assets[id];
+      return result;
+    }
     if(op==="importAudio"){
       if(scene.backup)throw Error("Stop playback first");
       const f=dialog.showOpenDialogSync(win,{title:t("Import level music"),properties:["openFile"],filters:[{name:"PCM WAV",extensions:["wav"]}]})?.[0];
@@ -228,6 +271,7 @@ async function editorCall(event, op, a) {
         ],
       })?.[0];
       if (!file) return;
+      if(a?.target)focus.guard(a.target);
       const value = loadAsset(file, type);
       const id = randomUUID();
       const assets = { ...scene.assets, [id]: value };
@@ -271,7 +315,7 @@ async function editorCall(event, op, a) {
         throw Error(
           "Windows games must be exported on Windows. Use HTML5 on Linux.",
         );
-      if (!["web", "win"].includes(a)) throw Error("Unknown target");
+      if (!["web", "win", "android-project", "android-apk"].includes(a)) throw Error("Unknown target");
       const dir = dialog.showOpenDialogSync(win, {
         title: t("Choose parent folder"),
         buttonLabel: t("Choose folder"),
@@ -298,6 +342,13 @@ async function editorCall(event, op, a) {
       const version = revision,
         request = ++askId;
       const snapshot = scene.rows();
+      if(a.target){
+        const result=await focus.ask(a,vault);
+        if(revision!==version || askId!==request)throw Error('Scene or request changed. Request a fresh plan.');
+        if(result.actions.length){const preview=new Scene(core,snapshot,scene.assets);try{preview.next=scene.next;preview.batch(result.actions);}finally{preview.close();}}
+        pending={...result,version};
+        return {message:result.message,actions:result.actions,reviewId:result.reviewId,target:result.target};
+      }
       // The dry-run validates edits on a disposable scene. Never execute scripts or play before approval.
       const context = a.design
         ? null
@@ -306,7 +357,7 @@ async function editorCall(event, op, a) {
             a.prompt,
             catalog(),
             scene.physics?.hits || [],
-            !!scene.backup,
+            !!scene.backup,{...focus.identity(),revision},
           );
       let feedback;
       for (
@@ -363,6 +414,8 @@ async function editorCall(event, op, a) {
     }
     if (op === "apply") {
       const plan = pending;
+      if((a?.reviewId || plan?.reviewId) && a?.reviewId!==plan?.reviewId)throw Error('This review is no longer current. Request a fresh plan.');
+      if(plan?.target)focus.fence(plan.target,plan.stamp);
       pending = null;
       if (!plan || revision !== plan.version)
         throw Error("Scene changed. Request a fresh plan.");
@@ -515,7 +568,7 @@ else
           }
           mcpEvidence.observe(peer, op);
           lastMcp = Date.now();
-          res.end(JSON.stringify(op === "project_file" ? requestFile(a) : run(op, a)));
+          res.end(JSON.stringify(op === "project_file" ? requestFile(a) : op === "project_edit" && a?.op!=="switchScene" ? run("external_project_edit",a) : run(op, a)));
         } catch {
           res.writeHead(400).end();
         }

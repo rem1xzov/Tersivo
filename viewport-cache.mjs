@@ -13,6 +13,7 @@ function visualKey(o) {
     o.camera2d,
     o.sprite2d,
     o.tilemap2d,
+    o.animation,
   ]);
 }
 export function reconcileSceneNodes(rows, nodes, root, create, dispose) {

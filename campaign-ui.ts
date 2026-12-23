@@ -140,7 +140,7 @@ export function createCampaignUI(
         audio.volume = 0.35;
       }
     }
-    toggle.hidden = !audio;
+    toggle.hidden = !audio && !l.rows?.some(o=>o.feedback?.sound && o.feedback.sound!=="none");
     paintSound();
     playback();
   }
@@ -158,6 +158,7 @@ export function createCampaignUI(
     hide,
     setLevel,
     close,
+    get muted(){return muted;},
     get paused() {
       return !overlay.hidden;
     },

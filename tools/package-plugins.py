@@ -15,6 +15,7 @@ FILES = (
     "plugins/tersivo/server/bridge.cjs",
     "plugins/tersivo/skills/build-game/SKILL.md",
     "plugins/tersivo/skills/build-game/references/project-format.md",
+    "plugins/tersivo/skills/build-game/references/live-project.md",
     "plugins/tersivo/skills/build-game/references/rail-runner.tersivo",
     "plugins/tersivo/skills/build-game/references/keygate.tersivo",
     "plugins/tersivo/skills/build-game/scripts/new-game.cjs",

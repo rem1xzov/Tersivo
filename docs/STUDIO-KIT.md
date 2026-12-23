@@ -1,0 +1,11 @@
+# Field Kit: portable art, animation and feedback
+
+Open **Assets → Field Kit** and select a thumbnail. The editor embeds an original low-poly glTF in the project; placing it again reuses its asset. The kit contains a relay lantern with two motion clips, three-blade wind rotor, swaying pine and static equipment case. No download, login or online asset store. Try **WindwardStation.tersivo** from the samples: Play and hold **W** to reach the central relay.
+
+**Import model** also accepts ordinary .glb / .gltf with animation clips readable by the bundled Three.js loader. Sidecar .bin/PNG/JPEG files must stay under the source folder. Draco/KTX2 and other optional decoders requiring external libraries are not bundled. Select a model, open **Model animation**, choose a clip and speed, then press Play. “Rest pose” turns playback off. Play and exported games use the simulation clock, and each placed instance gets its own animation mixer. This is a clip player, not a keyframe authoring tool.
+
+Select a mesh → **Surface preset** to apply Chalk, Terracotta, Brushed copper or Sea enamel. Continue tweaking the ordinary color, roughness, metalness and texture controls. A preset deliberately overrides the model's original colors and material numbers (Undo restores them).
+
+Expand **Event effects**, choose a condition (collect this Pickup, win or lose), particles and a short synthesized sound, adjust volume and apply. These cues respond to confirmed gameplay state, including in an exported game. They are separate from imported looping level music. Browser audio may require a click/key first; **Sound off** also mutes cues. Up to 120 particles per scene in one points draw call and eight simultaneous voices. Effects are visual/audio only and never affect collisions or deterministic gameplay. Immediate scene transitions clear old particles; a short already-started cue can finish.
+
+**License:** the four meshes, clips, original thumbnail drawings, material presets and synthesized cues are authored in this repository under MIT (see `studio-pack/README.md`, `tools/make-studio-pack.py`, `tools/make-windward.cjs` and `LICENSE`). Keep Tersivo-LICENSE with distributed exports. This does not grant rights to models or music you import from elsewhere.

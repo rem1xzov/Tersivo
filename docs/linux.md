@@ -1,7 +1,7 @@
 # Linux x86-64 editor
 
 The desktop editor runs natively on Linux x86-64 with Electron, the same Estella
-C++/WASM scene registry as Windows, TypeScript game scripts and HTML5 export.
+C++/WASM scene registry as Windows, TypeScript game scripts, HTML5 export and Android game project export. Building an Android APK additionally requires JDK 17+ and Android SDK 35.
 Windows EXE game export requires the Windows editor. This release has no native
 Linux **game** exporter; play the exported HTML5 build in a browser.
 

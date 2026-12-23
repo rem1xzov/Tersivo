@@ -1,3 +1,4 @@
+import {guardForm,saveForm} from "./selection-ui";
 import { diagnostic, liveText, localizeStatic, t } from "./i18n";
 import {
   addResourceFields,
@@ -28,6 +29,7 @@ function mount() {
   localizeStatic(pane);
   const form = pane.querySelector("form")!;
   addResourceFields(form);
+  guardForm(form);
   async function write(remove: boolean) {
     if (busy || !target) return;
     const id = target;
@@ -54,7 +56,7 @@ function mount() {
         };
     busy = true;
     try {
-      const result = await (window as any).call("set", { id, trigger });
+      const result = await saveForm(form,id,{trigger});
       if (target === id)
         liveText(form.querySelector("output")!, () =>
           result?.error

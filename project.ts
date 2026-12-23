@@ -139,6 +139,8 @@ export class Project {
       };
     }
   }
+  /** Isolated, validated project for reviewed multi-level work. No shared mutable scenes. */
+  fork() { return new Project(this.core, this.serialize(), this.make2d); }
   close() {
     this.stop();
     this.scene.close();
