@@ -132,9 +132,9 @@ jobs:
           New-Item -ItemType Directory -Force $cli | Out-Null
           npm install --prefix $cli --package-lock --ignore-scripts --no-audit --no-fund '@openai/codex@0.180.0'
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $lock = Get-Content (Join-Path $cli 'package-lock.json') -Raw | ConvertFrom-Json
-          if ($lock.packages.'node_modules/@openai/codex'.integrity -ne 'sha512-zzTQhaseqFwVMeOSQmZEsNfdB/WfNwntpu2AQ9LBpolgdCPJswsdPSbjqT4e4jzrUjM/bcNyCtzoVEfk3UUNXA==') { throw 'Unexpected Codex CLI wrapper integrity' }
-          if ($lock.packages.'node_modules/@openai/codex-win32-x64'.integrity -ne 'sha512-d2lvL89PG2IqUOoF66EeGOUP9swhXcXDrjcEUqf0oEwa6jUWbGGpi6pnZWugr4UsqsHNcPgMlA5JnHINRH6g0Q==') { throw 'Unexpected native Windows CLI integrity' }
+          $lock = Get-Content (Join-Path $cli 'package-lock.json') -Raw | ConvertFrom-Json -AsHashtable
+          if ($lock['packages']['node_modules/@openai/codex']['integrity'] -ne 'sha512-zzTQhaseqFwVMeOSQmZEsNfdB/WfNwntpu2AQ9LBpolgdCPJswsdPSbjqT4e4jzrUjM/bcNyCtzoVEfk3UUNXA==') { throw 'Unexpected Codex CLI wrapper integrity' }
+          if ($lock['packages']['node_modules/@openai/codex-win32-x64']['integrity'] -ne 'sha512-d2lvL89PG2IqUOoF66EeGOUP9swhXcXDrjcEUqf0oEwa6jUWbGGpi6pnZWugr4UsqsHNcPgMlA5JnHINRH6g0Q==') { throw 'Unexpected native Windows CLI integrity' }
           $env:TERSIVO_TEST_CODEX_PACKAGE = Join-Path $cli 'node_modules/@openai/codex'
           $env:TERSIVO_EXE = (Resolve-Path dist/win-unpacked/Tersivo.exe).Path
           node tools/codex-connection-smoke.cjs
