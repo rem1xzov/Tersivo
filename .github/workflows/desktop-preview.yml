@@ -1,4 +1,4 @@
-name: Desktop preview
+name: Desktop release
 # Main pushes never publish. A maintainer can inspect branches using Run workflow.
 # Only an explicitly pushed release/vX.Y.Z branch matching package.version may publish.
 on:
@@ -40,6 +40,7 @@ jobs:
           npm run build
           npm run test:core
           CHROME_EXECUTABLE="$(command -v google-chrome)" npm run test:viewport
+          CHROME_EXECUTABLE="$(command -v google-chrome)" node workbench-test.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: shared-editor-bundles
@@ -75,6 +76,12 @@ jobs:
           exe=$(find "$src" -type f -name tersivo -print -quit)
           test -x "$exe"
           xvfb-run -a env TERSIVO_EXE="$exe" node tools/linux-smoke.cjs
+          cli="$RUNNER_TEMP/tersivo-opencode"
+          mkdir -p "$cli"
+          archive=$(npm pack opencode-linux-x64@1.19.6 --ignore-scripts --silent --pack-destination "$cli")
+          tar -xzf "$cli/$archive" -C "$cli" package/bin/opencode
+          echo "aab0a58cd7fc5a1f17495b76c08e79989d331653d8b63156aca2f6e9e36d1173  $cli/package/bin/opencode" | sha256sum -c -
+          xvfb-run -a env TERSIVO_EXE="$exe" OPENCODE_EXE="$cli/package/bin/opencode" node tools/client-mcp-smoke.cjs
           appimage=$(realpath dist/*linux-x86_64.AppImage)
           (cd "$appdir" && "$appimage" --appimage-extract >/dev/null)
           test -x "$appdir/squashfs-root/tersivo"
@@ -113,6 +120,9 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           npm run test:game
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $setup = (Get-Item dist/Tersivo-Setup-*.exe).FullName
+          & ./node_modules/.bin/electron.cmd tools/update-feed-smoke.cjs $setup
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x64
@@ -123,7 +133,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  prerelease:
+  release:
+    # Serialize promotion across version branches as well as within each branch.
+    concurrency:
+      group: tersivo-stable-publisher
+      cancel-in-progress: false
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/v')
     needs: [linux, windows]
     runs-on: ubuntu-24.04
@@ -141,7 +155,7 @@ jobs:
         with:
           name: windows-x64
           path: release-assets
-      - name: Publish new prerelease with checksums, never overwrite a release
+      - name: Verify installer feed, then publish new stable release with checksums
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -154,7 +168,11 @@ jobs:
           test -z "$remote_tag" || { echo "Tag $tag already exists; refusing to replace it"; exit 1; }
           remote_branch=$(git ls-remote --heads origin "refs/heads/$GITHUB_REF_NAME")
           test "${remote_branch%%[[:space:]]*}" = "$GITHUB_SHA" || { echo "Branch moved"; exit 1; }
-          cp samples/Keygate.tersivo release-assets/Keygate.tersivo
-          assets=( Keygate.tersivo "Tersivo-$version-linux-x64.tar.gz" "Tersivo-$version-linux-x86_64.AppImage" "Tersivo-Setup-$version.exe" "Tersivo-Setup-$version.exe.blockmap" latest.yml )
+          # Never make an older queued release Latest. If the check cannot run,
+          # do not advance the feed. This repo already has a stable release.
+          current=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          node tools/verify-release.cjs "$version" "$current" release-assets
+          cp samples/Keygate.tersivo samples/BatteryVault.tersivo release-assets/
+          assets=( Keygate.tersivo BatteryVault.tersivo "Tersivo-$version-linux-x64.tar.gz" "Tersivo-$version-linux-x86_64.AppImage" "Tersivo-Setup-$version.exe" "Tersivo-Setup-$version.exe.blockmap" latest.yml )
           (cd release-assets; for f in "${assets[@]}"; do test -s "$f"; done; sha256sum -- "${assets[@]}" > SHA256SUMS)
-          gh release create "$tag" release-assets/* --target "$GITHUB_SHA" --prerelease --latest=false --title "Tersivo $version (preview)" --notes-file docs/preview-notes.md
+          gh release create "$tag" release-assets/* --target "$GITHUB_SHA" --latest --title "Tersivo $version" --notes-file docs/release-notes.md

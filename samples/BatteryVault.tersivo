@@ -1,0 +1,267 @@
+{
+  "version": 2,
+  "assets": {},
+  "objects": [
+    {
+      "id": 1,
+      "kind": "Floor",
+      "name": "Reactor deck",
+      "p": [
+        0,
+        -0.1,
+        0
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "s": [
+        12,
+        0.2,
+        6
+      ],
+      "color": "#273444",
+      "body": "Static"
+    },
+    {
+      "id": 2,
+      "kind": "Cube",
+      "name": "Runner",
+      "role": "Player",
+      "p": [
+        0,
+        0.55,
+        0
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "s": [
+        0.85,
+        0.85,
+        0.85
+      ],
+      "color": "#9ae4c8",
+      "speed": 3
+    },
+    {
+      "id": 3,
+      "kind": "Camera",
+      "p": [
+        0,
+        8,
+        7
+      ],
+      "r": [
+        -49,
+        0,
+        0
+      ],
+      "s": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": 4,
+      "kind": "Light",
+      "p": [
+        4,
+        8,
+        3
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "s": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": 5,
+      "kind": "Cube",
+      "name": "Mission briefing",
+      "p": [
+        0,
+        0.03,
+        0
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "s": [
+        1.4,
+        0.06,
+        1.4
+      ],
+      "color": "#3e7887",
+      "trigger": {
+        "when": "enter",
+        "radius": 0.95,
+        "message": "Pick up both gold cells on the left. Return to the violet terminal.",
+        "clock": {
+          "label": "Reactor",
+          "seconds": 45
+        }
+      }
+    },
+    {
+      "id": 6,
+      "kind": "Sphere",
+      "name": "Energy cell 1",
+      "p": [
+        -1.7,
+        0.55,
+        0
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "s": [
+        0.6,
+        0.6,
+        0.6
+      ],
+      "color": "#ffcf58",
+      "trigger": {
+        "when": "enter",
+        "radius": 0.8,
+        "meter": {
+          "key": "energy",
+          "label": "Energy",
+          "add": 1
+        },
+        "message": "Charge collected. Bring two energy cells to the violet terminal."
+      }
+    },
+    {
+      "id": 7,
+      "kind": "Sphere",
+      "name": "Energy cell 2",
+      "p": [
+        -3.6,
+        0.55,
+        0
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "s": [
+        0.6,
+        0.6,
+        0.6
+      ],
+      "color": "#ffcf58",
+      "trigger": {
+        "when": "enter",
+        "radius": 0.8,
+        "meter": {
+          "key": "energy",
+          "label": "Energy",
+          "add": 1
+        },
+        "message": "Charge collected. Bring two energy cells to the violet terminal."
+      }
+    },
+    {
+      "id": 8,
+      "kind": "Cube",
+      "name": "Terminal",
+      "p": [
+        1,
+        0.3,
+        0
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "s": [
+        0.6,
+        0.6,
+        0.6
+      ],
+      "color": "#a083eb",
+      "trigger": {
+        "when": "enter",
+        "radius": 0.68,
+        "meter": {
+          "key": "energy",
+          "label": "Energy",
+          "add": -2,
+          "min": 2
+        },
+        "set": "unlocked",
+        "message": "Vault open. Reach the beacon."
+      }
+    },
+    {
+      "id": 9,
+      "kind": "Cube",
+      "name": "Vault gate",
+      "p": [
+        2,
+        0.95,
+        0
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "s": [
+        0.4,
+        1.9,
+        6
+      ],
+      "color": "#b27650",
+      "body": "Static",
+      "door": {
+        "flag": "unlocked"
+      }
+    },
+    {
+      "id": 10,
+      "kind": "Sphere",
+      "name": "Finish beacon",
+      "p": [
+        3.8,
+        0.65,
+        0
+      ],
+      "r": [
+        0,
+        0,
+        0
+      ],
+      "s": [
+        0.9,
+        1.25,
+        0.9
+      ],
+      "color": "#70d5bb",
+      "trigger": {
+        "when": "enter",
+        "radius": 0.9,
+        "require": "unlocked",
+        "finish": "win",
+        "message": "Reactor online!"
+      }
+    }
+  ]
+}

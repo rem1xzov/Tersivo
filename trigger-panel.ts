@@ -1,3 +1,10 @@
+import { diagnostic, liveText, localizeStatic, t } from "./i18n";
+import {
+  addResourceFields,
+  readResourceFields,
+  resourceFields,
+  syncDoor,
+} from "./components-panel";
 // The form's unsaved values survive viewport frames and unrelated scene edits.
 let pane: HTMLDetailsElement,
   signature = "",
@@ -18,15 +25,26 @@ function mount() {
     <button type="submit">Apply trigger</button> <button type="button" class="remove">Remove</button>
     <output role="status" aria-live="polite"></output></form>`;
   document.getElementById("extra")!.append(pane);
+  localizeStatic(pane);
   const form = pane.querySelector("form")!;
+  addResourceFields(form);
   async function write(remove: boolean) {
     if (busy || !target) return;
     const id = target;
     const data = Object.fromEntries(new FormData(form));
+    let resources = {};
+    if (!remove)
+      try {
+        resources = readResourceFields(data);
+      } catch (e) {
+        liveText(form.querySelector("output")!, () => diagnostic(e.message || e));
+        return;
+      }
     const { when, radius, once, ...optional } = data;
     const trigger = remove
       ? null
       : {
+          ...resources,
           when,
           radius: Number(radius),
           once: once === "true",
@@ -38,10 +56,14 @@ function mount() {
     try {
       const result = await (window as any).call("set", { id, trigger });
       if (target === id)
-        form.querySelector("output")!.textContent =
-          result?.error || (remove ? "Removed" : "Saved");
+        liveText(form.querySelector("output")!, () =>
+          result?.error
+            ? diagnostic(result.error)
+            : t(remove ? "Removed" : "Saved"),
+        );
     } catch (e) {
-      if (target === id) form.querySelector("output")!.textContent = String(e);
+      if (target === id)
+        liveText(form.querySelector("output")!, () => diagnostic(e));
     } finally {
       busy = false;
     }
@@ -55,6 +77,7 @@ function mount() {
 }
 export function syncTriggerPanel(row: any, playing: boolean) {
   if (!pane) mount();
+  syncDoor(row, playing);
   pane.hidden =
     !row ||
     !!row.parent ||
@@ -70,7 +93,7 @@ export function syncTriggerPanel(row: any, playing: boolean) {
   if (next === signature) return;
   if (row.id !== target) {
     pane.open = !!row.trigger;
-    pane.querySelector("output")!.textContent = "";
+    liveText(pane.querySelector("output")!, () => "");
   }
   target = row.id;
   signature = next;
@@ -83,6 +106,7 @@ export function syncTriggerPanel(row: any, playing: boolean) {
     finish: "",
     once: true,
     ...row.trigger,
+    ...resourceFields(row.trigger),
   };
   for (const [k, v] of Object.entries(values)) {
     const field = pane.querySelector(

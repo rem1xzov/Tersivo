@@ -49,6 +49,7 @@ async function main() {
     assert(await page.evaluate(() => !!document.querySelector("#port canvas")?.getContext("webgl2")), "Expected an actual WebGL2 viewport");
     const initial = await call("state");
     assert.equal(initial.version, version);
+    assert.equal((await call("updater","status")).mode, "manual");
     assert(initial.native);
     assert(initial.count >= 4);
     await client.connect(

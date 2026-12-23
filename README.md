@@ -1,6 +1,6 @@
 <img src="logo.svg" width="72" alt="Tersivo logo">
 
-# Tersivo 0.0.5 preview
+# Tersivo 0.0.6
 
 *Build worlds. Bring your own AI.*
 
@@ -8,15 +8,15 @@ A local Windows and Linux scene editor for people and text agents. The TypeScrip
 
 ![Tersivo editor](gallery.png)
 
-## Try the 0.0.5 preview
+## Get started
 
-[Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.5) · [Linux setup](docs/linux.md) · [Release notes](docs/preview-notes.md).
+[Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.6) · [Linux setup](docs/linux.md) · [Release notes](docs/release-notes.md).
 
-Open [Keygate.tersivo](samples/Keygate.tersivo) and press **Play**. Try the blue gate first, then find the golden key and return. This level uses [gameplay triggers](docs/gameplay-triggers.md), not collectibles. To edit or test it with a text-only agent, see the [MCP guide](HARNESS.md). The editor and this sample run locally; no AI account is needed.
+Open [BatteryVault.tersivo](samples/BatteryVault.tersivo) for a timed level: collect two cells to unlock the exit. For a smaller example, open [Keygate.tersivo](samples/Keygate.tersivo) and press **Play**. Try the blue gate first, then find the golden key and return. This level uses [gameplay triggers](docs/gameplay-triggers.md), not collectibles. To edit or test it with a text-only agent, see the [MCP guide](HARNESS.md). The editor and this sample run locally; no AI account is needed.
 
 ## Run on Windows x64
 
-Download the installer from [Releases](https://github.com/rem1xzov/Tersivo/releases). The preview is opt-in; it does not replace the stable release. The installer is unsigned. Windows may warn about the unknown publisher. The packaged application checks this repository for stable updates at startup and every six hours, downloads updates automatically and installs on exit. This trusts the GitHub release publisher. Offline editing works without an account. Update errors can appear in the console.
+Download the installer from [Releases](https://github.com/rem1xzov/Tersivo/releases). The installer is unsigned. Windows may warn about the unknown publisher. The editor checks this repository for stable updates. On Windows, **Update and restart** downloads, verifies, installs and relaunches in one click on a saved, stopped project. If you resume work, installation waits for a new confirmation. Linux shows the new version and opens the official release for manual installation. Offline editing does not require an account.
 
 New starts a floor, cube, camera and directional light. Select an entity in Hierarchy, edit XYZ fields and press Enter. Drag in the viewport to orbit, right drag to pan and scroll to zoom. Save writes one JSON .tersivo project. Open loads it. Save before closing the window. Play uses the last scene camera and rotates cubes. Stop restores edit transforms.
 
@@ -97,6 +97,8 @@ npm start
 For an unpacked SDK checkout set `$env:TERSIVO_CORE` to its root before building. Close existing Tersivo instances before `npm test`. The test uses Playwright, Electron and a stdio MCP client. It replaces only the two native file pickers with a temporary path and writes screenshots in the working directory. Run `node example.cjs` for the upstream ecs-basics setup system in isolation. Run `npm run pack` for the NSIS installer. Publish the installer, matching blockmap and latest.yml together in a stable GitHub release tagged vX.Y.Z. Use the filenames in latest.yml.
 
 ## Agent connection
+
+[Connect a client step by step](docs/connecting-clients.md). The editor now distinguishes three different things: a working bridge, a saved registration, and a real external client handshake. Running a local self-check does not mark Claude Code, Codex or OpenCode as connected.
 
 Open Connect MCP and click Test connection. Tersivo starts a local stdio client, lists tools and reads live scene state through the bridge. Node 24 is required. Choose Codex or Claude Code to register with an installed native CLI, or OpenCode to add a local entry to its user JSON/JSONC settings. Restart the client to load changes. Existing entries are preserved. For other stdio clients, Copy config generates the correct path for your machine. Keep Tersivo open while using the client. Only connect trusted clients. Clients may inspect scripts and edit the active project.
 

@@ -1,4 +1,4 @@
-# Linux x86-64 preview
+# Linux x86-64 editor
 
 The desktop editor runs natively on Linux x86-64 with Electron, the same Estella
 C++/WASM scene registry as Windows, TypeScript game scripts and HTML5 export.
@@ -8,7 +8,7 @@ Linux **game** exporter; play the exported HTML5 build in a browser.
 1. Download `Tersivo-<version>-linux-x86_64.AppImage` and `SHA256SUMS` from the exact same GitHub release. Compare `sha256sum Tersivo-*.AppImage` with its entry.
 2. Run `chmod +x Tersivo-*.AppImage`, then launch it from a normal desktop user account.
 3. No FUSE installed? Use the `.tar.gz` instead, extract all files and launch `tersivo` inside the extracted folder. Keep the executable beside its libraries.
-4. MCP additionally requires Node.js 24 on PATH in the editor and external client. Launch both under the same desktop account with the same XDG config directory. A desktop-launched editor may not inherit a shell version manager's PATH. Linux updates are manual from Releases.
+4. MCP additionally requires Node.js 24 on PATH in the editor and external client. Launch both under the same desktop account with the same XDG config directory. A desktop-launched editor may not inherit a shell version manager's PATH. The editor can check for updates, but Linux packages are replaced manually using the official Releases page.
 5. Saving a cloud API key requires an unlocked desktop Secret Service keyring and the `secret-tool` binary (package `libsecret-tools` on Debian/Ubuntu). In headless sessions use a keyless local model. Tersivo **never** writes a plaintext fallback key. Windows continues using Credential Manager.
 
 The downloads target Linux desktops, not headless servers. Some distros restrict

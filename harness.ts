@@ -57,6 +57,8 @@ export function queryScene(rows, revision, request = {}) {
       role: o.role ?? "None",
       parent: o.parent ?? null,
       world: vector(world.toArray()),
+      ...(o.door ? { doorFlag: o.door.flag } : {}),
+      ...(o.trigger ? { trigger: o.trigger.when } : {}),
       ...(origin ? { distance: rounded(distance) } : {}),
     })),
   };
@@ -104,7 +106,13 @@ export function playtest(rows, request) {
       checks.minScore = s.score >= a.expect.minScore;
     if (a.expect?.flag !== undefined)
       checks.flag = flags.includes(a.expect.flag);
+    if (a.expect?.meter) {
+      const { key, value } = a.expect.meter;
+      checks.meter = Object.hasOwn(s.meters, key) && s.meters[key] === value;
+    }
     return {
+      meters: s.meters,
+      clock: s.clock,
       frames,
       result,
       score: s.score,

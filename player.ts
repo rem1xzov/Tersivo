@@ -1,11 +1,15 @@
+import { initLocale, t, diagnostic } from "./i18n";
 import * as T from "three";
 import { Game, initialize, hud } from "./simulation";
 import { makeNode } from "./visuals";
 const data = JSON.parse(document.getElementById("data").textContent);
 const label = document.getElementById("hud");
+initLocale();
+document.title = t("Tersivo Game");
+label.textContent = t("Loading…");
 globalThis.call = async (op, id) => {
   if (op === "asset") return data.assets[id].data;
-  label.textContent = id;
+  label.textContent = diagnostic(id);
 };
 async function start() {
   await initialize();
@@ -55,13 +59,13 @@ async function start() {
         n.rotation.set(...o.r.map(T.MathUtils.degToRad), "YXZ");
         n.scale.fromArray(o.s);
       }
-      label.textContent = hud(game.status()) + "     R · Restart";
+      label.textContent = hud(game.status(), t) + "     " + t("R · Restart");
       renderer.render(scene, active);
       requestAnimationFrame(draw);
     } catch (e) {
-      label.textContent = String(e);
+      label.textContent = diagnostic(e);
     }
   }
   requestAnimationFrame(draw);
 }
-start().catch((e) => (label.textContent = String(e)));
+start().catch((e) => (label.textContent = diagnostic(e)));

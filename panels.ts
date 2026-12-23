@@ -1,4 +1,23 @@
+import {
+  diagnostic,
+  initLocale,
+  language,
+  liveText,
+  localizeStatic,
+  onLanguageChange,
+  setLanguage,
+  t,
+} from "./i18n";
 const $ = (id) => document.getElementById(id);
+initLocale();
+localizeStatic(document);
+const languageSelect = $("language") as HTMLSelectElement;
+languageSelect.value = language();
+languageSelect.onchange = () =>
+  setLanguage(languageSelect.value === "ru" ? "ru" : "en", true);
+const syncNativeLanguage = () => void call("uiLanguage", language());
+syncNativeLanguage();
+onLanguageChange(syncNativeLanguage);
 const providers = {
   DeepSeek: ["https://api.deepseek.com/chat/completions", "deepseek-flash"],
   Qwen: [
@@ -20,16 +39,19 @@ const providers = {
   Custom: ["http://127.0.0.1:1234/v1/chat/completions", ""],
 };
 for (const name in providers) $("provider").add(new Option(name, name));
+localizeStatic($("provider"));
 const config = () =>
   Object.fromEntries(
     ["url", "model", "format"].map((k) => [k, $(k).value.trim()]),
   );
 function status(text) {
-  $("status").textContent = text;
+  liveText($("status"), () => diagnostic(text));
 }
 async function credential(key?) {
   const res = await call("key", { url: config().url, key });
-  status(res.error || (res.saved ? "Key saved in system keyring" : "No saved key"));
+  status(
+    res.error || (res.saved ? "Key saved in system keyring" : "No saved key"),
+  );
   if (key === null) $("secret").value = "";
 }
 function select() {
@@ -73,6 +95,23 @@ $("settings").onclose = () => {
   $("secret").value = "";
   select();
 };
+// Keep controls fixed while making long turns readable even at minimum window size.
+const compactAgent = matchMedia("(max-width: 1080px) and (max-height: 720px)");
+function sizeRequest() { $("agentRequest").open = !compactAgent.matches; }
+sizeRequest();
+compactAgent.addEventListener("change", sizeRequest);
+$("expandAgent").onclick = () => {
+  const button = $("expandAgent");
+  button.setAttribute("aria-pressed", String(button.getAttribute("aria-pressed") !== "true"));
+};
+function revealLatestAgentReply() {
+  requestAnimationFrame(() => {
+    const thread = $("agentThread");
+    const start = $("reply").getBoundingClientRect().top - thread.getBoundingClientRect().top;
+    thread.scrollTop += start;
+  });
+}
+let activeReply: () => string = () => "";
 $("ask").onclick = async () => {
   if (!$("prompt").value.trim()) return;
   $("discard").hidden = $("apply").hidden = true;
@@ -80,10 +119,19 @@ $("ask").onclick = async () => {
   $("plan").hidden = true;
   $("question").hidden = false;
   $("question").textContent = $("prompt").value;
-  $("reply").textContent =
-    $("task").value === "game"
-      ? "Designing a game…"
-      : "Reading the scene and waiting for the model…";
+  const designing = $("task").value === "game";
+  const reply = () =>
+    t(
+      designing
+        ? "Designing a game…"
+        : "Reading the scene and waiting for the model…",
+    );
+  const showReply = (render) => {
+    activeReply = render;
+    liveText($("reply"), render);
+    revealLatestAgentReply();
+  };
+  showReply(reply);
   try {
     const result = await call("ask", {
       ...config(),
@@ -91,28 +139,44 @@ $("ask").onclick = async () => {
       repairOnce: $("repairOnce").checked,
       prompt: $("prompt").value,
     });
-    $("reply").textContent =
-      result.error ||
-      result.message +
-        (result.repaired ? "\nCorrected after one validation retry." : "");
+    showReply(() =>
+      result.error
+        ? diagnostic(result.error)
+        : result.message +
+          (result.repaired
+            ? "\n" + t("Corrected after one validation retry.")
+            : ""),
+    );
     if (result.error) return;
     $("prompt").value = "";
-    $("summary").textContent =
-      "Review " + result.actions.length + " actions  ›";
-    $("actions").textContent = result.actions
-      .map(
-        (a, i) =>
-          i +
-          1 +
-          ". " +
-          a.op +
-          " " +
-          (a.kind || "#" + a.id) +
-          "  " +
-          JSON.stringify(a),
-      )
-      .join("\n");
-    $("apply").textContent = result.replace ? "Replace scene" : "Apply plan";
+    liveText($("summary"), () =>
+      t("Review actions ({count})  ›", { count: result.actions.length }),
+    );
+    const labels = {
+      create: "Create",
+      set: "Change",
+      delete: "Delete",
+      play: "Start playback",
+      stop: "Stop playback",
+    };
+    liveText($("actions"), () =>
+      result.actions
+        .map(
+          (a, i) =>
+            i +
+            1 +
+            ". " +
+            t(labels[a.op] || a.op) +
+            " " +
+            (a.kind ? t(a.kind) : a.id ? "#" + a.id : "") +
+            "  " +
+            JSON.stringify(a),
+        )
+        .join("\n"),
+    );
+    liveText($("apply"), () =>
+      t(result.replace ? "Replace scene" : "Apply plan"),
+    );
     $("plan").open = false;
     $("discard").hidden =
       $("apply").hidden =
@@ -124,52 +188,144 @@ $("ask").onclick = async () => {
 };
 $("apply").onclick = async () => {
   const r = await call("apply");
-  $("reply").textContent += "\n" + (r.error || "Applied · Undo to revert");
+  const previous = activeReply;
+  activeReply = () =>
+    previous() +
+    "\n" +
+    (r.error ? diagnostic(r.error) : t("Applied · Undo to revert"));
+  liveText($("reply"), activeReply);
+  revealLatestAgentReply();
   $("discard").hidden = $("apply").hidden = true;
 };
-$("mcp").onclick = async () => {
-  $("bridge").showModal();
-  const s = await call("state");
-  $("snippet").textContent = s.lastMcp
-    ? "Last MCP request · " + new Date(s.lastMcp).toLocaleTimeString()
-    : "No MCP requests this session";
+const repair = document.createElement("button");
+repair.id = "mcpRepair";
+repair.type = "button";
+repair.hidden = true;
+liveText(repair, () => t("Repair Tersivo entry"));
+$("snippet").before(repair);
+let repairMode = "",
+  connectionGeneration = 0;
+const clearRepair = () => {
+  repairMode = "";
+  repair.hidden = true;
 };
-for (const button of ["test", "codex", "opencode", "claude", "copy"])
+$("bridge").addEventListener("close", () => {
+  ++connectionGeneration;
+  clearRepair();
+});
+$("mcp").onclick = async () => {
+  const generation = ++connectionGeneration;
+  clearRepair();
+  for (const id of connectionButtons) $(id).disabled = false;
+  $("bridge").showModal();
+  const evidence = await call("mcpEvidence");
+  if (generation !== connectionGeneration) return;
+  liveText($("snippet"), () =>
+    evidence?.external?.length
+      ? evidence.external
+          .map((client) => {
+            const time = (stamp) =>
+              new Date(stamp).toLocaleTimeString(language());
+            const identity = !client.connectedAt
+              ? t("Client reported: {name} · first seen via a tool call", {
+                  name: client.name,
+                })
+              : t("Client reported: {name} · initialized {time}", {
+                  name: client.name,
+                  time: time(client.connectedAt),
+                });
+            return client.lastTool
+              ? identity +
+                  " · " +
+                  t("Last tool: {tool} at {time}", {
+                    tool: client.lastTool,
+                    time: time(client.toolAt),
+                  })
+              : identity;
+          })
+          .join("\n")
+      : t("No external client observed this session"),
+  );
+};
+const connectionButtons = [
+  "test",
+  "codex",
+  "opencode",
+  "claude",
+  "copy",
+  "mcpRepair",
+];
+for (const button of connectionButtons)
   $(button).onclick = async () => {
-    $("snippet").textContent = "Checking…";
-    $(button).disabled = true;
+    const mode = button === "mcpRepair" ? repairMode : button;
+    if (!mode) return;
+    const generation = ++connectionGeneration;
+    clearRepair();
+    liveText($("snippet"), () => t("Checking…"));
+    for (const id of connectionButtons) $(id).disabled = true;
     try {
-      const r = await call("connect", button);
-      $("snippet").textContent = r.message || r.error;
+      const r = await call("connect", mode);
+      if (generation !== connectionGeneration) return;
+      liveText($("snippet"), () =>
+        r.code === "bridge" && Number.isInteger(r.count)
+          ? t(
+              "Bridge self-check passed: {count} tools · live state received. No external client was verified by this test.",
+              { count: r.count },
+            )
+          : diagnostic(r.message || r.error),
+      );
+      if (
+        typeof r.repair === "string" &&
+        /^opencode-repair:[a-f0-9]{20}$/.test(r.repair)
+      ) {
+        repairMode = r.repair;
+        repair.hidden = false;
+      }
+    } catch (e) {
+      if (generation === connectionGeneration)
+        liveText($("snippet"), () => diagnostic(e));
     } finally {
-      $(button).disabled = false;
+      if (generation === connectionGeneration)
+        for (const id of connectionButtons) $(id).disabled = false;
     }
   };
 $("exportGame").onclick = () => {
-  $("result").textContent = "";
+  liveText($("result"), () => "");
   $("publish").showModal();
 };
 for (const target of ["web", "win"])
   $(target).onclick = async () => {
-    $("result").textContent = "Building…";
+    liveText($("result"), () => t("Building…"));
     $("web").disabled = $("win").disabled = true;
     try {
       const r = await call("export", target);
-      $("result").textContent = r.error || r.entry || "Cancelled";
+      liveText($("result"), () =>
+        r.error ? diagnostic(r.error) : r.entry || t("Cancelled"),
+      );
     } finally {
       $("web").disabled = $("win").disabled = false;
     }
   };
 
-$("task").onchange = () => {
+const refreshTask = () => {
   const design = $("task").value === "game";
-  $("prompt").placeholder = design
-    ? "Describe a collection game"
-    : "Describe an edit or ask a question";
-  $("sharing").textContent = design ? "Shares prompt" : "Shares scene + prompt";
+  $("prompt").placeholder = t(
+    design
+      ? "Describe a collection game"
+      : "Describe an edit or ask a question",
+  );
+  $("sharing").textContent = t(
+    design ? "Shares prompt" : "Shares scene + prompt",
+  );
 };
+
+$("task").onchange = refreshTask;
+onLanguageChange(refreshTask);
+refreshTask();
 
 $("discard").onclick = () => {
   $("discard").hidden = $("apply").hidden = $("plan").hidden = true;
-  $("reply").textContent = "Plan dismissed. No changes applied.";
+  activeReply = () => t("Plan dismissed. No changes applied.");
+  liveText($("reply"), activeReply);
+  revealLatestAgentReply();
 };

@@ -19,11 +19,25 @@ const { chromium } = require("playwright");
     page.on("pageerror", (e) => errors.push(e.message));
     await page.route("http://tersivo.test/**", (route) => {
       const file = new URL(route.request().url()).pathname;
-      if (file !== "/index.html" && file !== "/out/view.js")
+      if (
+        ![
+          "/index.html",
+          "/out/view.js",
+          "/out/view.css",
+          "/out/logo.png",
+        ].includes(file) ||
+        !fs.existsSync(path.join(__dirname, file.slice(1)))
+      )
         return route.fulfill({ status: 404, body: "" });
       return route.fulfill({
         body: fs.readFileSync(path.join(__dirname, file.slice(1))),
-        contentType: file.endsWith(".js") ? "text/javascript" : "text/html",
+        contentType: file.endsWith(".js")
+          ? "text/javascript"
+          : file.endsWith(".css")
+            ? "text/css"
+            : file.endsWith(".png")
+              ? "image/png"
+              : "text/html",
       });
     });
     await page.addInitScript(() => {
@@ -64,6 +78,34 @@ const { chromium } = require("playwright");
         return clear.apply(this, args);
       };
       window.call = async (op, a) => {
+        if (op === "ask")
+          return {
+            message: "Cube",
+            repaired: true,
+            actions: [{ op: "create", kind: "Sphere" }],
+          };
+        if (op === "apply") return { ok: true };
+        if (op === "mcpEvidence") return { external: [] };
+        if (op === "connect") {
+          window.connectCalls = [...(window.connectCalls || []), a];
+          if (a === "test") return { code: "bridge", count: 12 };
+          if (a === "opencode")
+            return {
+              code: "stale",
+              repair: "opencode-repair:00112233445566778899",
+              message:
+                "An older Tersivo bridge entry was found. Nothing changed. Use Repair to replace only this entry.",
+            };
+          return {
+            code: "repaired",
+            message:
+              "Repaired the Tersivo entry. Restart your client and request scene_query to verify it.",
+          };
+        }
+        if (op === "uiLanguage") {
+          window.nativeLanguage = a;
+          return { ok: true };
+        }
         if (op === "key") return { saved: false };
         if (op === "report") {
           throw Error(String(a));
@@ -166,6 +208,104 @@ const { chromium } = require("playwright");
     await page.click("#exportGame");
     assert.equal(await page.locator("#win").isVisible(), false);
     assert(await page.locator("#web").isVisible());
+    await page.keyboard.press("Escape");
+    const switchTo = async (choice) => {
+      await page.click("#current");
+      await page.selectOption("#language", choice);
+      await page.waitForFunction(
+        (lang) =>
+          document.documentElement.lang === lang &&
+          window.nativeLanguage === lang,
+        choice,
+      );
+      await page.keyboard.press("Escape");
+    };
+    await switchTo("ru");
+    assert.equal(await page.locator("#save").innerText(), "Сохранить");
+    assert.equal(await page.locator("#kind option:checked").innerText(), "Куб");
+    assert.equal(await page.locator("#kind").inputValue(), "Cube");
+    assert.match(await page.locator("#tree").innerText(), /Sun/); // author-owned name
+    assert.match(await page.locator("#fields").innerText(), /Положение/);
+    assert.equal(
+      await page.locator("#repairOnce").locator("..").getAttribute("title"),
+      "Если план не прошёл проверку, отправить модели ещё один запрос с описанием ошибки. Это расходует квоту провайдера.",
+    );
+    assert.match(
+      await page.locator("#trigger-panel > summary").innerText(),
+      /Игровой триггер/,
+    );
+    assert.equal(
+      await page.locator("#library button").first().innerText(),
+      "Куб",
+    );
+    await page.selectOption("#task", "game");
+    assert.equal(
+      await page.locator("#prompt").getAttribute("placeholder"),
+      "Опишите игру со сбором предметов",
+    );
+    await page.fill("#prompt", "Open");
+    await page.click("#ask");
+    await page.waitForFunction(() =>
+      document.getElementById("reply").textContent.includes("повторной"),
+    );
+    assert.match(await page.locator("#reply").innerText(), /^Cube\n/); // raw answer, even if it matches a dictionary key
+    assert.equal(await page.locator("#question").innerText(), "Open");
+    assert.match(await page.locator("#summary").innerText(), /действия \(1\)/);
+    await page.click("#mcp");
+    assert.equal(
+      await page.locator("#bridge h2").innerText(),
+      "Подключить MCP",
+    );
+    assert.match(await page.locator("#snippet").innerText(), /клиенты/);
+    await page.click("#test");
+    await page.waitForFunction(() =>
+      document.querySelector("#snippet").textContent.includes("Самопроверка"),
+    );
+    assert.match(await page.locator("#snippet").innerText(), /12/);
+    await page.click("#opencode");
+    await page.waitForSelector("#mcpRepair:visible");
+    assert.equal(
+      await page.locator("#mcpRepair").innerText(),
+      "Исправить запись Tersivo",
+    );
+    assert.deepEqual(await page.evaluate(() => window.connectCalls), [
+      "test",
+      "opencode",
+    ]); // no automatic config writes
+    await page.click("#mcpRepair");
+    await page.waitForFunction(() =>
+      document.querySelector("#snippet").textContent.includes("исправлена"),
+    );
+    assert.equal(await page.locator("#mcpRepair").isVisible(), false);
+    assert.deepEqual(await page.evaluate(() => window.connectCalls), [
+      "test",
+      "opencode",
+      "opencode-repair:00112233445566778899",
+    ]);
+
+    await page.keyboard.press("Escape");
+    await page.click("#play");
+    await page.waitForFunction(() =>
+      document.getElementById("mode").textContent.includes("кадр"),
+    );
+    assert.match(await page.locator("#hud").innerText(), /Find the key/);
+    await page.click("#stop");
+    await switchTo("en");
+    assert.equal(await page.locator("#save").innerText(), "Save");
+    assert.match(await page.locator("#reply").innerText(), /^Cube\nCorrected/);
+    assert.equal(await page.locator("#kind").inputValue(), "Cube");
+    await switchTo("ru");
+    await page.reload();
+    await page.waitForSelector("#tree button");
+    assert.equal(await page.locator("#save").innerText(), "Сохранить");
+    assert.equal(
+      await page.locator("#current").getAttribute("title"),
+      "Настройки подключения",
+    );
+    await switchTo("en");
+    await page.reload();
+    await page.waitForSelector("#tree button");
+    assert.equal(await page.locator("#save").innerText(), "Save");
     assert.deepEqual(errors, []);
     console.log(
       "PASS actual editor renderer: selection, transform, orbit, play, objective HUD, stop, Linux export options. Idle probe delta:",

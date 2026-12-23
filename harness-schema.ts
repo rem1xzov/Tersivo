@@ -55,6 +55,13 @@ export const playtestShape = {
       result: z.enum(["running", "win", "lose"]).optional(),
       minScore: z.number().int().min(0).max(2000).optional(),
       flag: z.string().min(1).max(64).optional(),
+      meter: z
+        .object({
+          key: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,31}$/),
+          value: z.number().int().min(0).max(9999),
+        })
+        .strict()
+        .optional(),
     })
     .strict()
     .optional(),
@@ -70,5 +77,5 @@ export const extraDescriptions = {
   apply_batch:
     "Apply 1–25 create/set/delete actions as a single undo in Edit mode. Read revision via scene_query first. Stale revision or any invalid edit leaves the scene unchanged. Each result includes the affected id. IDs in actions refer to existing entities.",
   playtest:
-    "Simulate input on an isolated copy of the current edit scene at 60 ticks/second (max 240 ticks). Returns observed outcome, score, position and checks. Optionally require result, minScore or flag. The live world and history are untouched. For deterministic scripts only, repeated inputs should match.",
+    "Simulate input on an isolated copy of the current edit scene at 60 ticks/second (max 240 ticks). Returns observed outcome, score, position and checks. Optionally require result, minScore, flag or exact meter {key,value}. Returns current meters and countdown. The live world and history are untouched. For deterministic scripts only, repeated inputs should match.",
 };

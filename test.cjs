@@ -21,6 +21,11 @@ async function test() {
     const page = await app.firstWindow();
     page.on("pageerror", console.error);
     await page.waitForSelector("#tree button", { timeout: 8000 });
+    if (process.env.TERSIVO_EXE) {
+      const updates = await page.evaluate(() => window.call("updater","status"));
+      assert.equal(updates.mode, process.platform === "win32" ? "native" : "manual");
+    }
+    await require("./native-locale-test.cjs")(app, page);
     await app.evaluate(({ dialog }, f) => {
       dialog.showSaveDialogSync = () => f;
       dialog.showOpenDialogSync = () => [f];

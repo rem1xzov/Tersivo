@@ -1,3 +1,4 @@
+import { validateDoor } from "./components";
 import { props } from "./props";
 import { Game } from "./simulation";
 import { compile } from "./compile";
@@ -66,6 +67,7 @@ export class Scene {
     this.registry.delete();
   }
   validate(id, o, items = this.items) {
+    validateDoor(o);
     if (
       o.trigger &&
       (o.parent ||

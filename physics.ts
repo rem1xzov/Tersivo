@@ -30,6 +30,13 @@ export class Physics {
       this.world.addBody(body);
     }
   }
+  remove(id: number) {
+    const body = this.bodies.get(id);
+    if (body) {
+      this.world.removeBody(body);
+      this.bodies.delete(id);
+    }
+  }
   step(dt, set) {
     this.world.step(1 / 120, dt, 12);
     for (const [id, b] of this.bodies)

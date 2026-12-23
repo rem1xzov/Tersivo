@@ -86,6 +86,7 @@ export class Game {
       total: this.total,
       result: this.result,
       flags: [...this.triggers.flags],
+      ...this.triggers.resources.status(),
       objective: this.triggers.objective,
       hidden: [...this.hidden],
       player: this.player?.id,
@@ -166,7 +167,11 @@ export class Game {
         }
       }
     }
-    const triggerOutcome = this.triggers.step(player);
+    const triggerOutcome = this.triggers.step(player, dt);
+    this.triggers.resources.open(this.triggers.flags, (id) => {
+      this.hidden.add(id);
+      this.physics.remove(id);
+    });
     // Loss (including the existing fall/hazard rules) wins any same-tick tie.
     if (player?.p[1] < -6 || triggerOutcome === "lose")
       this.result = "Game over";
@@ -175,12 +180,13 @@ export class Game {
       this.result = "You win";
   }
 }
-export function hud(status) {
+export function hud(status, translate = (text: string) => text) {
   return [
-    status.player ? "WASD · Space to jump" : "",
+    status.player ? translate("WASD · Space to jump") : "",
     status.total ? status.score + " / " + status.total : "",
+    ...(status.readouts || []),
     status.objective,
-    status.result,
+    translate(status.result || ""),
   ]
     .filter(Boolean)
     .join("     ");

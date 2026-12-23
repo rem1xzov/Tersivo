@@ -1,6 +1,6 @@
 {
   "name": "tersivo",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "Build worlds. Bring your own AI.",
   "main": "out/main.js",
   "scripts": {
@@ -11,8 +11,8 @@
     "test:game": "node game-test.cjs",
     "pack:linux": "electron-builder --linux AppImage tar.gz --x64 --publish never",
     "test:platform": "node --test platform-test.cjs",
-    "test:core": "node gameplay-test.cjs && node harness-test.cjs && node --test viewport-cache.test.mjs && npm run test:platform",
-    "test:viewport": "node viewport-test.cjs"
+    "test:core": "node gameplay-test.cjs && node harness-test.cjs && node --test viewport-cache.test.mjs && npm run test:platform && node components-test.cjs && node --test updates.test.cjs mcp-client-test.cjs tools/verify-release.test.cjs && node tools/update-feed-smoke.cjs",
+    "test:viewport": "node viewport-test.cjs && node tools/update-ui-smoke.cjs && node components-panel-test.cjs"
   },
   "keywords": [],
   "author": "Tersivo contributors",
@@ -51,6 +51,10 @@
       {
         "from": "samples/Keygate.tersivo",
         "to": "samples/Keygate.tersivo"
+      },
+      {
+        "from": "samples/BatteryVault.tersivo",
+        "to": "samples/BatteryVault.tersivo"
       }
     ],
     "asarUnpack": [

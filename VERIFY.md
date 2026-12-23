@@ -1,3 +1,9 @@
+# Tersivo 0.0.6 verification
+
+- Linux developer checks used the unchanged public Estella commit `abb658683ac4c51c2e27b3647b847e263953526b`, a freshly built TypeScript SDK, and the stripped WASM from the checksum-verified official 0.0.5 archive (WASM SHA-256 `6f6dfdaa02c1d6a2a0a93a1c47f9d290fbae610329c3bfb95498c220a655ca8e`). Desktop CI independently recompiles the C++ core from source before packaging Windows and Linux.
+- In the actual Chromium-rendered workbench, both English and Russian were checked at 1440 × 900 and 940 × 600. Unit tests cover precise error/repair states, not connection claims for proprietary agents. Native gates exercise real MCP via a separate stdio process, Windows updater download integrity (without installing the test binary), and a packaged UI in both operating systems. See the [release workflow](.github/workflows/desktop-preview.yml) for the commands.
+- Real local-model check: Qwen2.5-0.5B-Instruct on CPU via llama.cpp, one prompt in Russian, no subscription or paid API. The actual editor displayed the model response and proposed 11 actions; applying the plan created 11 entities in the actual WASM scene. The screenshots were captured from the Chromium-rendered workbench with a local IPC adapter into the production handlers, **not** from a native desktop window. The model answered in English and the resulting scene contained two hazards although the user asked for one. The example demonstrates a real response and executable plan, not perfect instruction following.
+
 # Tersivo 0.0.5 verification
 
 - Built the SDK from the pinned public engine submodule and its C++ WASM in Release mode on x86-64 Linux. The build finished all 111 Ninja steps without the private editor or Spine. The combined editor, MCP and player bundles passed the build.

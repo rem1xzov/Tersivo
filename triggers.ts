@@ -1,3 +1,4 @@
+import { Resources, type Meter, type Clock } from "./components";
 // States belong to one Game instance, not to the editable scene or project file.
 type Rule = {
   when: "enter" | "leave";
@@ -7,6 +8,8 @@ type Rule = {
   message?: string;
   finish?: "win" | "lose";
   once?: boolean;
+  meter?: Meter;
+  clock?: Clock;
 };
 type Zone = {
   id: number;
@@ -21,8 +24,10 @@ export class Triggers {
   objective = "";
   private inside = new Set<number>();
   private spent = new Set<number>();
+  resources: Resources;
   private zones: Zone[];
   constructor(rows: any[]) {
+    this.resources = new Resources(rows);
     this.zones = rows.filter((o) => o.trigger).sort((a, b) => a.id - b.id);
     for (const z of this.zones)
       if (
@@ -32,7 +37,8 @@ export class Triggers {
       )
         throw Error("A gameplay trigger needs a non-player root mesh");
   }
-  step(player?: { p: number[] }) {
+  step(player?: { p: number[] }, dt = 0) {
+    if (this.resources.begin(dt)) return "lose";
     if (!player || !this.zones.length) return;
     let outcome: Rule["finish"];
     // Read flags from the start of the tick. Coincident triggers therefore
@@ -51,14 +57,17 @@ export class Triggers {
       else this.inside.delete(z.id);
       if (
         t.when !== (now ? "enter" : "leave") ||
-        (t.require && !this.flags.has(t.require))
+        (t.require && !this.flags.has(t.require)) ||
+        !this.resources.use(t.meter)
       )
         continue;
+      this.resources.start(t.clock);
       if (t.once !== false) this.spent.add(z.id);
       if (t.set) add.push(t.set);
       if (t.message) this.objective = t.message;
       if (t.finish && outcome !== "lose") outcome = t.finish;
     }
+    this.resources.finish();
     for (const flag of add) this.flags.add(flag);
     return outcome;
   }

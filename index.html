@@ -1,671 +1,10 @@
 <!doctype html><meta charset="utf-8" /><meta
   http-equiv="Content-Security-Policy"
   content="default-src 'self';img-src 'self' data: blob:;connect-src 'self' data: blob:;style-src 'self' 'unsafe-inline'"
-/><title>Tersivo 0.0.5</title>
-<style>
-  :root {
-    color-scheme: dark;
-    scrollbar-color: #555d65 #20242b;
-    scrollbar-width: thin;
-  }
-  * {
-    scrollbar-width: thin;
-  }
-  * {
-    box-sizing: border-box;
-  }
-  body {
-    display: grid;
-    grid-template: 54px minmax(0, 1fr) 159px/214px minmax(0, 1fr) 320px;
-    gap: 1px;
-    background: #101217;
-    color: #dee3eb;
-    font: 13px "Segoe UI";
-    margin: 0;
-    height: 100vh;
-  }
-  aside,
-  footer,
-  nav {
-    background: #20242b;
-    overflow: auto;
-  }
-  header,
-  nav,
-  summary {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0 12px;
-  }
-  nav,
-  summary {
-    height: 44px;
-  }
-  header {
-    grid-column: 1/-1;
-    background: #191c22;
-    border-bottom: 1px solid #393d46;
-  }
-  strong {
-    font-size: 20px;
-    letter-spacing: -0.7px;
-    margin: 0 18px 0 5px;
-  }
-  i,
-  #native {
-    color: #8fddc8;
-  }
-  #project {
-    margin: auto;
-    color: #b1bac8;
-  }
-  button,
-  select,
-  input,
-  textarea {
-    border: 1px solid transparent;
-    background: #333944;
-    font: inherit;
-    color: inherit;
-    padding: 6px 10px;
-    border-radius: 4px;
-  }
-  button:hover {
-    background: #485364;
-  }
-  button:disabled {
-    opacity: 0.38;
-  }
-  button.active,
-  #ask,
-  #apply,
-  #connect,
-  #play {
-    background: #90ddc9;
-    color: #122920;
-    font-weight: 600;
-  }
-  #tree button {
-    padding: 9px 18px;
-    text-align: left;
-    width: 100%;
-    border-radius: 0;
-    background: none;
-  }
-  #tree button:hover {
-    background: #303741;
-  }
-  #tree b {
-    display: inline-block;
-    width: 25px;
-    font-size: 16px;
-    color: #a6c1cc;
-  }
-  #tree .active {
-    color: #dcfff8;
-    box-shadow: inset 3px 0 #83d6be;
-    background: #324e50;
-  }
-  h3 {
-    background: #282d36;
-    font-weight: 600;
-    letter-spacing: 0.25px;
-    font-size: 13px;
-    margin: 0;
-    padding: 12px 15px;
-    border-bottom: 1px solid #373c45;
-  }
-  summary,
-  small {
-    font-size: 12px;
-    color: #aab4c3;
-  }
-  main {
-    display: grid;
-    grid-template-rows: 44px 1fr;
-  }
-  #port {
-    position: relative;
-    overflow: hidden;
-  }
-  canvas {
-    position: absolute;
-    width: 100%;
-    height: 100%;
-  }
-  #hint {
-    position: absolute;
-    bottom: 14px;
-    left: 14px;
-    background: #22262cc9;
-    padding: 6px 10px;
-    border-radius: 4px;
-    pointer-events: none;
-    color: #c3ccd9;
-    font-size: 12px;
-  }
-  #left,
-  #right {
-    display: flex;
-    flex-direction: column;
-  }
-  #tools {
-    margin-top: auto;
-    padding: 14px;
-    border-top: 1px solid #383d47;
-    line-height: 2;
-    color: #afb9c9;
-  }
-  #right {
-    grid-row: 2/4;
-    grid-column: 3;
-  }
-  footer {
-    grid-column: 1/3;
-  }
-  #apply:not([hidden]) ~ small {
-    display: none;
-  }
-
-  pre {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    font: 12px/1.5 Consolas;
-    margin: 12px 16px;
-    color: #efbc91;
-  }
-  section {
-    padding: 15px;
-  }
-  label {
-    display: block;
-    color: #aeb8c7;
-    margin: 13px 0 6px;
-  }
-  article {
-    display: flex;
-    gap: 9px;
-  }
-  article span {
-    min-width: 0;
-    color: #ee938c;
-    font: 11px Consolas;
-  }
-  article span:nth-child(2) {
-    color: #90d3a9;
-  }
-  article span:last-child {
-    color: #90bbff;
-  }
-  article input {
-    width: 100%;
-    margin-top: 4px;
-    background: #171a1f;
-    padding: 7px;
-  }
-  #title {
-    font-size: 16px;
-    font-weight: 600;
-  }
-  #agent {
-    margin-top: auto;
-    border-top: 1px solid #12141b;
-  }
-  #current {
-    float: right;
-    max-width: 150px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    margin-top: -5px;
-    padding: 4px 8px;
-    color: #a7e4d7;
-  }
-  #reply {
-    color: #cdd4dd;
-    max-height: 160px;
-    overflow: auto;
-    margin: 0 0 12px;
-    font: 13px/1.5 "Segoe UI";
-  }
-  textarea,
-  dialog {
-    background: #191d24;
-    border: 1px solid #444a56;
-    border-radius: 6px;
-    color: #e3e7ed;
-    font: inherit;
-    padding: 12px;
-  }
-  textarea {
-    width: 100%;
-    resize: vertical;
-    min-height: 65px;
-    margin-bottom: 8px;
-  }
-  dialog {
-    width: 510px;
-    padding: 22px;
-  }
-  dialog::backdrop {
-    background: #06090e99;
-  }
-  dialog select,
-  dialog input {
-    width: 100%;
-    padding: 8px;
-  }
-  dialog form {
-    float: right;
-  }
-  dialog h2 {
-    margin-top: 6px;
-  }
-  #status {
-    color: #99cebf;
-  }
-  #snippet {
-    max-height: 55vh;
-    overflow: auto;
-    color: #c5d0dc;
-  }
-  #remove {
-    margin-top: 14px;
-  }
-  #native,
-  #mode {
-    font-size: 12px;
-  }
-  #reset {
-    margin-left: auto;
-  }
-  #mode {
-    margin-right: auto;
-  }
-  nav button {
-    white-space: nowrap;
-  }
-  #ask {
-    float: right;
-  }
-  #agent section:after {
-    content: "";
-    display: block;
-    clear: both;
-  }
-  @media (max-width: 1120px) {
-    body {
-      grid-template-columns: 182px 1fr 248px;
-    }
-    #mode {
-      display: none;
-    }
-    nav {
-      gap: 3px;
-      padding: 0 6px;
-    }
-    nav button {
-      padding: 6px;
-    }
-    strong {
-      margin-right: 4px;
-    }
-  }
-
-  strong {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  #import {
-    margin: 0 10px 6px;
-    padding: 8px;
-  }
-  #tree button {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  #left > * {
-    flex-shrink: 0;
-  }
-  #right > section {
-    overflow: auto;
-    min-height: 180px;
-    flex: 1;
-  }
-  #agent {
-    flex-shrink: 0;
-  }
-  #extra label:has(> input),
-  #extra label:has(> select) {
-    display: grid;
-    grid-template-columns: 85px 1fr;
-    align-items: center;
-    margin: 6px 0;
-  }
-  #extra input,
-  #extra select {
-    min-width: 0;
-    width: 100%;
-    padding: 5px 7px;
-    background: #171b20;
-  }
-  #extra input[type="color"] {
-    height: 28px;
-    padding: 2px;
-  }
-  #surface {
-    margin-top: 16px;
-    padding-top: 8px;
-    border-top: 1px solid #424852;
-  }
-  #load {
-    margin-left: 85px;
-  }
-  #title {
-    margin-bottom: 12px;
-  }
-  #agent section {
-    padding: 10px 14px;
-  }
-  #agent textarea {
-    min-height: 52px;
-    height: 58px;
-  }
-  #reply {
-    max-height: 105px;
-  }
-  #tools {
-    line-height: 1.75;
-  }
-  @media (max-width: 1050px) {
-    header {
-      gap: 3px;
-    }
-    header button {
-      padding: 5px;
-    }
-    #project {
-      max-width: 90px;
-      overflow: hidden;
-    }
-  }
-  button,
-  button:focus,
-  button:active {
-    outline: none;
-    border: none;
-    box-shadow: none;
-  }
-  button:focus-visible {
-    background: #46556a;
-    color: white;
-    text-decoration: underline;
-  }
-  button {
-    vertical-align: middle;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  button:disabled {
-    cursor: default;
-  }
-  button svg,
-  #tree svg {
-    width: 15px;
-    height: 15px;
-    vertical-align: -3px;
-    margin-right: 6px;
-    stroke-width: 1.75;
-  }
-  #tree svg {
-    color: #8ed9c6;
-    margin-right: 10px;
-  }
-  .line {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
-  }
-  footer .line {
-    border-bottom: 1px solid #353d49;
-    padding: 5px 12px;
-  }
-  footer .line button {
-    background: transparent;
-    color: #aab8c7;
-  }
-  footer .line .selected {
-    color: #9ce2cf;
-    background: #303e45;
-  }
-  #assetHelp {
-    font-size: 12px;
-    color: #99a7b6;
-    margin-left: auto;
-  }
-  #library {
-    display: flex;
-    gap: 9px;
-    overflow: auto;
-    padding: 10px 14px;
-  }
-  #library[hidden] {
-    display: none;
-  }
-  #library button {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 7px;
-    background: #282e37;
-    width: 94px;
-    flex-shrink: 0;
-    overflow: hidden;
-    font-size: 12px;
-    color: #d9e2ec;
-    padding: 9px;
-  }
-  #library img,
-  #library svg {
-    width: 42px;
-    height: 42px;
-    object-fit: contain;
-    stroke-width: 1.25;
-    color: #a2cbda;
-    margin: 0;
-  }
-  #library button:hover {
-    background: #3b4a57;
-  }
-  #library span {
-    max-width: 100%;
-    text-overflow: ellipsis;
-    overflow: hidden;
-  }
-  #agent section {
-    padding: 10px 14px;
-  }
-  #agent h3 {
-    height: 44px;
-  }
-  #agent #reply,
-  #question {
-    max-height: 106px;
-    overflow: auto;
-    line-height: 1.42;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    font: 13px/1.45 "Segoe UI";
-    margin: 0 0 8px;
-  }
-  #question {
-    color: #a7e6d2;
-    padding-left: 9px;
-    border-left: 2px solid #609e98;
-    max-height: 56px;
-  }
-  #agent details {
-    margin-bottom: 8px;
-  }
-  #summary {
-    height: 25px;
-    cursor: pointer;
-    color: #a6cde9;
-    padding: 0;
-  }
-  #actions {
-    font-size: 11px;
-    margin: 6px 0;
-    max-height: 90px;
-    overflow: auto;
-  }
-  #agent {
-    max-height: 57%;
-    overflow: auto;
-  }
-  #current {
-    max-width: 165px;
-  }
-  #code {
-    width: min(640px, 85vw);
-  }
-  #source {
-    font: 14px/1.6 Consolas;
-    height: 260px;
-    background: #111720;
-  }
-  #hud {
-    position: absolute;
-    top: 15px;
-    left: 15px;
-    pointer-events: none;
-    color: white;
-    background: #162631cc;
-    padding: 8px;
-    white-space: pre;
-  }
-  #hud:empty {
-    display: none;
-  }
-  #editScript {
-    margin-top: 8px;
-  }
-  #project {
-    max-width: 18vw;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  @media (max-width: 1210px) {
-    header button svg,
-    main nav button svg {
-      display: none;
-    }
-    header button {
-      padding: 6px;
-    }
-    #project {
-      max-width: 80px;
-    }
-  }
-  @media (max-width: 1020px) {
-    #project {
-      display: none;
-    }
-    #mcp {
-      margin-left: auto;
-    }
-    #right {
-      min-width: 0;
-    }
-    #current {
-      max-width: 120px;
-    }
-  }
-  #consoleTab.error {
-    color: #ff997f;
-  }
-  #tree button.active {
-    box-shadow: none;
-  }
-  #hint {
-    white-space: nowrap;
-  }
-  #agent button svg {
-    width: 13px;
-    height: 13px;
-  }
-  #task {
-    margin: 0 0 9px;
-    width: 100%;
-    padding: 5px 8px;
-  }
-  #speedLabel[hidden] {
-    display: none !important;
-  }
-  #agent button#apply {
-    font-size: 12px;
-  }
-  #apply:not([hidden]) ~ small {
-    display: none !important;
-  }
-  #agent #reply {
-    white-space: pre-wrap;
-  }
-  #agent:has(#apply:not([hidden])) textarea {
-    display: none;
-  }
-  #agent:has(#apply:not([hidden])) #ask {
-    display: none;
-  }
-  #agent:has(#apply:not([hidden])) #task {
-    display: none;
-  }
-  #agent #summary {
-    color: #92d8c6;
-  }
-  #hud,
-  #hint {
-    z-index: 2;
-  }
-  #question {
-    max-height: 86px;
-  }
-  #agent section {
-    padding: 10px 14px 14px;
-  }
-  #summary {
-    display: list-item;
-    padding-left: 4px;
-  }
-  #snippet {
-    color: #8fddc8;
-  }
-  #tree button.active {
-    background: #324e50;
-    color: #defaf4;
-  }
-  #tree button:focus-visible {
-    background: #40595c;
-  }
-  #task {
-    cursor: pointer;
-  }
-  @media (max-width: 1300px) {
-    header button svg {
-      display: none;
-    }
-    header strong {
-      margin-right: 4px;
-    }
-  }
-</style>
+/><title>Tersivo 0.0.6</title>
+<link rel="stylesheet" href="out/view.css" />
 <header>
-  <strong><img width="31" height="31" src="out/logo.png" /> Tersivo</strong
+  <strong><img width="28" height="28" alt="" src="out/logo.png" /> Tersivo</strong
   ><button id="new">New</button><button id="open">Open</button
   ><button id="save">Save</button><button id="undo">Undo</button
   ><button id="redo">Redo</button> <button id="exportGame">Export</button>
@@ -690,10 +29,18 @@
   <div id="tree"></div>
   <div id="tools">
     <div id="native"></div>
-    W　Move<br />E　Rotate<br />R　Scale<br />F　Focus selection
+    <div class="shortcuts">
+      <span><kbd>W</kbd> Move</span><span><kbd>E</kbd> Rotate</span>
+      <span><kbd>R</kbd> Scale</span><span><kbd>F</kbd> Focus selection</span>
+    </div>
   </div>
 </aside>
 <main>
+  <aside id="updateBar" hidden>
+    <span id="updateStatus" role="status" aria-live="polite"></span>
+    <progress id="updateProgress" aria-labelledby="updateStatus" max="100" hidden></progress>
+    <button id="updateAction" type="button" hidden></button>
+  </aside>
   <nav>
     <span id="mode"></span><button id="translate" class="active">Move</button
     ><button id="rotate">Rotate</button><button id="scale">Scale</button
@@ -723,8 +70,9 @@
         >Speed<input id="speed" type="number" step=".1" min=".1" max="25"
       /></label>
       <button id="editScript">TypeScript</button>
-      <div id="fields"></div>
+      <div id="fields"><h4>Transform</h4></div>
       <div id="surface">
+        <h4>Appearance</h4>
         <label>Color<input type="color" id="color" /></label>
         <div id="materials">
           <label
@@ -785,35 +133,42 @@
     </div>
     <button id="remove">Delete object</button>
   </section>
+</aside>
   <div id="agent">
-    <h3>Scene agent<button id="current" title="Provider settings"></button></h3>
-    <section>
+    <h3>Scene agent<button type="button" id="expandAgent" title="Expand agent panel" aria-label="Expand agent panel" aria-pressed="false" aria-controls="agentContent"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"/></svg></button><button id="current" title="Provider settings"></button></h3>
+    <section id="agentContent">
+      <div class="agent-options">
       <select id="task">
         <option value="edit">Edit scene</option>
         <option value="game">Generate game</option>
       </select>
       <label title="If the plan is invalid, send one more model request with the diagnostic. Uses your provider quota."><input type="checkbox" id="repairOnce"> Retry invalid plan once</label>
-      <div id="question" hidden></div>
-      <pre id="reply">Ask for a game or describe a scene edit.</pre>
+      </div>
+      <div id="agentThread" role="region" aria-label="Agent conversation" tabindex="0">
+      <details id="agentRequest" open><summary>Your request</summary><div id="question" hidden></div></details>
+      <pre id="reply" role="status" aria-live="polite">Ask for a game or describe a scene edit.</pre>
       <details id="plan" hidden>
         <summary id="summary"></summary>
         <pre id="actions"></pre>
       </details>
+      </div>
       <textarea
         id="prompt"
         rows="3"
         placeholder="Make a game about collecting crystals"
       ></textarea>
+      <div class="agent-footer">
       <button id="discard" hidden>Dismiss</button
       ><button id="apply" hidden>Apply plan</button
       ><button id="ask">Send</button
-      ><small id="sharing">Shares scene + prompt</small>
+      ><small id="sharing">Shares scene + prompt</small></div>
     </section>
   </div>
-</aside>
 <dialog id="settings">
   <form method="dialog"><button>Close</button></form>
   <h2>Model connection</h2>
+  <label for="language">Interface language</label>
+  <select id="language"><option value="en" lang="en">English</option><option value="ru" lang="ru">Русский</option></select>
   <label>Provider · use the endpoint and model for your region</label
   ><select id="provider"></select>
   <label>API format</label
@@ -822,8 +177,8 @@
     <option>Responses</option>
     <option value="Anthropic">Anthropic Messages</option>
   </select>
-  <label>Full endpoint URL · only use trusted servers</label><input id="url" />
-  <label>Model ID</label><input id="model" />
+  <label for="url">Full endpoint URL · only use trusted servers</label><input id="url" />
+  <label for="model">Model ID</label><input id="model" />
   <label>API key · optional for local servers</label
   ><input
     type="password"
@@ -832,6 +187,7 @@
     placeholder="Leave empty to keep the saved key"
   />
   <p id="status"></p>
+  <button id="updateCheck" type="button">Check for updates</button>
   <button id="forget">Forget key</button>
   <button id="connect">Save settings</button>
 </dialog>

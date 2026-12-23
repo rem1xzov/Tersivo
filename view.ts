@@ -1,3 +1,12 @@
+import "./editor.css";
+import {
+  diagnostic,
+  liveText,
+  localizeStatic,
+  onLanguageChange,
+  t,
+} from "./i18n";
+import { renderUpdater } from "./updater-renderer";
 import {
   createElement as icon,
   Box,
@@ -63,8 +72,8 @@ port.append(renderer.domElement);
 renderer.setPixelRatio(Math.min(2, devicePixelRatio));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFShadowMap;
-scene.background = new T.Color(0x353c47);
-const grid = new T.GridHelper(60, 60, 0x758594, 0x505864);
+scene.background = new T.Color(0x30363c);
+const grid = new T.GridHelper(60, 60, 0x617078, 0x464e54);
 grid.position.y = 0.005;
 scene.add(grid, new T.HemisphereLight(0xfffaff, 0xb0c4ef, 1.35));
 const orbit = new OrbitControls(camera, renderer.domElement);
@@ -157,6 +166,12 @@ for (const [key, name] of Object.entries({
       edit("set", { id: selected, [key]: v });
     };
 }
+localizeStatic($("fields"));
+onLanguageChange(() => {
+  librarySig = treeSig = "";
+  metadataDirty = selectionDirty = true;
+  if (state) refresh();
+});
 function refresh() {
   const { objects, playing } = state;
   if (dragging && !playing) {
@@ -169,21 +184,25 @@ function refresh() {
       selectionDirty = true;
     }
   }
-  if (playing) $("hint").textContent = "WASD · Move    Space · Jump";
+  if (playing) $("hint").textContent = t("WASD · Move    Space · Jump");
   else
-    $("hint").textContent = "Drag to orbit · Right drag to pan · Wheel to zoom";
+    $("hint").textContent = t(
+      "Drag to orbit · Right drag to pan · Wheel to zoom",
+    );
   const status = state.game;
   $("hud").textContent = status
     ? [
         status.total ? status.score + " / " + status.total : "",
+        ...(status.readouts || []),
         status.objective,
-        status.result,
+        t(status.result || ""),
       ]
         .filter(Boolean)
         .join("    ")
     : "";
   $("exportGame").disabled = playing;
-  $("native").textContent = "C++ / WASM    ·    " + state.count + " entities";
+  $("native").textContent =
+    "C++ / WASM    ·    " + t("Entities: {count}", { count: state.count });
   $("undo").disabled = playing || !state.undo;
   $("redo").disabled = playing || !state.redo;
   $("remove").disabled = playing || !selected;
@@ -204,7 +223,7 @@ function refresh() {
     const assetSig = JSON.stringify(state.assets);
     if (assetSig !== librarySig || modeChanged) renderLibrary();
     if (assetSig !== librarySig) {
-      $("texture").replaceChildren(new Option("Default", ""));
+      $("texture").replaceChildren(new Option(t("Default"), ""));
       for (const a of state.assets)
         if (a.type === "Texture") $("texture").add(new Option(a.name, a.id));
       librarySig = assetSig;
@@ -224,7 +243,13 @@ function refresh() {
       function branch(id, depth) {
         for (const o of children.get(id) || []) {
           const b = document.createElement("button");
-          b.append(icon(icons[o.kind]), (o.name || o.kind) + "  " + o.id);
+          const name = document.createElement("span"),
+            id = document.createElement("small");
+          name.className = "tree-name";
+          name.textContent = o.name || t(o.kind);
+          id.className = "tree-id";
+          id.textContent = "#" + o.id;
+          b.append(icon(icons[o.kind]), name, id);
           b.style.paddingLeft = 14 + depth * 14 + "px";
           b.onclick = () => selectId(o.id);
           treeButtons.set(o.id, b);
@@ -239,10 +264,12 @@ function refresh() {
       treeButtons.get(oldSelected)?.classList.remove("active");
       treeButtons.get(selected)?.classList.add("active");
       const fragment = document.createDocumentFragment();
-      fragment.append(new Option("Scene root", ""));
+      fragment.append(new Option(t("Scene root"), ""));
       for (const o of objects)
         if (o.id !== selected)
-          fragment.append(new Option((o.name || o.kind) + " #" + o.id, o.id));
+          fragment.append(
+            new Option((o.name || t(o.kind)) + " #" + o.id, o.id),
+          );
       $("parent").replaceChildren(fragment);
     }
     treeSig = sig;
@@ -264,7 +291,7 @@ function refresh() {
       $("editScript").disabled = playing;
       $("editScript").replaceChildren(
         icon(FileCode),
-        o.script ? "Edit script" : "Add TypeScript",
+        t(o.script ? "Edit script" : "Add TypeScript"),
       );
       const props = {
         role: o.role,
@@ -320,7 +347,7 @@ function refresh() {
       active = n;
     }
     if (o.id === selected) {
-      $("title").textContent = o.kind + "　#" + o.id;
+      $("title").textContent = t(o.kind) + "　#" + o.id;
       for (const key of ["p", "r", "s"])
         o[key].forEach((value, i) => {
           const el = $(key + i);
@@ -331,29 +358,36 @@ function refresh() {
   }
   $("fields").hidden =
     !nodes.has(selected) && !objects.some((o) => o.id === selected);
-  if ($("fields").hidden) $("title").textContent = "Select an object";
-  $("project").textContent = state.project + (state.dirty ? " *" : "");
+  if ($("fields").hidden) $("title").textContent = t("Select an object");
+  $("project").textContent =
+    (state.project === "Untitled" ? t("Untitled") : state.project) +
+    (state.dirty ? " *" : "");
   $("log").textContent =
     [
-      ...state.errors,
+      ...state.errors.map(diagnostic),
       state.collisions.length
-        ? "Contacts: " +
-          state.collisions.map((pair) => pair.join(" ↔ ")).join(", ")
+        ? t("Contacts: {pairs}", {
+            pairs: state.collisions.map((pair) => pair.join(" ↔ ")).join(", "),
+          })
         : "",
-      state.update,
     ]
       .filter(Boolean)
       .join("\n") ||
-    "Ready   /   " + objects.length + " entities   /   WebGL 2";
+    t("Ready") +
+      "   /   " +
+      t("Entities: {count}", { count: objects.length }) +
+      "   /   WebGL 2";
   $("mode").textContent = playing
-    ? "Game    ·    Frame " + state.frame
-    : "Perspective";
+    ? t("Game · Frame {frame}", { frame: state.frame })
+    : t("Perspective");
   for (const id of ["play", "new", "open", "save", "add"])
     $(id).disabled = playing;
   if (!playing) keys.clear();
   $("stop").disabled = !playing;
   $("consoleTab").classList.toggle("error", !!state.errors.length);
-  $("consoleTab").title = state.errors.at(-1) || "Console";
+  $("consoleTab").title = state.errors.length
+    ? diagnostic(state.errors.at(-1))
+    : t("Console");
   grid.visible = !playing;
   orbit.enabled = active === camera;
   const target = nodes.get(selected);
@@ -398,9 +432,10 @@ async function loop() {
       staticRevision = reply.revision;
       $("win").hidden = state.platform === "linux";
     }
+    if (state) renderUpdater(reply.updateStatus, state.dirty, state.playing);
     if (state && (reply.snapshot || selectionDirty || metadataDirty)) refresh();
   } catch (e) {
-    $("log").textContent = String(e);
+    $("log").textContent = diagnostic(e);
   } finally {
     pendingRead = false;
     if (!document.hidden) {
@@ -564,12 +599,13 @@ for (const [id, glyph] of Object.entries({
   test: Link,
 }))
   $(id).prepend(icon(glyph));
-$("ask").replaceChildren(icon(Send), "Send");
+$("ask").replaceChildren(icon(Send), document.createElement("span"));
+liveText($("ask").lastElementChild, () => t("Send"));
 let scriptId;
 $("editScript").onclick = () => {
   scriptId = selected;
   $("source").value = state.objects.find((o) => o.id === selected).script || "";
-  $("scriptError").textContent = "";
+  liveText($("scriptError"), () => "");
   $("code").showModal();
 };
 $("sample").onclick = () =>
@@ -581,11 +617,11 @@ $("saveScript").onclick = async () => {
     script: $("source").value,
   });
   if (valid.error) {
-    $("scriptError").textContent = valid.error;
+    liveText($("scriptError"), () => diagnostic(valid.error));
     return;
   }
   const result = await edit("set", { id: scriptId, script: $("source").value });
-  if (result.error) $("scriptError").textContent = result.error;
+  if (result.error) liveText($("scriptError"), () => diagnostic(result.error));
   else $("code").close();
 };
 for (const id of ["libraryTab", "consoleTab"])
@@ -609,7 +645,7 @@ function renderLibrary() {
     return button;
   };
   for (const kind of ["Cube", "Sphere", "Floor", "Light", "Camera", "Group"])
-    tile(kind, icons[kind], async () => {
+    tile(t(kind), icons[kind], async () => {
       const r = await edit("create", { kind });
       if (r.id) selectId(r.id);
     });

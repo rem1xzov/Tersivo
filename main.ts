@@ -1,3 +1,6 @@
+import { updateNativeMenu } from "./native-locale";
+import { setLanguage, detectLanguage, language, t } from "./i18n";
+import { evidenceTracker } from "./mcp-evidence";
 import { sessionFile, ensureBridge } from "./platform";
 import { queryScene, batch, playtest, editContext } from "./harness";
 import { loadAsset, library } from "./assets";
@@ -8,7 +11,8 @@ function catalog() {
     name,
   }));
 }
-import { app, BrowserWindow, ipcMain, dialog } from "electron";
+import { createUpdates } from "./updates.cjs";
+import { app, BrowserWindow, ipcMain, dialog, shell } from "electron";
 import { Scene } from "./scene";
 import fs from "node:fs";
 import path from "node:path";
@@ -22,12 +26,13 @@ import { initialize, Game } from "./simulation";
 import { compile } from "./compile";
 import { exportGame } from "./export";
 import { connect } from "./connect";
+const mcpEvidence = evidenceTracker();
 let lastMcp = 0,
   askId = 0;
 let core,
   pending,
   revision = 0,
-  update = "";
+  updates;
 let scene,
   file = "",
   errors = [],
@@ -39,6 +44,11 @@ function error(e) {
 }
 function run(op, a) {
   try {
+    if (
+      updates?.state.phase === "installing" &&
+      !["state", "errors"].includes(op)
+    )
+      throw Error("Editor is restarting");
     if (op === "scene_query") return queryScene(scene.rows(), revision, a);
     if (op === "apply_batch") {
       const result = batch(scene, revision, a);
@@ -72,7 +82,7 @@ function run(op, a) {
         lastMcp,
         assets: catalog(),
         collisions: scene.physics?.hits || [],
-        update,
+        updateStatus: updates?.state,
         native: scene.world.hasCpp,
         count: scene.registry.entityCount(),
         undo: !!scene.past.length,
@@ -97,8 +107,28 @@ function run(op, a) {
     return { error: String(e) };
   }
 }
-ipcMain.handle("call", async (_, op, a) => {
+ipcMain.handle("call", async (event, op, a) => {
   try {
+    if (op === "uiLanguage") {
+      if (a !== "en" && a !== "ru") return { ok:false };
+      if (a !== language()) { setLanguage(a); updateNativeMenu(); }
+      return { ok:true };
+    }
+    if (op === "updater") {
+      if (
+        !win ||
+        event.sender !== win.webContents ||
+        event.senderFrame !== win.webContents.mainFrame
+      )
+        throw Error("Update controls require the editor window");
+      return await updates.act(a);
+    }
+    if (
+      updates?.state.phase === "installing" &&
+      !["state", "viewState", "errors"].includes(op)
+    )
+      throw Error("Editor is restarting");
+    if (op === "mcpEvidence") return mcpEvidence.read();
     if (op === "viewState") {
       const token = JSON.stringify([
         revision,
@@ -106,21 +136,27 @@ ipcMain.handle("call", async (_, op, a) => {
         lastMcp,
         dirty,
         path.basename(file),
-        update,
         errors,
       ]);
       return a === token
-        ? { unchanged: true, token }
-        : { token, revision, snapshot: run("state", {}) };
+        ? { unchanged: true, token, updateStatus: updates?.state }
+        : {
+            token,
+            revision,
+            snapshot: run("state", {}),
+            updateStatus: updates?.state,
+          };
     }
     if (op === "asset") return scene.assets[a]?.data;
     if (op === "import") {
       if (scene.backup) return;
       const type = a.id ? "Texture" : "Model";
       const file = dialog.showOpenDialogSync(win, {
+        title: t(a.id ? "Import texture" : "Import model"),
+        buttonLabel: t("Import"),
         filters: [
           {
-            name: type,
+            name: t(type),
             extensions: a.id ? ["png", "jpg", "jpeg"] : ["glb", "gltf"],
           },
         ],
@@ -171,7 +207,8 @@ ipcMain.handle("call", async (_, op, a) => {
         );
       if (!["web", "win"].includes(a)) throw Error("Unknown target");
       const dir = dialog.showOpenDialogSync(win, {
-        title: "Choose parent folder",
+        title: t("Choose parent folder"),
+        buttonLabel: t("Choose folder"),
         properties: ["openDirectory", "createDirectory"],
       })?.[0];
       return dir ? await exportGame(dir, a, scene) : {};
@@ -285,8 +322,9 @@ ipcMain.handle("call", async (_, op, a) => {
       op !== "save" &&
       dirty &&
       dialog.showMessageBoxSync(win, {
-        message: "Discard unsaved changes?",
-        buttons: ["Cancel", "Discard"],
+        message: t("Discard unsaved changes?"),
+        buttons: [t("Cancel"), t("Discard")],
+        defaultId: 0, cancelId: 0,
       }) !== 1
     )
       return;
@@ -298,9 +336,9 @@ ipcMain.handle("call", async (_, op, a) => {
       dirty = false;
       return true;
     }
-    const filters = [{ name: "Tersivo project", extensions: ["tersivo"] }];
+    const filters = [{ name: t("Tersivo project"), extensions: ["tersivo"] }];
     if (op === "open") {
-      const f = dialog.showOpenDialogSync(win, { filters })?.[0];
+      const f = dialog.showOpenDialogSync(win, { title:t("Open project"), buttonLabel:t("Open"), filters })?.[0];
       if (!f) return;
       if (fs.statSync(f).size > 160000000)
         throw Error("Project exceeds 160 MB");
@@ -320,6 +358,7 @@ ipcMain.handle("call", async (_, op, a) => {
         file ||
         dialog.showSaveDialogSync(win, {
           filters,
+          title:t("Save project"), buttonLabel:t("Save"),
           defaultPath: "Studio.tersivo",
         });
       if (!f) return;
@@ -343,6 +382,8 @@ app.setAppUserModelId("io.github.rem1xzov.tersivo");
 if (!app.requestSingleInstanceLock()) app.quit();
 else
   app.whenReady().then(async () => {
+    setLanguage(detectLanguage(app.getLocale()));
+    updateNativeMenu();
     await initialize();
     const factory = (
       await import(pathToFileURL(path.join(__dirname, "esengine.mjs")).href)
@@ -360,6 +401,21 @@ else
       }
     }
 
+    const updateMode = !app.isPackaged
+      ? "off"
+      : process.platform === "win32"
+        ? "native"
+        : process.platform === "linux"
+          ? "manual"
+          : "off";
+    updates = createUpdates({
+      mode: updateMode,
+      version: app.getVersion(),
+      backend: updateMode === "native" ? autoUpdater : undefined,
+      openRelease: (url) => shell.openExternal(url),
+      editRevision: () => revision,
+      blocked: () => (dirty ? "dirty" : scene.backup ? "playing" : null),
+    });
     win = new BrowserWindow({
       icon: path.join(__dirname, "tersivo.ico"),
       width: 1420,
@@ -399,7 +455,12 @@ else
       });
       req.on("end", () => {
         try {
-          let { op, a } = JSON.parse(body);
+          const { op, a, peer } = JSON.parse(body);
+          if (op === "mcp_handshake") {
+            mcpEvidence.observe(peer);
+            return res.end(JSON.stringify({ok:true}));
+          }
+          mcpEvidence.observe(peer, op);
           lastMcp = Date.now();
           res.end(JSON.stringify(run(op, a)));
         } catch {
@@ -421,19 +482,16 @@ else
         { mode: 0o600 },
       ),
     );
-    if (app.isPackaged && process.platform === "win32") {
-      autoUpdater.on("error", error);
-      autoUpdater.on(
-        "update-available",
-        (info) => (update = "Downloading " + info.version),
-      );
-      autoUpdater.on(
-        "update-downloaded",
-        (info) => (update = "Restart to install " + info.version),
-      );
-
-      const check = () => autoUpdater.checkForUpdates().catch(error);
-      check();
-      setInterval(check, 6 * 3600000);
+    if (updateMode !== "off") {
+      const check = () => {
+        void updates.check(false);
+      };
+      const startup = setTimeout(check, 5000);
+      const periodic = setInterval(check, 6 * 3600000);
+      app.once("before-quit", () => {
+        void updates.act("defer");
+        clearTimeout(startup);
+        clearInterval(periodic);
+      });
     }
   });
