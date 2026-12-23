@@ -1,0 +1,40 @@
+name: Promote verified Tersivo 0.0.5
+on:
+  push:
+    branches: ['promotion/v0.0.5']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: tersivo-stable-v0.0.5
+  cancel-in-progress: false
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify the tested tag and publish the existing release as stable
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo=rem1xzov/Tersivo
+          tag=v0.0.5
+          sha=3b40185c79d523c154ff183ab19d32b3b2da7464
+          test "$GITHUB_REPOSITORY" = "$repo"
+          test "$GITHUB_REF_NAME" = "promotion/$tag"
+          gh api "repos/$repo/actions/runs/51322307844" > run.json
+          jq -e --arg sha "$sha" '.head_sha == $sha and .status == "completed" and .conclusion == "success"' run.json >/dev/null
+          test "$(gh api "repos/$repo/git/ref/tags/$tag" --jq .object.sha)" = "$sha"
+          gh api "repos/$repo/releases/tags/$tag" > release.json
+          jq -e --arg tag "$tag" '.id == 494492255 and .tag_name == $tag and .draft == false' release.json >/dev/null
+          latest=$(gh api "repos/$repo/releases/latest" --jq .tag_name)
+          test "$latest" = v0.0.4 || test "$latest" = "$tag"
+          assets=(Keygate.tersivo latest.yml SHA256SUMS Tersivo-0.0.5-linux-x64.tar.gz Tersivo-0.0.5-linux-x86_64.AppImage Tersivo-Setup-0.0.5.exe Tersivo-Setup-0.0.5.exe.blockmap)
+          for asset in "${assets[@]}"; do
+            jq -e --arg name "$asset" 'any(.assets[]; .name == $name and .size > 0 and .state == "uploaded")' release.json >/dev/null
+          done
+          jq -r '.body' release.json | sed -e 's/^# Tersivo 0.0.5 preview$/# Tersivo 0.0.5/' -e 's/Linux preview updates are manual/Linux updates are manual/' > notes.md
+          gh release edit "$tag" --repo "$repo" --verify-tag --prerelease=false --latest --title "Tersivo 0.0.5" --notes-file notes.md
+          gh api "repos/$repo/releases/latest" | jq -e --arg tag "$tag" '.tag_name == $tag and .draft == false and .prerelease == false'
