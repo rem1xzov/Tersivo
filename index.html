@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8" /><meta
   http-equiv="Content-Security-Policy"
   content="default-src 'self';img-src 'self' data: blob:;media-src 'self' data:;connect-src 'self' data: blob:;style-src 'self' 'unsafe-inline'"
-/><title>Tersivo 0.0.9</title>
+/><title>Tersivo 0.0.10</title>
 <link rel="stylesheet" href="out/view.css" />
 <header id="workspaceHeader">
   <div class="menu-line">
@@ -138,9 +138,9 @@
   <div id="agent" hidden>
     <div id="chatHeader">
       <button id="chatHistoryToggle" type="button" class="chat-icon" aria-label="Chat history" title="Chat history" aria-controls="chatSidebar" aria-expanded="false"></button>
-      <strong id="chatHeading" dir="auto">New chat</strong>
+      <span class="chat-crumb">Scene agent</span><span class="chat-separator" aria-hidden="true">/</span><strong id="chatHeading" dir="auto">New chat</strong>
       <button id="chatNew" type="button" class="chat-icon" aria-label="New chat" title="New chat"></button>
-      <span class="chat-spacer"></span><button id="current" title="Provider settings"></button>
+      <span class="chat-spacer"></span><div id="profileControls"><select id="profileQuick" title="Active model" aria-label="Active model" hidden></select><label class="profile-toggle"><input type="checkbox" id="profileTeamEnabled"/> <span>Team</span></label></div><button id="current" title="Provider settings"></button>
       <button type="button" id="expandAgent" class="chat-icon" title="Expand agent panel" aria-label="Expand agent panel" aria-pressed="false" aria-controls="agentContent"></button>
     </div>
     <div id="chatWorkspace">
@@ -155,6 +155,8 @@
       <div id="chatEmpty"><strong>What shall we change?</strong><span>Ask about the scene or describe an edit.</span></div>
       <div id="chatMessages" role="log" aria-live="off"></div>
       <div id="agentRequest"><div id="question" dir="auto" hidden></div></div>
+      <div id="liveActivity" class="turn-activity" hidden></div>
+      <div id="workingLabel" role="status" hidden><span>Working</span></div>
       <div id="agentRun" hidden>
         <div id="runStatus" role="status" aria-live="polite">
           <span class="run-mark" aria-hidden="true"></span><strong id="runLabel"></strong>
@@ -190,10 +192,11 @@
         <div class="agent-footer">
           <div class="agent-options">
             <select id="task" aria-label="Agent mode"><option value="edit">Edit scene</option><option value="selected">Selected object</option><option value="game">Generate game</option><option value="auto">Auto · build and test</option></select>
-            <label title="If the plan is invalid, send one more model request with the diagnostic. Uses your provider quota."><input type="checkbox" id="repairOnce"> Retry invalid plan once</label>
+            <label class="auto-switch" title="Apply validated scene edits without asking for confirmation"><input id="autoApply" type="checkbox" role="switch" aria-label="Auto apply"><span>Auto</span></label>
+            <details id="composerMore"><summary aria-label="More agent options" title="More agent options">···</summary><div class="composer-popover"><label title="If the plan is invalid, send one more model request with the diagnostic. Uses your provider quota."><input type="checkbox" id="repairOnce"> Retry invalid plan once</label></div></details>
           </div>
           <small id="sharing">Shares scene + prompt</small>
-          <button id="ask">Send</button>
+          <button id="classicStop" type="button" aria-label="Stop response" title="Stop response" hidden><span aria-hidden="true"></span></button><button id="ask" aria-label="Send" title="Send">Send</button>
         </div>
       </div>
       <p id="chatNotice" role="status" hidden></p>
@@ -212,28 +215,27 @@
   <button id="updateCheck" type="button">Check for updates</button>
 </dialog>
 <dialog id="settings" aria-labelledby="providerDialogTitle">
-  <form method="dialog"><button>Close</button></form>
-  <h2 id="providerDialogTitle">Model connection</h2>
-  <label>Provider · use the endpoint and model for your region</label
-  ><select id="provider"></select>
-  <label>API format</label
-  ><select id="format">
-    <option value="Chat">OpenAI Chat Completions</option>
-    <option>Responses</option>
-    <option value="Anthropic">Anthropic Messages</option>
-  </select>
-  <label for="url">Full endpoint URL · only use trusted servers</label><input id="url" />
-  <label for="model">Model ID</label><input id="model" />
-  <label>API key · optional for local servers</label
-  ><input
-    type="password"
-    id="secret"
-    autocomplete="off"
-    placeholder="Leave empty to keep the saved key"
-  />
-  <p id="status"></p>
-  <button id="forget">Forget key</button>
-  <button id="connect">Save settings</button>
+  <div class="profiles-title"><h2 id="providerDialogTitle">Model profiles</h2><form method="dialog"><button>Close</button></form></div>
+  <div class="profiles-fields">
+    <div class="profile-choice"><label for="profileEdit">Profile to edit</label><div><select id="profileEdit"></select><button id="profileNew" type="button">New profile</button></div></div>
+    <div class="profile-grid">
+      <div><label for="profileName">Profile name</label><input id="profileName" maxlength="64" autocomplete="off"/></div>
+      <div><label for="model">Model ID</label><input id="model" /></div>
+      <div><label for="provider">Provider</label><select id="provider"></select></div>
+      <div><label for="format">API format</label><select id="format">
+        <option value="Chat">OpenAI Chat Completions</option><option>Responses</option><option value="Anthropic">Anthropic Messages</option>
+      </select></div>
+    </div>
+    <label for="url">Full endpoint URL · only use trusted servers</label><input id="url" />
+    <label for="secret">API key · optional for local servers</label><input type="password" id="secret" autocomplete="off" placeholder="Leave empty to keep the saved key" />
+    <div class="credential-state"><p id="status" role="status" aria-live="polite"></p><button id="forget">Forget key</button></div>
+    <fieldset class="profile-team"><legend>Team members</legend>
+      <small>Choose up to three advisors for the active model. Team sends them the current task and a compact scene summary, not chat history. Each provider call may incur charges.</small>
+      <div id="profileTeamMembers"></div><small id="profileMembersEmpty">Add a second profile to build a team.</small>
+    </fieldset>
+  </div>
+  <div class="profile-actions"><button id="profileDelete" type="button">Delete profile</button><button id="connect">Save profile</button></div>
+  <div id="profileDeleteConfirm" hidden><p>Delete this profile and its saved keys?</p><button id="profileDeleteNo" type="button">Not now</button><button type="button" id="profileDeleteYes">Delete profile and keys</button></div>
 </dialog>
 <dialog id="bridge">
   <form method="dialog"><button>Close</button></form>
@@ -246,6 +248,18 @@
     Connected clients can read scripts and edit the active project. Only connect
     trusted clients.
   </p>
+  <details id="mcpTeamPanel"><summary>External teammates</summary>
+    <p>Invite a client you already use. Tersivo does not launch it or pay for its requests. Scene edits over MCP pause while advice is open.</p>
+    <div id="mtNew"><label for="mtBrief">Brief for invited clients</label><textarea id="mtBrief" rows="2" maxlength="500" placeholder="What should the external agents review?"></textarea>
+      <button id="mtStart" type="button">Open invitation</button></div>
+    <div id="mtOpen" hidden><p id="mtTask" data-no-i18n></p><button id="mtCopy" type="button">Copy client request</button>
+      <textarea id="mtClip" rows="3" hidden readonly aria-label="Client request"></textarea>
+      <p class="mtHelp">Paste the invitation into each client. Select the replies you want to send to your chosen model.</p>
+      <div id="mtNotes" data-no-i18n></div>
+      <button id="mtImport" type="button" disabled>Add selected advice to draft</button>
+      <button id="mtClose" type="button">Close invitation</button></div>
+    <small id="mtState" role="status" aria-live="polite"></small>
+  </details>
   <section id="mcpVerification" aria-labelledby="mcpVerifyTitle">
     <h3 id="mcpVerifyTitle">Verify Codex</h3>
     <p>With this editor open, paste the request into Codex. It asks for one read-only scene query. No edits.</p>

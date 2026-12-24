@@ -43,6 +43,9 @@ module.exports = async function (page, tool) {
   const ipc = (op, a) => page.evaluate(([op, a]) => call(op, a), [op, a]);
   await require("./selection-editor-e2e.cjs")(ipc, tool);
   await require("./chat-editor-e2e.cjs")(ipc, tool);
+  await require("./deleted-objects.cjs").editorCheck(ipc, tool);
+  await require("./auto-editor-e2e.cjs")(ipc, tool);
+  await require("./team-editor-e2e.cjs")(ipc, tool);
   for (const optIn of [false, true]) {
     const requests = [];
     const server = http.createServer(async (req, res) => {

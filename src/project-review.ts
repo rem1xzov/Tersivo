@@ -1,3 +1,4 @@
+import {providerConfig} from "./profile-ui";
 import {chatRef,reloadChat} from "./chat-ui";
 import {
   registerRussian,
@@ -97,9 +98,7 @@ function mount(host: HTMLElement) {
       out(t("Planning…"));
       const r = await call("projectAgentPlan", {
         prompt,...chatRef(),
-        url: value("url"),
-        model: value("model"),
-        format: value("format"),
+        ...providerConfig(),
       });
       await show(r.id);
       void reloadChat();

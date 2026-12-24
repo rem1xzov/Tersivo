@@ -120,6 +120,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           npm run test:game
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node tools/model-profiles-windows.cjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $setup = (Get-Item dist/Tersivo-Setup-*.exe).FullName
           & ./node_modules/.bin/electron.cmd tools/update-feed-smoke.cjs $setup
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

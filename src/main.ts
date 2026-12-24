@@ -1,3 +1,5 @@
+import {createTurnActivity} from "./turn-activity";
+import {teamRoster,consultTeam,compactTeamScene,adviceRule} from "./team-work";
 import { worldCatalog } from "./semantic-catalog";
 import { selectedAgent } from "./selection-agent";
 import { campaignController } from "./campaign-api";
@@ -12,6 +14,7 @@ import { createFileRequests } from "./project-files";
 import { updateNativeMenu } from "./native-locale";
 import { setLanguage, detectLanguage, language, t } from "./i18n";
 import { evidenceTracker } from "./mcp-evidence";
+import {externalTeam,teamReadOnlyTool} from "./external-team";
 import {verificationPrompt} from "./mcp-verification-prompt";
 import { sessionFile, ensureBridge, installPluginBridge } from "./platform";
 import { queryScene, batch, playtest, editContext } from "./harness";
@@ -33,6 +36,11 @@ import { randomUUID } from "node:crypto";
 import { autoUpdater } from "electron-updater";
 import { agent, endpoint } from "./agent";
 import { vault } from "./vault";
+import {createProfileStore} from "./profile-store";
+let profileStore:ReturnType<typeof createProfileStore>;
+function getProfiles(){return profileStore??=createProfileStore(app.getPath("userData"),vault);}
+function profileKey(url:string,id?:string){return id?getProfiles().readKey(url,id):vault(url);}
+
 import { pathToFileURL } from "node:url";
 import { initialize, Game } from "./simulation";
 import { compile } from "./compile";
@@ -51,16 +59,27 @@ let studio: Project, scene,
   dirty = false,
   win;
 // Local editor-only history: never accessible to MCP, project export or game runtime.
+const turnLog=createTurnActivity();
 let chatFile="";
 let book:any,manualTurn:any,autoTurn:any,projectTurn:any;
 function memory(){book??=chatStore(path.join(app.getPath("userData"),"agent-chats-v1"));book.bind(studio.doc.id,chatFile);return book;}
 function beginTurn(raw,scope){if(typeof raw?.prompt!=="string"||!raw.prompt.trim()||raw.prompt.length>2400)throw Error("Enter a request of at most 2400 characters.");
   const url=endpoint(raw.url), d=focus.identity();if(scope==="selection")focus.guard(raw.target);
-  const secret=vault(url)||"", ref=memory().begin(raw.conversation,{endpoint:JSON.stringify([url,raw.model,raw.format]),scope,sceneId:d.sceneId,objectId:raw.target?.objectId,
+  const secret=profileKey(url,raw.profileId)||"", ref=memory().begin(raw.conversation,{endpoint:JSON.stringify([url,raw.model,raw.format,...(raw.profileId?[raw.profileId]:[])]),scope,sceneId:d.sceneId,objectId:raw.target?.objectId,
   targetName:scope==="selection"?scene.rows().find(o=>o.id===raw.target?.objectId)?.name:undefined,prompt:raw.prompt},secret);
-  return {...ref,secret,abort:new AbortController()};
+  const turn={...ref,secret,abort:new AbortController(),roster:[],lead:null};
+  turnLog.start(turn,raw.runId);return turn;
 }
-function finishTurn(ref,status,text?){if(!ref)return;try{book?.finish(ref,status,text,ref.secret);}catch{error("Local chat history could not be updated; check available disk space and permissions.");}ref.secret="";}
+function bindTeam(ref,raw){
+  ref.roster=raw.teamEnabled===true?teamRoster(raw,getProfiles()):[];
+  ref.lead=ref.roster.length?getProfiles().config(raw.profileId):null;
+}
+async function advice(ref,signal,rows,targetId?){
+  if(!ref?.roster.length)return [];
+  return consultTeam(ref.roster,ref.text,compactTeamScene(rows,targetId),signal,requestPlan,
+    index=>turnLog.add(ref,'team_consult',(index+1)+'/'+ref.roster.length),profileKey,ref.lead);
+}
+function finishTurn(ref,status,text?){if(!ref)return;turnLog.finish(ref,status);try{book?.finish(ref,status,text,ref.secret,ref.audit?.events);}catch{error("Local chat history could not be updated; check available disk space and permissions.");}ref.secret="";}
 function discardManual(){if(!manualTurn)return;manualTurn.abort.abort();finishTurn(manualTurn,pending?.chatRef===manualTurn?"dismissed":"cancelled");manualTurn=null;pending=null;askId++;}
 function leaveChat(){discardManual();if(autoTurn){const st=autonomous.status();if(["planning","review","applying","testing","repairing"].includes(st.phase))autonomous.stop({id:st.id});autoTurn=null;}
  if(projectTurn){projectTurn.abort.abort();if(projectTurn.proposalId && campaigns.status(projectTurn.proposalId).status==="awaiting_user"){campaigns.decision(projectTurn.proposalId,false);finishTurn(projectTurn,"dismissed");}else finishTurn(projectTurn,"cancelled");projectTurn=null;}}
@@ -70,10 +89,18 @@ const focus = selectedAgent({
   current(){ const d=studio.doc;return {scene,projectId:d.id,sceneId:studio.info().preview??d.current,revision}; },
   set(args){return run('set',args);},
 });
+const collaborators=externalTeam(()=>scene && !scene.backup ? {projectId:studio.doc.id,sceneId:studio.doc.current,revision}:null);
+function nativeAgentBusy(){return !!(manualTurn?.roster?.length||projectTurn?.roster?.length||(autoTurn?.roster?.length&&["planning","review","applying","testing","repairing"].includes(autonomous.status().phase)));}
 const campaigns=campaignController({
   get:()=>({p:studio,revision,dirty}),
   swap(next:Project,nextDirty=true){studio=next;scene=studio.active;revision++;dirty=nextDirty;pending=null;askId++;return revision;},
-  model(cfg,input,instructions,session){return requestPlan(cfg,"project",input,session?.abort.signal??new AbortController().signal,()=>{},vault,instructions,session?.history);}
+  async model(cfg,input,instructions,session){
+    const signal=session?.abort.signal??new AbortController().signal;
+    turnLog.add(session,'project_read');
+    const notes=await advice(session,signal,scene.rows());
+    session?.assert?.();turnLog.add(session,'model_request');
+    return requestPlan(cfg,"project",notes.length?{...input,teamNotes:notes}:input,signal,()=>{},profileKey,instructions+(notes.length?"\n"+adviceRule:""),session?.history);
+  }
 });
 const autonomous = createAutonomousAgent({
   capture() {
@@ -88,8 +115,16 @@ const autonomous = createAutonomousAgent({
   },
   stage(base) { const staged=new Scene(core,base.rows,base.assets);staged.next=base.next;return staged; },
   test:playtest,
-  model(cfg,kind,input,signal,count) { return requestPlan(cfg,kind,input,signal,count,vault,undefined,cfg.history); },
+  async model(cfg,kind,input,signal,count) {
+    const turn=autoTurn;
+    const notes=kind==="plan"?await advice(turn,signal,scene.rows()):[];
+    signal.throwIfAborted();turnLog.add(turn,kind==="plan"?'model_request':'repair_request');
+    return requestPlan(cfg,kind,notes.length?{...input,teamNotes:notes}:input,signal,count,profileKey,undefined,cfg.history);
+  },
   observe(phase,state) { if(!autoTurn)return;
+    if(phase==="planning")turnLog.add(autoTurn,'scene_read');
+    if(phase==="testing")turnLog.add(autoTurn,'playtest');
+    if(phase==="done")turnLog.add(autoTurn,'apply_edits');
     if(phase==="review")finishTurn(autoTurn,"proposed",state.proposal?.message);
     if(phase==="done")finishTurn(autoTurn,"applied");
     if(phase==="failed")finishTurn(autoTurn,"failed","The run did not complete.");
@@ -202,12 +237,49 @@ const requestFile = createFileRequests({
   },
 });
 ipcMain.handle("call", (event,op,a)=>editorCall(event,op,a));
+// Single commit gate for explicit review and opt-in per-turn Auto. No file,
+ // project, plugin, shell or play/stop permission is inferred from this switch.
+async function finaliseSceneReply(event,a,turn,result){
+  if(turn.abort.signal.aborted||!memory().current(turn))throw Error("Conversation changed. Request a fresh plan.");
+  const message=visibleReply(result.message,turn.secret);
+  finishTurn(turn,result.actions.length?"proposed":"answered",message);
+  let applied=false;
+  if(a.autoApply===true && result.actions.length && !result.actions.some(x=>["play","stop"].includes(x.op))){
+    if(pending?.chatRef!==turn || pending.reviewId!==result.reviewId)throw Error("This review is no longer current.");
+    const commit=await editorCall(event,"apply",{reviewId:result.reviewId});
+    if(!commit?.ok)throw Error(commit?.error||"Scene changes could not be applied.");applied=true;
+  }
+  return {...result,message,applied,events:structuredClone(turn.audit.events)};
+}
 async function editorCall(event, op, a) {
   let thisTurn:any;
   try {
-    if(["chatState","chatNew","chatSelect","chatDelete","ask","apply","dismissPlan"].includes(op)){
+    if(["profilesInit","profilesState","profileSelect","profileTeam","profileSave","profileForget","profileDelete","profileKeyStatus","key"].includes(op)){
+      if(!win||event?.sender!==win.webContents||event?.senderFrame!==win.webContents.mainFrame)throw Error("Model profiles require the editor window.");
+      if(updates?.state.phase==="installing")throw Error("Editor is restarting");
+      if(!["profilesInit","profilesState","profileKeyStatus"].includes(op)&&(op!=="key"||a?.key!==undefined)){
+        syncReviewed();
+        if(manualTurn||projectTurn||["planning","review","applying","testing","repairing"].includes(autonomous.status().phase))
+          throw Error("Finish or dismiss the active request first.");
+      }
+      if(op!=="key")return getProfiles().action(op,a);
+    }
+    if(["ask","projectAgentPlan","autoPlan"].includes(op)){
+      if(a?.profilesUnavailable)throw Error("Cannot access saved model profiles.");
+      if(a?.profileId){
+        if(!win||event?.sender!==win.webContents||event?.senderFrame!==win.webContents.mainFrame)throw Error("Model profiles require the editor window.");
+        const store=getProfiles(),state=store.state();if(state.activeId!==a.profileId)throw Error("Model profile changed. Retry with the selected model.");
+        a={...a,...store.config(state.activeId)};
+      }
+    }
+    if(["chatState","chatNew","chatSelect","chatDelete","ask","apply","dismissPlan","cancelAgentTurn","agentActivity"].includes(op)){
       if(!win||event?.sender!==win.webContents||event?.senderFrame!==win.webContents.mainFrame)throw Error("Conversations require the editor window.");
       if(updates?.state.phase==="installing")throw Error("Editor is restarting");
+      if(op==="agentActivity")return turnLog.read(a?.runId,r=>memory().current(r));
+      if(op==="cancelAgentTurn"){
+        if(!manualTurn || manualTurn.runId!==a?.runId || manualTurn.review || !memory().current(manualTurn))return {cancelled:false};
+        discardManual();return {cancelled:true};
+      }
       if(op==="chatState"){syncReviewed();return memory().state();}
       if(["chatNew","chatSelect","chatDelete"].includes(op)){const m=memory();m.validateNav(op,a);const active=m.state().activeId;
         if(op==="chatNew"||(op==="chatSelect" && a.id!==active)||(op==="chatDelete" && a.id===active))leaveChat();return m.nav(op,a);}
@@ -228,7 +300,7 @@ async function editorCall(event, op, a) {
       if(op==="projectReview")return campaigns.review();
       if(op==="projectAgentPlan"){
         syncReviewed();if(projectTurn||campaigns.info().pendingId)throw Error("Review or finish the current project plan first.");
-        thisTurn=projectTurn=beginTurn(a,"campaign");thisTurn.assert=()=>{if(thisTurn.abort.signal.aborted||!memory().current(thisTurn))throw Error("Conversation changed. Request a fresh plan.");};
+        thisTurn=projectTurn=beginTurn(a,"campaign");bindTeam(thisTurn,a);thisTurn.assert=()=>{if(thisTurn.abort.signal.aborted||!memory().current(thisTurn))throw Error("Conversation changed. Request a fresh plan.");};
         const proposal=await campaigns.plan({...a,prompt:thisTurn.text},thisTurn);thisTurn.assert();thisTurn.proposalId=proposal.id;
         finishTurn(thisTurn,"proposed","Project plan: "+proposal.actionCount+" actions to review.");return proposal;
       }
@@ -241,7 +313,7 @@ async function editorCall(event, op, a) {
       if (op==="autoStatus") return autoTurn&&memory().current(autoTurn)?autonomous.status():idleAgentStatus();
       if (op==="autoStop") {if(!autoTurn||!memory().current(autoTurn))throw Error("No matching active run.");return autonomous.stop(a);}
       if (updates?.state.phase==="installing") throw Error("Editor is restarting");
-      if(op==="autoPlan"){if(["planning","review","applying","testing","repairing"].includes(autonomous.status().phase))throw Error("Finish or stop the active run first.");thisTurn=autoTurn=beginTurn(a,"auto");return autonomous.start({...a,prompt:thisTurn.text},thisTurn.history);}
+      if(op==="autoPlan"){if(["planning","review","applying","testing","repairing"].includes(autonomous.status().phase))throw Error("Finish or stop the active run first.");thisTurn=autoTurn=beginTurn(a,"auto");bindTeam(thisTurn,a);return autonomous.start({...a,prompt:thisTurn.text},thisTurn.history);}
       if(!autoTurn||!memory().current(autoTurn))throw Error("No matching plan awaiting review.");return autonomous.approve(a);
     }
     if (op === "uiLanguage") {
@@ -263,6 +335,18 @@ async function editorCall(event, op, a) {
       !["state", "viewState", "errors"].includes(op)
     )
       throw Error("Editor is restarting");
+    if(op==="mcpTeam"){
+      if(!win||event?.sender!==win.webContents||event?.senderFrame!==win.webContents.mainFrame) throw Error("Team controls require the editor window.");
+      if(a?.action==="start"){if(nativeAgentBusy())throw Error("Finish the current agent run first.");return collaborators.start(a.brief);}
+      if(a?.action==="status")return collaborators.state();
+      if(a?.action==="close")return collaborators.close(a.id);
+      if(a?.action==="copy"){
+        const s=collaborators.state();if(s.phase!=="open"||s.id!==a.id)throw Error("Team invitation is expired or unavailable.");
+        const instruction=language()==="ru"?"Вызови только инструменты MCP Tersivo: team_brief с invitation ниже, при необходимости scene_query, затем team_contribute с той же invitation и коротким текстовым предложением в note. Ничего не изменяй.":"Use only Tersivo MCP: read team_brief with the invitation below, optionally scene_query, then team_contribute with the same invitation and short text advice in note. Do not modify the project.";
+        const prompt=instruction+"\n"+JSON.stringify({invitation:s.id});let copied=false;try{clipboard.writeText(prompt);copied=true;}catch{}return {prompt,copied};
+      }
+      throw Error("Invalid team action.");
+    }
     if (op === "mcpEvidence") return mcpEvidence.read();
     if(op==="mcpVerificationPrompt") {
       if(!win || event?.sender!==win.webContents || event?.senderFrame!==win.webContents.mainFrame) throw Error("Verification requires the editor window.");
@@ -392,17 +476,36 @@ async function editorCall(event, op, a) {
       return { saved: !!vault(url) };
     }
     if (op === "ask") {
-      memory().check(a?.conversation);discardManual();pending=null;thisTurn=manualTurn=beginTurn(a,a.target?"selection":a.design?"design":"scene");a={...a,prompt:thisTurn.text};
+      memory().check(a?.conversation);discardManual();pending=null;thisTurn=manualTurn=beginTurn(a,a.target?"selection":a.design?"design":"scene");a={...a,prompt:thisTurn.text,teamNotes:[]};bindTeam(thisTurn,a);
       const version = revision,
         request = ++askId;
+      turnLog.add(thisTurn,'scene_read');
       const snapshot = scene.rows();
+      // Intercept explicit object recovery only in whole-scene edit mode. Neither raw
+      // snapshots nor script bodies leave the app; model output cannot create restore IDs.
+      const recovered=!a.target && !a.design ? scene.deletedPlan(a.prompt) : null;
+      if(recovered){
+        const {restoreId,message,actions}=recovered;
+        turnLog.add(thisTurn,'restore_object');
+        if(restoreId!==undefined)turnLog.add(thisTurn,'plan_check');
+        if(scene.backup)throw Error("Stop playback before editing.");
+        const reviewId=randomUUID();
+        if(restoreId!==undefined){thisTurn.review=true;pending={restoreId,actions,version,chatRef:thisTurn,reviewId,requireReviewId:true};}
+        else manualTurn=null;
+        return await finaliseSceneReply(event,a,thisTurn,{actions,message,reviewId,replace:false});
+      }
       if(a.target){
-        const result=await focus.ask(a,vault,thisTurn.history,thisTurn.abort.signal);
+        const selectionEpoch=focus.ticket(a.target);
+        a.teamNotes=await advice(thisTurn,thisTurn.abort.signal,snapshot,a.target.objectId);
+        focus.fence(a.target,selectionEpoch);
+        if(thisTurn.abort.signal.aborted||revision!==version || askId!==request)throw Error("Scene or request changed. Request a fresh plan.");
+        turnLog.add(thisTurn,'model_request');
+        const result=await focus.ask(a,profileKey,thisTurn.history,thisTurn.abort.signal);
         if(revision!==version || askId!==request)throw Error('Scene or request changed. Request a fresh plan.');
+        turnLog.add(thisTurn,'plan_check');
         if(result.actions.length){const preview=new Scene(core,snapshot,scene.assets);try{preview.next=scene.next;preview.batch(result.actions);}finally{preview.close();}}
         if(result.actions.length){thisTurn.review=true;pending={...result,version,chatRef:thisTurn};}else manualTurn=null;
-        const message=visibleReply(result.message,thisTurn.secret);finishTurn(thisTurn,result.actions.length?"proposed":"answered",message);
-        return {message,actions:result.actions,reviewId:result.reviewId,target:result.target};
+        return await finaliseSceneReply(event,a,thisTurn,{message:result.message,actions:result.actions,reviewId:result.reviewId,target:result.target});
       }
       // The dry-run validates edits on a disposable scene. Never execute scripts or play before approval.
       const context = a.design
@@ -414,6 +517,8 @@ async function editorCall(event, op, a) {
             scene.physics?.hits || [],
             !!scene.backup,{...focus.identity(),revision},
           );
+      a.teamNotes=await advice(thisTurn,thisTurn.abort.signal,snapshot);
+      if(thisTurn.abort.signal.aborted||revision!==version||askId!==request)throw Error("Scene or request changed. Request a fresh plan.");
       let feedback;
       for (
         let attempt = 0;
@@ -422,9 +527,11 @@ async function editorCall(event, op, a) {
       ) {
         let result;
         try {
-          result = await agent(a, context, feedback,thisTurn.history,thisTurn.abort.signal);
+          turnLog.add(thisTurn,attempt?'repair_request':'model_request');
+          result = await agent(a, context, feedback,thisTurn.history,thisTurn.abort.signal,profileKey);
           if (revision !== version || askId !== request)
             throw Error("Scene or request changed. Request a fresh plan.");
+          turnLog.add(thisTurn,'plan_check');
           const controls = result.actions.filter(
             (x) => x.op === "play" || x.op === "stop",
           );
@@ -463,10 +570,9 @@ async function editorCall(event, op, a) {
           };
           continue;
         }
-        const reviewId=randomUUID(),message=visibleReply(result.message,thisTurn.secret);
+        const reviewId=randomUUID();
         if(result.actions.length){thisTurn.review=true;pending={ version, actions: result.actions, replace: result.replace,reviewId,chatRef:thisTurn,requireReviewId:!!a.conversation };}else manualTurn=null;
-        finishTurn(thisTurn,result.actions.length?"proposed":"answered",message);
-        return { ...result,message,reviewId,repaired: attempt === 1 };
+        return await finaliseSceneReply(event,a,thisTurn,{...result,reviewId,repaired:attempt===1});
       }
     }
     if (op === "apply") {
@@ -485,7 +591,11 @@ async function editorCall(event, op, a) {
       ) {
         const result=run(plan.actions[0].op, {});finishTurn(thisTurn,result?.error?"failed":"applied");manualTurn=null;return result;
       }
-      scene.batch(plan.actions, plan.replace);
+      if(scene.backup)throw Error("Stop playback before editing.");
+      if(thisTurn?.abort.signal.aborted)throw Error("Request stopped.");
+      if(plan.restoreId!==undefined)scene.restoreDeleted(plan.restoreId);
+      else scene.batch(plan.actions, plan.replace);
+      turnLog.add(thisTurn,'apply_edits');
       finishTurn(thisTurn,"applied");manualTurn=null;
       dirty = true;
       revision++;
@@ -494,7 +604,7 @@ async function editorCall(event, op, a) {
   } catch (e) {
     if(thisTurn){finishTurn(thisTurn,thisTurn.abort?.signal.aborted?"cancelled":"failed");
       if(projectTurn===thisTurn)projectTurn=null;if(autoTurn===thisTurn)autoTurn=null;if(manualTurn===thisTurn){manualTurn=null;pending=null;}}
-    return { error: String(e.message).slice(0, 200) };
+    return thisTurn?.abort?.signal.aborted?{cancelled:true,events:structuredClone(thisTurn.audit?.events||[])}:{ error: String(e.message).slice(0, 200) };
   }
   if (!["new", "open", "save"].includes(op)) return run(op, a);
   if (scene.backup) return error("Stop playback first");
@@ -630,7 +740,13 @@ else
             mcpEvidence.observe(peer,undefined,origin);
             return res.end(JSON.stringify({ok:true}));
           }
-          const result=op==="project_file"?requestFile(a):op==="project_edit"&&a?.op!=="switchScene"?run("external_project_edit",a):run(op,a);
+          // Never dispatch an editor-only IPC name from an externally supplied team request.
+          let result;
+          if(op==="team_brief" || op==="team_contribute"){
+            try{result=collaborators.remote(op,a,peerSession,peer);}catch(e){result={error:e instanceof Error?e.message:"External team request failed."};}
+          } else if((collaborators.active()||nativeAgentBusy())&&!teamReadOnlyTool(op)){
+            result={error:"External edits are paused while a team is active."};
+          } else result=op==="project_file"?requestFile(a):op==="project_edit"&&a?.op!=="switchScene"?run("external_project_edit",a):run(op,a);
           // Count completed editor reads separately from attempts, self-checks
           // and client-side tools/list. Do not retain request or result contents.
           if(typeof op==="string")mcpEvidence.observe(peer,op,{...origin,ok:!result?.error&&result?.ok!==false,

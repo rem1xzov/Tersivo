@@ -1,3 +1,4 @@
+import { adviceRule } from "./team-work";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { editAction } from "./harness-schema";
@@ -127,11 +128,11 @@ export function selectedAgent(io) {
     const rawPlan = await requestPlan(
       cfg,
       "selected",
-      { request: cfg.prompt, scene: context },
+      { request: cfg.prompt, scene: context, ...(raw.teamNotes?.length?{teamNotes:raw.teamNotes}:{}) },
       signal??new AbortController().signal,
       () => {},
       readKey,
-      scopeInstruction,
+      scopeInstruction+(raw.teamNotes?.length?"\n"+adviceRule:""),
       history,
     );
     fence(v, stamp);
@@ -157,5 +158,5 @@ export function selectedAgent(io) {
     }
     return { ...plan, reviewId: randomUUID(), stamp, target: v };
   }
-  return { update, guard, set, identity, ask, fence };
+  return { update, guard, set, identity, ask, fence, ticket(target){guard(target);return epoch;} };
 }

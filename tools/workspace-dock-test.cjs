@@ -184,8 +184,14 @@ async function go() {
           assert.equal(await page.locator("#task").inputValue(), "selected");
           await page.click("#expandAgent");
           assert(!(await page.locator("#left").isVisible()));
+          assert(!(await page.locator("#right").isVisible()));
+          assert(!(await page.locator("main").isVisible()));
+          const fullDock = await page.locator("#bottomDock").boundingBox();
+          assert(fullDock && fullDock.width >= w - 24, "expanded agent occupies the complete workspace");
+          assert(await page.locator("#prompt").isVisible());
           await page.click("#expandAgent");
           assert(await page.locator("#left").isVisible());
+          assert(await page.locator("#right").isVisible());
           await page.locator("#agentDockTab").focus();
           await page.keyboard.press("Home");
           assert(await page.locator("#projectAssets").isVisible());
@@ -202,6 +208,13 @@ async function go() {
               .locator("#menu-file")
               .evaluate((e) => e === document.activeElement),
           );
+          // Exercise real keyboard access to editor-wide preferences, independent
+          // of screenshot capture and without opening the provider/key dialog.
+          await page.keyboard.press("Control+,");
+          assert(await page.locator("#preferences").isVisible());
+          assert(!(await page.locator("#settings").isVisible()));
+          assert(await page.locator("#preferences #language").isVisible());
+          await page.keyboard.press("Escape");
           if (shots && (await page.locator("#preferences").count())) {
             await page.fill("#assetFilter", "");
             await page.click('[data-folder="all"]');

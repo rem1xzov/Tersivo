@@ -1,5 +1,6 @@
 import { language, onLanguageChange, registerRussian, t } from "./i18n";
 import "./mcp-verification.css";
+import {setupExternalTeam} from "./external-team-ui";
 registerRussian({
  "Verify Codex":"Проверить Codex","Copy test request":"Скопировать проверочный запрос",
  "With this editor open, paste the request into Codex. It asks for one read-only scene query. No edits.":"Оставьте редактор открытым и вставьте запрос в Codex. Он запросит только чтение сцены, без изменений.",
@@ -30,6 +31,7 @@ function put(id:string,s:string){const d=el(id);if(d.textContent!==s)d.textConte
 function clock(v:any){if(!Number.isFinite(v))return "–";return new Date(v).toLocaleString(language(),{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"});}
 const label=(s:string)=>({codex:"Codex",opencode:"OpenCode",claude:"Claude Code"}[s]||s);
 export function setupMcpVerification() {
+ setupExternalTeam();
  let data:any=null, err=false, timer:any, generation=0, notice="", lastRows="";
  const visible=()=>el("bridge")?.open&&!document.hidden;
  function render() {

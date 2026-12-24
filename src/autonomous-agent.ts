@@ -179,6 +179,12 @@ export function createAutonomousAgent(io) {
       }
       fence(r);
       state.proposal = { ...p, scope };
+      if(r.autoApply){
+        fence(r);
+        note(r,"applying","Auto enabled: running validated edits and their fixed test on a disposable scene.");
+        await execute(r);
+        return;
+      }
       note(r, "review", "Review exact edits, test and permitted repairs.");
       r.reviewTimer = setTimeout(() => {
         if (current === r && state.phase === "review") {
@@ -307,6 +313,7 @@ export function createAutonomousAgent(io) {
       const u = new URL(cfg.url),
         r = {
           id: randomUUID(),
+          autoApply:raw.autoApply===true,
           base,
           cfg,
           origin: new Set(base.rows.map((o) => o.id)),

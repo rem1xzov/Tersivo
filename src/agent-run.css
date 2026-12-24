@@ -27,46 +27,8 @@ body:has(#agent[data-run-state="busy"]) {
 #runStatus strong {
   font-weight: 600;
 }
-.run-mark,
-#agent[data-classic-running="true"] #reply::before {
-  content: "";
-  flex: none;
-  display: inline-block;
-  width: 11px;
-  height: 11px;
-  color: var(--accent);
-  background: currentColor;
-  border-radius: 2px;
-}
-#runStatus[data-motion="working"] .run-mark,
-#agent[data-classic-running="true"] #reply::before {
-  width: 12px;
-  height: 12px;
-  border: 2px dotted currentColor;
-  border-left-color: transparent;
-  background: none;
-  border-radius: 50%;
-  animation: turn-radar 0.9s linear infinite;
-}
-#agent[data-classic-running="true"] #reply::before {
-  vertical-align: -2px;
-  margin-right: 6px;
-}
-#agent[data-run-phase="idle"] .run-mark {
-  width: 6px;
-  height: 6px;
-  background: var(--muted);
-}
-#agent[data-run-phase="failed"] .run-mark {
-  color: #dc9a8b;
-}
-#agent[data-run-phase="stopped"] .run-mark {
-  color: var(--muted);
-}
-#agent[data-run-phase="review"] .run-mark {
-  border: 1.5px solid var(--accent);
-  background: none;
-}
+/* The activity verb carries the motion; never animate invented tool events. */
+.run-mark {display:none}
 #runMessage,
 #runMeta,
 #runConsent {
@@ -142,18 +104,6 @@ body:has(#agent[data-run-state="busy"]) {
 #runStop:only-child,
 #agent[data-run-state="busy"] .agent-footer:has(#runApprove[hidden]) {
   justify-content: flex-end;
-}
-@keyframes turn-radar {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  #runStatus[data-motion="working"] .run-mark,
-  #agent[data-classic-running="true"] #reply::before {
-    animation: none;
-    border-left-color: currentColor;
-  }
 }
 @media (max-height: 720px) {
   body:has(#agent[data-run-state="busy"]) {

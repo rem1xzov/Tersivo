@@ -1,6 +1,9 @@
+import "./profile-ui.css";
+import {setupProfiles,providerConfig} from "./profile-ui";
 import { setupMcpVerification } from "./mcp-verification-ui";
 import { captureSelection, scopeReady, confirmedTarget, sameTarget, onSelection, resetSelectionDraft, refreshSelectionMode, stale, type SelectionTarget } from "./selection-ui";
 import { setupRunUI, setClassicActivity } from "./agent-run-ui";
+import { liveActivity } from "./chat-activity";
 import { setupChat, chatRef, chatEpoch, beginChatTurn, setChatBusy, setReviewLock, reloadChat } from "./chat-ui";
 import {
   diagnostic,
@@ -39,96 +42,51 @@ languageSelect.onchange = () =>
 const syncNativeLanguage = () => void call("uiLanguage", language());
 syncNativeLanguage();
 onLanguageChange(syncNativeLanguage);
-const providers = {
-  DeepSeek: ["https://api.deepseek.com/chat/completions", "deepseek-flash"],
-  Qwen: [
-    "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions",
-    "qwen-plus",
-  ],
-  OpenAI: ["https://api.openai.com/v1/responses", "gpt-5-mini", "Responses"],
-  Anthropic: [
-    "https://api.anthropic.com/v1/messages",
-    "claude-sonnet-4-6",
-    "Anthropic",
-  ],
-  Gemini: [
-    "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-    "gemini-3-flash-preview",
-  ],
-  Kimi: ["https://api.moonshot.ai/v1/chat/completions", "kimi-k3.1-pro"],
-  GLM: ["https://api.z.ai/api/paas/v4/chat/completions", "glm-5.4"],
-  Custom: ["http://127.0.0.1:1234/v1/chat/completions", ""],
-};
-for (const name in providers) $("provider").add(new Option(name, name));
-localizeStatic($("provider"));
-const config = () =>
-  Object.fromEntries(
-    ["url", "model", "format"].map((k) => [k, $(k).value.trim()]),
-  );
-function status(text) {
-  liveText($("status"), () => diagnostic(text));
-}
-async function credential(key?) {
-  const res = await call("key", { url: config().url, key });
-  status(
-    res.error || (res.saved ? "Key saved in system keyring" : "No saved key"),
-  );
-  if (key === null) $("secret").value = "";
-}
-function select() {
-  $("secret").value = "";
-  const name = $("provider").value;
-  const [url, model, format = "Chat"] = providers[name];
-  const c = JSON.parse(localStorage.getItem("provider-" + name) || "null") || {
-    url,
-    model,
-    format,
-  };
-  for (const k of ["url", "model", "format"]) $(k).value = c[k];
-  credential();
-}
-$("provider").value = localStorage.getItem("activeProvider") || "DeepSeek";
-$("provider").onchange = select;
-$("url").onchange = () => credential();
-$("forget").onclick = () => credential(null);
-$("connect").onclick = async () => {
-  const c = config();
-  const res = await call("key", {
-    url: c.url,
-    key: $("secret").value.trim() || undefined,
-  });
-  if (res.error) return status(res.error);
-  const name = $("provider").value;
-  localStorage.setItem("provider-" + name, JSON.stringify(c));
-  localStorage.setItem("activeProvider", name);
-  $("secret").value = "";
-  $("settings").close();
-  $("current").textContent = c.model || name;
-};
-select();
-$("current").textContent = config().model || $("provider").value;
-$("current").onclick = () => {
-  select();
-  $("settings").showModal();
-};
-$("settings").onclose = () => {
-  $("provider").value = localStorage.getItem("activeProvider") || "DeepSeek";
-  $("secret").value = "";
-  select();
-};
+setupProfiles();
+const config=providerConfig;
 $("expandAgent").onclick = () => {
   const button = $("expandAgent");
   button.setAttribute("aria-pressed", String(button.getAttribute("aria-pressed") !== "true"));
 };
+const thread=$("agentThread");
+let followReply=true;
+thread.addEventListener("scroll",()=>{followReply=thread.scrollHeight-thread.scrollTop-thread.clientHeight<60;},{passive:true});
 function revealLatestAgentReply() {
-  requestAnimationFrame(() => {
-    const thread = $("agentThread");
-    const start = $("reply").getBoundingClientRect().top - thread.getBoundingClientRect().top;
-    thread.scrollTop += start;
-  });
+  if(followReply)requestAnimationFrame(()=>{if(followReply)thread.scrollTop=thread.scrollHeight;});
 }
 const autoRun = setupRunUI(()=>({...config(),...chatRef()}));
 let planTarget:SelectionTarget|null=null, reviewId:string|undefined;
+function turnId(){
+  if(typeof crypto.randomUUID==="function")return crypto.randomUUID();
+  const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
+  const h=Array.from(b,v=>v.toString(16).padStart(2,"0")).join("");return [h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join("-");
+}
+let manualId="",reviewRun="",stoppingId="",cancelledId="",activityTimer:ReturnType<typeof setTimeout>;
+function pollActivity(id:string,epoch:number){
+  clearTimeout(activityTimer);
+  const poll=async()=>{
+    if(id!==manualId||epoch!==chatEpoch())return;
+    if(!document.hidden){try{
+      const data=await call("agentActivity",{runId:id});
+      if(id===manualId&&epoch===chatEpoch()&&Array.isArray(data?.events))liveActivity(data.events,data.phase);
+    }catch{/* The answer/stop IPC is authoritative; polling is optional. */}}
+    if(id===manualId&&epoch===chatEpoch())activityTimer=setTimeout(poll,230);
+  };
+  activityTimer=setTimeout(poll,50);
+}
+async function refreshCompletedActivity(id:string,epoch:number){
+ if(!id)return;
+ try{const data=await call("agentActivity",{runId:id});if(epoch===chatEpoch()&&(!manualId||manualId===id)&&Array.isArray(data?.events))liveActivity(data.events,data.phase);}catch{}
+}
+$("classicStop").onclick=async()=>{
+ const id=manualId, epoch=chatEpoch();if(!id||stoppingId===id)return;
+ stoppingId=id;$("classicStop").disabled=true;
+ try{const result=await call("cancelAgentTurn",{runId:id});if(epoch!==chatEpoch()||id!==manualId)return;
+   if(result?.cancelled===true){cancelledId=id;activeReply=()=>t("Response stopped.");liveText($("reply"),activeReply);}
+   else if(result?.error)liveText($("reply"),()=>diagnostic(result.error));
+ }catch(e){if(epoch===chatEpoch()&&manualId===id)liveText($("reply"),()=>diagnostic(e));}
+ finally{if(stoppingId===id)stoppingId="";if(manualId===id)$("classicStop").disabled=false;}
+};
 onSelection(()=>{
   if(!planTarget||sameTarget(planTarget,captureSelection()))return;
   const previousId=reviewId;
@@ -141,7 +99,7 @@ onSelection(()=>{
 });
 let activeReply: () => string = () => "";
 $("ask").onclick = async () => {
-  if (!$("prompt").value.trim()) return;
+  if (manualId || !$("prompt").value.trim()) return;
   if ($("task").value === "auto") return autoRun.start($("prompt").value.trim());
   const scoped=$("task").value==="selected", target=scoped?scopeReady():null;
   if(scoped&&(!target||!await confirmedTarget(target))){
@@ -149,38 +107,40 @@ $("ask").onclick = async () => {
     liveText($("reply"),activeReply);return;
   }
   planTarget=null;reviewId=undefined;
-  const epoch=chatEpoch();
+  const epoch=chatEpoch(),runId=turnId(),draft=$("prompt").value;
+  followReply=true;manualId=runId;reviewRun="";cancelledId="";stoppingId="";$("classicStop").disabled=false;
+  const autoApply=$("autoApply").checked===true;
   beginChatTurn();setChatBusy(true);
   setReviewLock(false);
-  setClassicActivity(true);
+  setClassicActivity(true);pollActivity(runId,epoch);
   $("task").disabled = true;
   $("discard").hidden = $("apply").hidden = true;
   $("ask").disabled = true;
   $("plan").hidden = true;
   $("question").hidden = false;
-  $("question").textContent = $("prompt").value;
-  const designing = $("task").value === "game";
-  const reply = () =>
-    t(
-      designing
-        ? "Designing a game…"
-        : "Reading the scene and waiting for the model…",
-    );
+  $("question").textContent = draft;
+  $("prompt").value="";$("prompt").dispatchEvent(new Event("input",{bubbles:true}));
   const showReply = (render) => {
     activeReply = render;
     liveText($("reply"), render);
     revealLatestAgentReply();
   };
-  showReply(reply);
+  showReply(()=>"");
   try {
     const result = await call("ask", {
-      ...config(),...chatRef(),
+      ...config(),...chatRef(),runId,autoApply,
       ...(scoped?{target}:{}),
       design: $("task").value === "game",
       repairOnce: $("repairOnce").checked,
-      prompt: $("prompt").value,
+      prompt: draft,
     });
-    if(epoch!==chatEpoch())return;
+    if(epoch!==chatEpoch()||manualId!==runId)return;
+    if(Array.isArray(result.events))liveActivity(result.events,result.cancelled?"cancelled":result.error?"failed":result.applied||!result.actions?.length?"done":"review");
+    if(result.cancelled||cancelledId===runId){showReply(()=>t("Response stopped."));return;}
+    if(result.applied===true){
+      if(!$("prompt").value.trim())resetSelectionDraft();setReviewLock(false);
+      showReply(()=>[result.message,t("Applied · Undo to revert")].filter(Boolean).join("\n"));return;
+    }
     if(scoped&&(!sameTarget(target,captureSelection())||!result.error&&result.actions?.length&&!result.reviewId)){
       showReply(()=>t("Object changed. Review a new plan before applying."));return;
     }
@@ -192,9 +152,9 @@ $("ask").onclick = async () => {
             ? "\n" + t("Corrected after one validation retry.")
             : ""),
     );
-    if (result.error) return;
-    $("prompt").value = "";
-    resetSelectionDraft();
+    if (result.error){if(!$("prompt").value)$("prompt").value=draft;$("prompt").dispatchEvent(new Event("input"));return;}
+    reviewRun=runId;
+    if(!$("prompt").value.trim())resetSelectionDraft();
     planTarget=target;reviewId=result.reviewId;
     if(result.actions.length && chatRef().conversation && !reviewId){
       showReply(()=>t("Object changed. Review a new plan before applying."));return;
@@ -207,6 +167,7 @@ $("ask").onclick = async () => {
       create: "Create",
       set: "Change",
       delete: "Delete",
+      restore: "Restore",
       play: "Start playback",
       stop: "Stop playback",
     };
@@ -234,11 +195,14 @@ $("ask").onclick = async () => {
       $("plan").hidden =
         !result.actions.length;
   } catch (e) {
-    if(epoch===chatEpoch())showReply(() => diagnostic(e));
+    if(epoch===chatEpoch()&&manualId===runId)showReply(() => cancelledId===runId?t("Response stopped."):diagnostic(e));
   } finally {
-    if(epoch===chatEpoch()){
+    if(epoch===chatEpoch()&&manualId===runId){
+      clearTimeout(activityTimer);
+      await refreshCompletedActivity(runId,epoch);
       await reloadChat();
-      if(epoch===chatEpoch()){
+      if(epoch===chatEpoch()&&manualId===runId){
+        manualId="";
         setClassicActivity(false);setChatBusy(false);
         $("task").disabled = false;
         $("ask").disabled = !$("apply").hidden;
@@ -256,7 +220,7 @@ $("apply").onclick = async () => {
     activeReply=()=>previous()+"\n"+(r.error?diagnostic(r.error):t("Applied · Undo to revert"));
     liveText($("reply"),activeReply);revealLatestAgentReply();
     $("discard").hidden=$("apply").hidden=$("plan").hidden=true;
-    setReviewLock(false);$("ask").disabled=false;await reloadChat();
+    setReviewLock(false);$("ask").disabled=false;await refreshCompletedActivity(reviewRun,epoch);await reloadChat();
   }catch(e){if(epoch===chatEpoch())liveText($("reply"),()=>diagnostic(e));}
   finally{if(epoch===chatEpoch())$("apply").disabled=$("discard").disabled=false;}
 };
@@ -358,6 +322,7 @@ const refreshTask = () => {
       : "Describe an edit or ask a question",
   );
   $("repairOnce").parentElement.hidden=scoped;
+  $("composerMore").hidden=scoped||auto;
   $("sharing").textContent = t(
     scoped ? "Shares prompt, object and nearby scene metadata" : auto ? "Shares prompt + scene metadata" : design ? "Shares prompt" : "Shares scene + prompt",
   );
@@ -380,6 +345,7 @@ $("discard").onclick = async () => {
   finally{if(epoch===chatEpoch())$("apply").disabled=$("discard").disabled=false;}
 };
 setupChat(()=>{
+  clearTimeout(activityTimer);manualId="";reviewRun="";stoppingId="";cancelledId="";
   planTarget=null;reviewId=undefined;activeReply=()=>"";liveText($("reply"),activeReply);resetSelectionDraft();
   setClassicActivity(false);$("task").disabled=false;$("ask").disabled=false;$("apply").disabled=$("discard").disabled=false;
   $("task").value="edit";refreshTask();autoRun.select();

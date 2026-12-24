@@ -1,3 +1,4 @@
+import { adviceRule } from "./team-work";
 import { historyRule } from "./chat-memory";
 import { expandPlaces, placeAction, worldGuide, checkSemanticProxies } from "./semantic-catalog";
 import { designer, generate } from "./generator";
@@ -32,40 +33,26 @@ const plan = z.object({
 });
 const editInstructions = worldGuide+"\n"+
   'You are the Tersivo scene agent. Reply in the user language. Return only JSON {"message":"brief explanation","actions":[]} with up to 25 actions. Actions: {"op":"create","kind":"Cube","p":[0,0.5,0],"r":[0,0,0],"s":[1,1,1]}, {"op":"set","id":2,"p":[1,2,3]}, {"op":"delete","id":2}, {"op":"play"} or {"op":"stop"}. Kinds Floor Cube Sphere Light Camera Group Model. Model requires asset UUID from scene.assets. Optional create/set fields: name, parent (id or null, local transform), color (#rrggbb), texture (texture UUID or null), roughness and metalness 0..1, light Directional/Point/Ambient, intensity 0..1000, body Off/Static/Dynamic (root meshes only), mass 0.01..10000, bounce 0..1. Floor is static. Cubes with body Off spin during play. Create playable games by assigning role Player to ONE root Cube or Sphere (WASD, space jump, speed default 4), Pickup to collectibles (all collected wins), Hazard to obstacles (contact loses). Name objects. Use existing floor and light. For games set Camera to p [0,9,7], r [-52,0,0]. Keep all objects inside the floor. Optional script is a TypeScript function body only, self.p/r/s are writable number arrays, dt and time seconds, keys string array. Only nonphysical objects permit scripts. No imports. For a game include at least one Pickup. Optional trigger on root meshes: {when: enter/leave, radius, require?:flag, set?:flag, message?:HUD text, finish?:win/lose, once?:boolean}. Use null to clear a trigger. Return the plan in edit mode; play or stop only as a separate single action. Y up. p r s optional XYZ position, degrees YXZ, scale. Flags are ASCII identifiers starting with a letter, length <=32. Scenes and asset lists can be partial: never guess missing IDs, never replace an omitted script without explicit instruction. Optional door:{flag} on a root static ordinary mesh opens visually and physically when the flag is set. Triggers may include meter:{key,label?,min?,add?} (negative add spends; unmet minimum or insufficient funds prevents all effects) and clock:{seconds,label} (simulation countdown, expiry loses). Place flag-awarding switches on separate ordinary meshes. Use existing IDs only. Stop before editing when playing. Do not claim execution. Questions may have empty actions.';
-export function endpoint(raw) {
-  const u = new URL(raw);
-  if (
-    u.username ||
-    u.password ||
-    u.search ||
-    u.hash ||
-    !(
-      u.protocol === "https:" ||
-      (u.protocol === "http:" &&
-        ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname))
-    )
-  )
-    throw Error(
-      "Use HTTPS or local HTTP without embedded credentials or query",
-    );
-  return u.href;
-}
+import {trustedEndpoint as endpoint} from "./profile-data";
+export {endpoint};
 export async function agent(
-  { url, model, format, prompt, design },
+  config,
   scene,
   feedback?,
   history:any[]=[],
   signal?:AbortSignal,
+  readKey: (url:string,id?:string)=>any=(url)=>vault(url),
 ) {
+  let {url,model,format,prompt,design,teamNotes=[]}=config;
   url = endpoint(url);
-  const key = vault(url);
+  const key = readKey(url,config.profileId);
   if (!model.trim() || !prompt.trim()) throw Error("Enter a model and request");
   const headers = { "Content-Type": "application/json" };
-  const instructions = (design ? designer : editInstructions) + (history.length ? "\n"+historyRule : "");
-  const input = design ? { request: prompt } : { scene, request: prompt };
+  const instructions = (design ? designer : editInstructions) + (teamNotes.length?"\n"+adviceRule:"") + (history.length ? "\n"+historyRule : "");
+  const input = {request:prompt,...(design?{}:{scene}),...(teamNotes.length?{teamNotes}:{})};
   const text = feedback
     ? JSON.stringify({ ...input, fixRejectedPlan: feedback })
-    : design
+    : design && !teamNotes.length
       ? prompt
       : JSON.stringify(input);
   const messages = [...history,{ role: "user", content: text }];

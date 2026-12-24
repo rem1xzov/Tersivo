@@ -1,3 +1,4 @@
+import { DeletedObjects } from "./deleted-objects";
 import {attachWorldAssets} from "./world-assets";
 import { validate2D } from "./plane2d";
 import { validateDoor } from "./components";
@@ -32,6 +33,7 @@ export class Scene {
   registry;
   items = new Map();
   next = 1;
+  private deleted = new DeletedObjects();
   backup = null;
   frame = 0;
   past = [];
@@ -116,16 +118,11 @@ export class Scene {
     return id;
   }
   rows() {
-    return Array.from(this.items, ([id, { entity, r, ...meta }]) => {
-      const t = this.world.get(entity, Transform);
-      return {
-        id,
-        ...meta,
-        r: [...r],
-        p: array(t.position),
-        s: array(t.scale),
-      };
-    });
+    return Array.from(this.items, ([id,item])=>this.toRow(id,item));
+  }
+  private toRow(id,{entity,r,...meta}) {
+    const t=this.world.get(entity,Transform);
+    return {id,...meta,r:[...r],p:array(t.position),s:array(t.scale)};
   }
   set({ id, p, r, s, ...patch }, loading = false) {
     const meta = this.items.get(id);
@@ -193,6 +190,7 @@ export class Scene {
       if (!from.length) throw Error("No changes to " + op);
       to.push(before);
       this.restore(from.pop());
+      this.deleted.collect(before.filter(o=>!this.items.has(o.id)),this.items);
       return;
     }
     const oldAssets=this.assets;
@@ -201,7 +199,29 @@ export class Scene {
       const id=this.mutate(op,a); this.record(before);return id;
     } catch(e){this.assets=oldAssets;throw e;}
   }
-  record(before) {
+  deletedPlan(prompt: string) {
+    const plan=this.deleted.plan(prompt);
+    if(plan?.restoreId!==undefined)this.checkRestore(plan.restoreId);
+    return plan;
+  }
+  private checkRestore(id: number) {
+    if (this.backup) throw Error("Stop playback first");
+    if (this.items.has(id)) throw Error("Object already exists.");
+    if (this.items.size>=2000) throw Error("Scene full");
+    const row=this.deleted.get(id); this.validate(id,row); return row;
+  }
+  restoreDeleted(id: number) {
+    const row=this.checkRestore(id), before=this.rows(), next=this.next;
+    // add validates asset, parent, component constraints & capacity before mutating.
+    try {
+      this.add(row,id); this.next=Math.max(this.next,id+1); this.record(before);
+    } catch (e) {
+      if(this.items.has(id))this.restore(before);
+      this.next=next; throw e;
+    }
+  }
+  record(before, removed = before.filter(o=>!this.items.has(o.id))) {
+    this.deleted.collect(removed,this.items);
     this.past.push(before);
     if (this.past.length > 40) this.past.shift();
     this.future = [];
@@ -213,13 +233,15 @@ export class Scene {
     let i = 0;
     try {
       this.assets=attachWorldAssets(oldAssets,actions);
+      const removed = replace ? [...before] : [];
       if (replace) this.restore([]);
       const results = actions.map(({ op, ...a }) => {
         i++;
+        if(op==="delete" && this.items.has(a.id)){const item=this.items.get(a.id);removed.push(this.toRow(a.id,item));}
         const id = this.mutate(op, a);
         return { op, id: id ?? a.id };
       });
-      this.record(before);
+      this.record(before,removed);
       return results;
     } catch (e) {
       this.assets=oldAssets;

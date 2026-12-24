@@ -1,0 +1,9 @@
+# Auto and local model teams
+
+The editor starts in Review mode. Enable **Auto** in the composer to apply the next validated scene plan without clicking Apply. The switch is captured at Send: changing it does not retroactively approve a waiting plan. Auto uses the same scene revision, selection, dry run and single undo transaction as manual Apply. A stale/invalid plan never commits. Play/Stop commands, project-wide proposals, external file access and plugin permissions still use their existing approval flows. In autonomous playtest mode Auto runs the same disposable-scene simulation and commits once only if the fixed test passes.
+
+You can choose a lead model profile and up to three additional profiles. Turn **Team** on explicitly. For a request, each selected advisor receives the current prompt and at most sixteen compact object records (only the target for a selected-object request), not the preceding conversation, scripts, textures or project files. Each uses its own bound endpoint and credential. Advisors cannot edit the scene or run editor tools. They return short recommendations to the lead; only the lead builds the normal validated plan. If a member fails, the team turn fails without a partial commit. Stop aborts in-flight editor requests; an upstream provider may still bill work already processed.
+
+Budget per request: up to one consultation per selected advisor (maximum three); the lead then uses the existing mode's budget (one normal request, one optional repair in ordinary scene mode, up to three calls in autonomous playtest mode). Autonomous usage counters refer to lead calls. No advisor is called for local object restoration. Provider output is never a source of approval or a destination address.
+
+The activity timeline records actual editor operations only. Its bounded operation list contains no model reasoning, provider response bodies, endpoint URLs, prompts or keys.

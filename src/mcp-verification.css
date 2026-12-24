@@ -12,3 +12,11 @@
 #mcpObserved li{padding:5px 0;border-bottom:1px solid var(--border,#404247)}
 #mcpObserved li span{margin-inline-start:8px;color:var(--muted)}
 #mcpObserved li small{display:block;color:var(--muted);font:inherit}
+#mcpTeamPanel{padding-block:9px;margin-block:8px;border-block-start:1px solid var(--border,#404247)}
+#mcpTeamPanel summary{cursor:pointer;font-weight:600}
+#mcpTeamPanel p{margin:6px 0}
+#mcpTeamPanel textarea{display:block;width:100%;margin:5px 0 8px;padding:8px;border:1px solid var(--border,#404247);border-radius:8px;resize:vertical;font:inherit;background:var(--panel,#252629);color:inherit}
+#mcpTeamPanel [hidden]{display:none}
+#mtNotes label{display:flex;align-items:flex-start;gap:7px;line-height:1.45;margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+#mtNotes input{width:auto;flex:none}
+#mtState{display:block;color:var(--muted);margin:7px 0}

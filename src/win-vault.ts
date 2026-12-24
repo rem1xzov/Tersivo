@@ -26,7 +26,11 @@ const free = lib.func("void CredFree(void *p)");
 export function windowsVault(endpoint, key?) {
   const target =
     "Tersivo/" + createHash("sha256").update(endpoint).digest("hex");
-  if (key === null) return remove(target, 1, 0);
+  if (key === null) {
+    // Deletion of a missing slot is idempotent (e.g. a migrated keyless profile).
+    if (!remove(target, 1, 0)) {const probe=[null];if(read(target,1,0,probe)){free(probe[0]);throw Error("Credential Manager could not remove this key.");}}
+    return;
+  }
   if (key) {
     const blob = Buffer.from(key);
     try {

@@ -16,6 +16,8 @@ export const TOOL_NAMES = [
   "delete",
   "scene_query",
   "apply_batch",
+  "team_brief",
+  "team_contribute",
   "project_graph",
   "project_propose",
   "campaign_playtest",

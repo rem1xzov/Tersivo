@@ -1,6 +1,6 @@
 <img src="assets/logo.svg" width="72" alt="Tersivo logo">
 
-# Tersivo 0.0.9
+# Tersivo 0.0.10
 
 *Build worlds. Bring your own AI.*
 
@@ -12,13 +12,13 @@ A local Windows and Linux scene editor for people and text agents. The TypeScrip
 
 ## Get started
 
-**New in 0.0.9:** a unified agent chat with local per-project conversation history, bounded model context, original cottage/tree/landscape assets, and a read-only external MCP verification request. Open [Willow Crossing](samples/WillowCrossing.tersivo) for the actual authored scene; see [world kit](docs/world-kit.md). Save your project to keep its chats through restarts.
+**New in 0.0.10:** redesigned editor and agent chat, real operation timeline and Stop, exact deleted-object recovery, optional Auto apply for validated scene edits, local model profiles and an opt-in team of model advisors. Open [Willow Crossing](samples/WillowCrossing.tersivo) for the actual authored scene; see [world kit](docs/world-kit.md). Save your project to keep its chats through restarts.
 
-[Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.9) · [Linux setup](docs/linux.md) · [Release notes](docs/release-notes.md).
+[Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.10) · [Linux setup](docs/linux.md) · [Release notes](docs/release-notes.md).
 
 **Find your way around.** Select an object in **Hierarchy** or the viewport. The **Inspector** shows its basic properties and the components it already uses. Choose **Add Component** to attach/configure optional behavior: a fresh cube does not need a door or trigger editor. Open the editor's **Settings** from the toolbar (or press **Ctrl+,**) to switch English/Русский or check for updates. Model/provider settings are separate. Keyboard focus stays visible without a glowing ring on ordinary mouse clicks.
 
-**Object and project tasks:** select an object and ask your model for a change limited to that object and new children. For example, select a cube named Window, choose the selected-object task and ask for red curtains. Inspect the proposed geometry and apply it; the agent doesn't need a screenshot. For multi-level edits choose the project task and review the proposed levels, links and changes before applying. Try the editable [Windward Station](samples/WindwardStation.tersivo) for the new model kit and effects, or the [RailRunner Android demo](https://github.com/rem1xzov/Tersivo/releases/download/v0.0.9/RailRunner-Android-debug.apk) to play a game on a phone. The demo APK is a game, not a mobile editor.
+**Object and project tasks:** select an object and ask your model for a change limited to that object and new children. For example, select a cube named Window, choose the selected-object task and ask for red curtains. Inspect the proposed geometry and apply it; the agent doesn't need a screenshot. For multi-level edits choose the project task and review the proposed levels, links and changes before applying. Try the editable [Windward Station](samples/WindwardStation.tersivo) for the new model kit and effects, or the [RailRunner Android demo](https://github.com/rem1xzov/Tersivo/releases/download/v0.0.10/RailRunner-Android-debug.apk) to play a game on a phone. The demo APK is a game, not a mobile editor.
 
 [Selected object & spatial JSON](docs/spatial-harness.md) · [Project agent](docs/project-agent.md) · [Field Kit](docs/STUDIO-KIT.md) · [Android SDK setup](docs/android-games.md).
 

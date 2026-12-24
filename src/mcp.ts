@@ -1,3 +1,4 @@
+import { collabDocs,collabShapes } from "./external-team";
 import { projectDocs, projectTools } from "./project-mcp-schema";
 import { props } from "./props";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -54,6 +55,7 @@ server.server.oninitialized = () => {
 const v = z.tuple([z.number(), z.number(), z.number()]).optional();
 const tr = { ...props, p: v, r: v, s: v };
 const describe = {
+  ...collabDocs,
   ...extraDescriptions,
   ...projectDocs,
   state:
@@ -75,6 +77,7 @@ const describe = {
     "Delete the entity in Edit mode; children become root objects. Undo is available.",
 };
 for (const [op, inputSchema] of Object.entries({
+  ...collabShapes,
   ...extraTools,
   ...projectTools,
   state: {},
@@ -107,7 +110,7 @@ for (const [op, inputSchema] of Object.entries({
     op,
     {
       description: describe[op],
-      inputSchema: op === "project_file" || op === "project_edit" ? z.object(inputSchema).strict() : inputSchema,
+      inputSchema: ["project_file","project_edit","team_brief","team_contribute"].includes(op) ? z.object(inputSchema).strict() : inputSchema,
     },
     async (a) => {
       let data;

@@ -319,3 +319,20 @@ test("all three actual HTTP formats enforce output caps, report provider usage a
     await new Promise((r) => server.close(r));
   }
 });
+test("Auto explicitly enabled runs the same staged validation and commits once without review",async()=>{
+ const x=mock(async(c,kind)=>kind==="plan"?first:fix);
+ x.h.start({...cfg,autoApply:true});
+ const end=await at(x.h,"done");assert.equal(end.committed,true);assert.equal(x.commits,1);
+ assert.equal(end.events.some(x=>x.phase==="review"),false);
+ assert.equal(end.history.length,2);
+});
+test("Auto cannot commit a stale or stopped plan",async()=>{
+ for(const stale of [false,true]){
+   let release;
+   const x=mock(()=>new Promise(r=>release=r));
+   const run=x.h.start({...cfg,autoApply:true});
+   if(stale)x.edit();else x.h.stop(run);
+   release(first);await at(x.h,stale?"failed":"stopped");
+   assert.equal(x.commits,0);
+ }
+});

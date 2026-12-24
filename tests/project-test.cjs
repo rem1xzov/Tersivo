@@ -49,6 +49,7 @@ if (require.main === module)
     const p = new Project(core, sample());
     const original = p.scene.rows();
     try {
+      require("./deleted-objects.cjs").exercise(Project,core);
       assert.equal(p.info().start, "east");
       const prefab = p.edit({ op: "prefabSave", entityId: 5, name: "Beacon" });
       assert.equal(p.info().prefabs.length, 2);

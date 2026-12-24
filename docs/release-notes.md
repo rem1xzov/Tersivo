@@ -1,12 +1,14 @@
-# Tersivo 0.0.9
+# Tersivo 0.0.10
 
-Open Willow Crossing for the new low-poly scenery. In a separate scene, ask the **Agent** for a cottage and two trees; review and apply the proposal. Follow up in the same chat with “move the birch a little farther from the house”.
+A redesigned local-first workspace for building worlds with your own models.
 
-- **A continuous project chat.** Your message, the reply and the approval controls share a transcript with the composer. Create, switch or delete project chats. Responses appear when the provider returns them, not as simulated streamed tokens.
-- **Bounded local memory.** Reopen a saved project to resume its chats. Relevant previous turns and their editor outcomes can accompany the next request, within a fixed budget. Conversations remain in the editor profile and are not written into the game or its exports. Current scene data and normal edit approval still determine what can change. Chats in an unsaved project stay in memory until the project is saved.
-- **Cottage, lodge, oak, birch and landscape props.** These are original, reusable low-poly glTF models, not labels on cubes. This is a fixed authored kit, not an arbitrary text-to-3D generator.
-- **Verify an external client.** In **Connect MCP**, copy the test request into Codex. The editor distinguishes a saved registration, an external handshake and a successful matching scene read. It never sends that request to a model for you.
+- **Modern workspace and conversation.** A compact rounded editor, expandable full-width chat, project history, real grouped operation events and a Stop control. Russian and English, with reduced-motion support. The timeline shows editor operations, not invented model reasoning.
+- **Restore a deleted model.** Ask “return this birch” or specify its original ID. The editor restores the original object and its properties from a bounded history for the open scene, preserving unrelated edits; if more than one object matches, it asks which one.
+- **Auto.** Turn on the composer switch to skip review for validated current-scene plans. Edits are fenced by scene revision and selection and committed in one undo step. Auto is off by default; project-wide proposals and external permissions still have separate review.
+- **Model profiles.** Save separate DeepSeek, Qwen, Kimi, GLM, local or compatible custom connections and switch from the Agent header. API credentials are stored in the operating system keyring and survive normal restarts and blank-key saves. Remove a key explicitly; Linux requires Secret Service.
+- **Local model teams.** Select a lead and up to three advisors, then enable Team. They receive bounded text context and provide recommendations to the lead, which proposes the validated scene changes. Each uses its own selected endpoint and quota. No simultaneous live-scene mutations.
+- **External MCP collaborators.** In Connect MCP, invite connected Codex, Claude Code, OpenCode or other compatible clients to read a scoped brief and submit advice. Run those clients yourself; choose which recommendations to import into your draft. Existing single-client MCP workflows remain supported.
 
-[Windows and Linux downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.9) · [Русский быстрый старт](https://github.com/rem1xzov/Tersivo/blob/v0.0.9/docs/start-ru.md) · [Plugin setup](https://github.com/rem1xzov/Tersivo/blob/v0.0.9/plugins/tersivo/README.md).
+[Windows and Linux downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.10) · [Русский быстрый старт](https://github.com/rem1xzov/Tersivo/blob/v0.0.10/docs/start-ru.md) · [Model profiles](model-profiles.md) · [Auto and teams](agent-team.md) · [Plugin setup](../plugins/tersivo/README.md).
 
-The Android APK is the exported RailRunner game, not a mobile editor. Desktop binaries remain unsigned. Compare downloads against this release’s SHA256SUMS. The sample and manual editor do not require a paid model account.
+The Android APK is the exported RailRunner game, not a mobile editor. Desktop binaries remain unsigned. Compare downloads against this release's SHA256SUMS. No Tersivo account, hosted API, or telemetry is required.

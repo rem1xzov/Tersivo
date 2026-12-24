@@ -14,6 +14,7 @@ import {
 import { localizeStatic, onLanguageChange, t } from "./i18n";
 import "./workspace-shell.css";
 import "./chat.css";
+import "./workspace-theme.css";
 const $ = (id: string) => document.getElementById(id) as any;
 const tabs = {
   project: "libraryTab",
@@ -44,7 +45,7 @@ const commands = {
   Edit: [
     ["Undo", "undo", "Ctrl+Z"],
     ["Redo", "redo", "Ctrl+Y"],
-    ["Settings", "openPreferences"],
+    ["Settings", "openPreferences", "Ctrl+,"],
   ],
   Assets: [
     ["Project assets", "libraryTab"],

@@ -5,7 +5,7 @@ const test = require("node:test"),
   os = require("node:os");
 const { buildSync } = require("esbuild");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tersivo-mcp06-"));
-for (const n of ["mcp-registration", "mcp-evidence"])
+for (const n of ["mcp-registration", "mcp-evidence","external-team","external-share-text"])
   buildSync({
     entryPoints: [path.join(require("node:path").resolve(__dirname, "../src"), n + ".ts")],
     outfile: path.join(tmp, n + ".cjs"),
@@ -138,4 +138,54 @@ test("Registration, handshake, completed tool, and fresh verified read are disti
   const next=t.issueProbe();assert.notEqual(next,old);assert.equal(t.read().proof.phase,"waiting");
   t.observe("other-client","scene_query",{ok:true,readRevision:50,proofName:next});assert.equal(t.read().proof.client,"other-client");
   for(let i=0;i<30;i++) t.observe("extra"+i);assert(t.read().external.length<=20);
+});
+
+test("External invitations: scoped, capped, replaceable, explicit close and read-only",()=>{
+  const {randomUUID}=require("node:crypto");
+  const out=path.join(tmp,"external-team.cjs");
+  const {externalTeam,teamReadOnlyTool}=require(out);
+  const scope={projectId:randomUUID(),sceneId:"stage",revision:9};let now=1000;
+  const team=externalTeam(()=>scope,()=>now), invite=team.start("Suggest a tree layout.");const args={invitation:invite.id};
+  assert.equal(team.active(),true);
+  const peers=Array.from({length:5},()=>randomUUID());
+  assert.throws(()=>team.remote("team_brief",{invitation:randomUUID()},peers[0],"sandbox"));
+  assert.throws(()=>team.remote("team_contribute",{...args,note:"not joined"},peers[0],"sandbox"));
+  for(let i=0;i<4;i++){const res=team.remote("team_brief",args,peers[i],"client "+i);assert.equal(res.brief,invite.brief);assert.equal(res.revision,9);assert.equal(res.notes,undefined);}
+  assert.throws(()=>team.remote("team_brief",args,peers[4],"excess"));
+  for (const n of ["", "a".repeat(351),"x"+String.fromCharCode(0)+"y"]) assert.throws(()=>team.remote("team_contribute",{...args,note:n},peers[0],"client 0"));
+  team.remote("team_contribute",{...args,note:"A"},peers[0],"client 0");
+  assert.deepEqual(team.remote("team_contribute",{...args,note:"B"},peers[0],"client 0"),{accepted:true,applied:false});
+  assert.deepEqual(team.state().notes,[{name:"client 0",note:"B"}]);
+  for(const name of ["create","set","delete","play","stop","undo","apply_batch","project_propose","project_edit","project_file","unknownFutureWrite"])assert.equal(teamReadOnlyTool(name),false,name);
+  for(const name of ["scene_query","assets","team_contribute"])assert.equal(teamReadOnlyTool(name),true,name);
+  scope.revision++;assert.equal(team.active(),false);assert.equal(team.state().phase,"expired");assert.throws(()=>team.remote("team_brief",args,peers[0],"client 0"));
+  team.start("Review again.");now+=600000;assert.equal(team.active(),false);
+  const a=team.start("No changes");team.close(a.id);assert.equal(team.state().phase,"idle");assert.throws(()=>team.remote("team_brief",{invitation:a.id},peers[0],"client 0"));
+});
+test("Two disposable stdio SDK clients return distinct advice to the same team without editing",async()=>{
+ const {Client}=require("@modelcontextprotocol/sdk/client/index.js"), {StdioClientTransport}=require("@modelcontextprotocol/sdk/client/stdio.js"),
+  {randomUUID}=require("node:crypto"), http=require("node:http");
+ const src=path.resolve(__dirname,"../src"), dir=path.join(tmp,"test-settings"), script=path.join(dir,"bridge.cjs");
+ fs.mkdirSync(dir,{recursive:true});
+ buildSync({entryPoints:[path.join(src,"mcp.ts")],outfile:script,bundle:true,platform:"node"});
+ const {externalTeam,teamReadOnlyTool}=require(path.join(tmp,"external-team.cjs")),team=externalTeam(()=>({projectId:"abc",sceneId:"demo",revision:4})), invite=team.start("Review a level"),key=randomUUID();
+ const sessions=new Set(), editor=http.createServer((req,res)=>{if(req.headers.authorization!=="Bearer "+key)return res.writeHead(403).end();let body="";req.on("data",d=>body+=d);req.on("end",()=>{const {op,a,peer,peerSession}=JSON.parse(body);let r;
+    if(op==="mcp_handshake")r={ok:true};else if(op==="team_brief"||op==="team_contribute"){try{r=team.remote(op,a,peerSession,peer);sessions.add(peerSession);}catch(e){r={error:e.message};}}else r=team.active()&&!teamReadOnlyTool(op)?{error:"Edits paused"}:{ok:true};res.end(JSON.stringify(r));});});
+ await new Promise(resolve=>editor.listen(0,"127.0.0.1",resolve));fs.mkdirSync(path.join(dir,"Tersivo"),{recursive:true});fs.writeFileSync(path.join(dir,"Tersivo","session.json"),JSON.stringify({port:editor.address().port,token:key}));
+ const clients=[];
+ try{for(const name of ["fixture-client-A","fixture-client-B"]){const c=new Client({name,version:"1"});clients.push(c);await c.connect(new StdioClientTransport({command:process.execPath,args:[script],env:{APPDATA:dir,XDG_CONFIG_HOME:dir},stderr:"ignore"}));let l=await c.listTools();assert(l.tools.some(x=>x.name==="team_brief")&&l.tools.some(x=>x.name==="team_contribute"));
+     const call=async(n,a)=>{const r=await c.callTool({name:n,arguments:a});return {error:r.isError,body:JSON.parse(r.content[0].text)};};
+     assert.equal((await call("team_brief",{invitation:invite.id})).body.brief,"Review a level");
+     assert.equal((await call("team_contribute",{invitation:invite.id,note:name+" suggestion"})).body.applied,false);
+     assert.equal((await call("create",{kind:"Cube"})).error,true);}
+     assert.equal(sessions.size,2);assert.equal(team.state().notes.length,2);assert.deepEqual(team.state().notes.map(x=>x.name),["fixture-client-A","fixture-client-B"]);
+ }finally{await Promise.allSettled(clients.map(c=>c.close()));editor.closeAllConnections();await new Promise(r=>editor.close(r));}
+});
+
+test("Explicit sharing blocks known key shapes and previously seen opaque secrets without vault access",()=>{
+ const {createShareGuard}=require(path.join(tmp,"external-share-text.cjs")),g=createShareGuard();g.remember("opaque.case/42 with spaces");
+ for(const bad of ["suggest sk-fixture0123456789 near a door","API_KEY=notreal","check opaque.case/42 with spaces here","Bearer abc","-----BEGIN PRIVATE KEY-----redacted","0123456789abcdef0123456789abcdef.FixtureDemo12345"])assert(g.privateText(bad));
+ for(const ok of ["Keep the room at 25 square metres.","Profile Qwen: add a window.","opaque.case/42 without spaces"])assert(!g.privateText(ok));
+ const {externalTeam}=require(path.join(tmp,"external-team.cjs")),{randomUUID}=require("node:crypto");const t=externalTeam(()=>({projectId:"abc",sceneId:"stage",revision:0}));assert.throws(()=>t.start("API_KEY=private"),/Remove credentials/);assert.equal(t.active(),false);
+ const {id}=t.start("Find a shortcut"),peer=randomUUID();t.remote("team_brief",{invitation:id},peer,"demo");assert.deepEqual(t.remote("team_contribute",{invitation:id,note:"Bearer my-local-value"},peer,"demo"),{accepted:true,applied:false});assert.equal(t.state().notes.length,0);
 });

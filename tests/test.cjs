@@ -50,6 +50,7 @@ async function test() {
       if (r.isError) throw Error(r.content[0].text);
       return JSON.parse(r.content[0].text);
     }
+    await require("./external-team-native.cjs")(page,client);
     const initial = await tool("state");
     assert.equal(initial.native, true);
     assert.equal(initial.count, 4);

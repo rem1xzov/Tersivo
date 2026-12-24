@@ -137,9 +137,9 @@ async function scenario(browser, lang, width, height) {
     "working",
   );
   const anim = await page
-    .locator(".run-mark")
+    .locator("#runLabel")
     .evaluate((e) => getComputedStyle(e).animationName);
-  assert.equal(anim, lang.startsWith("ru") ? "none" : "turn-radar");
+  assert.equal(anim, lang.startsWith("ru") ? "none" : "working-sweep");
   assert.equal(await page.locator("#runEvents li").count(), 1);
   await page.evaluate(() => {
     window.ctrl.phase = "review";
@@ -209,6 +209,7 @@ async function scenario(browser, lang, width, height) {
   try {
     await scenario(browser, "en-US", 1440, 900);
     await scenario(browser, "ru-RU", 940, 600);
+    await require("./classic-chat-controls.cjs")(browser);
   } finally {
     await browser.close();
   }

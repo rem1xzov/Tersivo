@@ -1,3 +1,4 @@
+import { adviceRule } from "./team-work";
 import { historyRule } from "./chat-memory";
 import { endpoint } from "./agent";
 export const LIMITS = Object.freeze({
@@ -27,6 +28,7 @@ export function checkedConfig(raw) {
       "Choose a provider and enter a task of at most 2400 characters.",
     );
   return {
+    ...(raw.profileId?{profileId:raw.profileId}:{}),
     url: endpoint(raw.url),
     model: raw.model.trim(),
     format: raw.format,
@@ -64,7 +66,7 @@ export async function requestPlan(
   projectInstructions?:string,
   history:any[]=[],
 ) {
-  const instructions = (projectInstructions ?? INSTRUCTIONS[kind]) + (history.length?"\n"+historyRule:""),
+  const instructions = (projectInstructions ?? INSTRUCTIONS[kind]) + (input.teamNotes?.length && !projectInstructions?"\n"+adviceRule:"") + (history.length?"\n"+historyRule:""),
     claude = config.format === "Anthropic";
   // Truncate only the candidate object page, never the task, approval scope or assertions.
   const context = structuredClone(input);
@@ -76,7 +78,7 @@ export async function requestPlan(
     context.scene.omittedObjects = (context.scene.omittedObjects || 0) + 1;
   }
   const user = JSON.stringify(context);
-  const key = readKey(config.url);
+  const key = readKey(config.url,config.profileId);
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };

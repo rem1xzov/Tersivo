@@ -1,6 +1,6 @@
 {
   "name": "tersivo",
-  "version": "0.0.9",
+  "version": "0.0.10",
   "description": "Build and playtest local 2D and 3D games with the Tersivo desktop editor.",
   "author": {
     "name": "Tersivo contributors"

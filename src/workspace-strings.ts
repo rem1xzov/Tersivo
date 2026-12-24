@@ -1,5 +1,12 @@
 import { registerRussian } from "./i18n";
 registerRussian({
+  "Team changed. Review the selected profiles before sending.":"Команда изменилась. Проверьте выбранные профили перед отправкой.",
+  "Select one to three teammates in addition to the lead.":"Выберите от одного до трёх помощников для ведущей модели.",
+  "Too many team members.":"Слишком много участников команды.",
+  "A teammate did not return a usable suggestion.":"Один из помощников не вернул рекомендацию. Сцена не изменена.",
+  "Request stopped.":"Запрос остановлен.",
+  "Scene changes could not be applied.":"Изменения сцены не удалось применить.",
+  "Auto enabled: running validated edits and their fixed test on a disposable scene.":"Авто: проверяю изменения и запускаю заданный тест на копии сцены.",
   "Editor menu": "Меню редактора",
   File: "Файл",
   Edit: "Правка",

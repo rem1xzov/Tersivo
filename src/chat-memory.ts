@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID,createHash} from 'node:crypto';
 import {z} from 'zod';
+import {operations} from './turn-activity';
 
 // Editor-main only. Never exposed by MCP, written into project files or exported games.
 export const CHAT_LIMITS=Object.freeze({chats:12,turns:36,chars:2400,historyPairs:6,historyTokens:2400});
@@ -9,7 +10,7 @@ const sha=(s:string)=>createHash('sha256').update(s).digest('hex');
 const scopes=['scene','selection','design','auto','campaign'] as const;
 const outcomes=['pending','answered','proposed','applied','failed','dismissed','cancelled','interrupted'] as const;
 const id=z.string().uuid(),stamp=z.number().int().nonnegative(),status=z.enum(outcomes);
-const msg=z.object({id,role:z.enum(['user','assistant']),text:z.string().max(CHAT_LIMITS.chars+1),at:stamp,status:status.optional(),scope:z.enum(scopes),targetName:z.string().max(80).optional(),policy:z.string().regex(/^[a-f0-9]{64}$/)}).strict();
+const msg=z.object({id,role:z.enum(['user','assistant']),text:z.string().max(CHAT_LIMITS.chars+1),at:stamp,status:status.optional(),scope:z.enum(scopes),targetName:z.string().max(80).optional(),events:z.array(z.object({op:z.enum(operations),at:stamp,detail:z.string().max(64).optional()}).strict()).max(32).optional(),policy:z.string().regex(/^[a-f0-9]{64}$/)}).strict();
 const chat=z.object({id,title:z.string().max(76),updatedAt:stamp,messages:z.array(msg).max(CHAT_LIMITS.turns*2)}).strict();
 const disk=z.object({v:z.literal(1),activeId:id,revision:stamp,chats:z.array(chat).min(1).max(CHAT_LIMITS.chats)}).strict().refine(d=>d.chats.some(c=>c.id===d.activeId)&&new Set(d.chats.map(c=>c.id)).size===d.chats.length&&d.chats.every(c=>c.messages.length%2===0&&c.messages.every((m,i)=>m.role===(i%2?'assistant':'user'))));
 const clean=(s)=>String(s??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'');
@@ -54,6 +55,6 @@ export function chatStore(directory:string){
  function begin(expected,params,secret=''){check(expected);const c=active(), at=Date.now(), scope=z.enum(scopes).parse(params.scope), policy=sha(JSON.stringify([params.endpoint,scope,scope==='campaign'?null:params.sceneId,scope==='selection'?params.objectId:null]));const text=redact(params.prompt,secret).trim();if(!text)throw Error('Enter a request.');const history=wireHistory(c.messages,policy),pair=randomUUID(),targetName=params.targetName?cut(redact(params.targetName,secret),80):undefined;
  change(()=>{const base={at,scope,policy,...(targetName?{targetName}:{})};c.messages.push({...base,id:randomUUID(),role:'user',text},{...base,id:pair,role:'assistant',text:'',status:'pending'});if(c.messages.length>CHAT_LIMITS.turns*2)c.messages.splice(0,2);if(!c.title)c.title=cut(text.replace(/\s+/gu,' ').trim(),68);c.updatedAt=at;});return {project,chatId:c.id,pair,history,text};}
  function current(r){return !!r&&r.project===project&&r.chatId===data?.activeId&&!!active().messages.some(m=>m.id===r.pair);}
- function finish(r,outcome,text?,secret=''){if(r?.project!==project)return false;const c=data?.chats.find(c=>c.id===r.chatId),m=c?.messages.find(m=>m.id===r.pair);if(!m||!['pending','proposed'].includes(m.status))return false;change(()=>{m.status=status.parse(outcome);if(text!==undefined)m.text=visibleReply(text,secret);c.updatedAt=Date.now();});return true;}
+ function finish(r,outcome,text?,secret='',events?){if(r?.project!==project)return false;const c=data?.chats.find(c=>c.id===r.chatId),m=c?.messages.find(m=>m.id===r.pair);if(!m||!['pending','proposed'].includes(m.status))return false;change(()=>{m.status=status.parse(outcome);if(events)m.events=msg.shape.events.parse(events);if(text!==undefined)m.text=visibleReply(text,secret);c.updatedAt=Date.now();});return true;}
  return {bind,saved,state,nav,validateNav,begin,finish,current,check};
 }

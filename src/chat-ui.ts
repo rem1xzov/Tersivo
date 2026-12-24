@@ -1,3 +1,4 @@
+import { activityView, safeEvents, liveActivity, translateActivity } from "./chat-activity";
 import { createElement as icon, PanelLeft, SquarePen, Maximize2, Minimize2, Trash2, MessageSquare } from "lucide";
 import { diagnostic, language, onLanguageChange, registerRussian, t } from "./i18n";
 
@@ -23,7 +24,7 @@ registerRussian({
   "Previous session ended before a result was recorded.":"Предыдущий сеанс завершился до сохранения результата.",
 });
 const $ = (id: string) => document.getElementById(id) as any;
-type ChatMessage={id:string;role:"user"|"assistant";text:string;at:number;status?:string;scope:string;targetName?:string};
+type ChatMessage={id:string;role:"user"|"assistant";text:string;at:number;status?:string;scope:string;targetName?:string;events?:{op:string;at?:number}[]};
 type ChatState={projectId:string;persistent?:boolean;activeId:string;revision:number;chats:{id:string;title:string;updatedAt:number}[];messages:ChatMessage[]};
 type Ref={projectId:string;chatId:string};
 const statusLabels:Record<string,string>={pending:"Preparing response",proposed:"Awaiting review",applied:"Changes applied",dismissed:"Dismissed",interrupted:"Interrupted",failed:"Request failed",cancelled:"Stopped"};
@@ -36,6 +37,7 @@ const ref=():Ref|null=>state?{projectId:state.projectId,chatId:state.activeId}:n
 const valid=(s:any):s is ChatState=>s && typeof s.activeId==="string" && Array.isArray(s.chats) && Array.isArray(s.messages);
 const locked=()=>navigation||busyCount>0||phaseLocked||actionLocked;
 let onReset=()=>{};
+let profileLock=false;
 function notice(e:unknown){error=String((e as Error)?.message||e||"");draw();}
 function scrollEnd(force=false){const el=$("agentThread");if(force||el.scrollHeight-el.scrollTop-el.clientHeight<50)requestAnimationFrame(()=>{el.scrollTop=el.scrollHeight;});}
 function syncSidebar(){
@@ -49,6 +51,8 @@ function draw(){
  const local=document.querySelector(".chat-side-foot span")!;local.textContent=t(state?.persistent ? "Saved on this device" : "Until project is saved");local.setAttribute("title",t(state?.persistent ? "Chat stays on this device. Recent matching turns are sent to the selected provider." : "Save your project to keep this chat after restarting."));
  $("chatNotice").hidden=!error;$("chatNotice").textContent=diagnostic(error);
  $("chatNew").disabled=$("chatDelete").disabled=!state||locked();$("chatList").querySelectorAll("button").forEach((b:any)=>b.disabled=locked());
+ const pLock=locked();
+ if(pLock!==profileLock){profileLock=pLock;for(const id of ["profileQuick","profileTeamEnabled","current"])if($(id))$(id).disabled=pLock;}
  $("chatReviewHint").hidden=!actionLocked;
  const items=state?.chats||[],lk=JSON.stringify([language(),state?.activeId,items]);
  if(lk!==listKey){listKey=lk;const frag=document.createDocumentFragment();for(const c of items.slice().sort((a,b)=>b.updatedAt-a.updatedAt)){
@@ -65,7 +69,10 @@ function draw(){
      const label=t(m.role==="user"?"You":"Assistant"),bits=[label];if(m.scope==="selection"&&m.targetName)bits.push(m.targetName);else if(modes[m.scope])bits.push(t(modes[m.scope]));
      if(m.status&&statusLabels[m.status])bits.push(t(statusLabels[m.status]));
      meta.textContent=bits.join(" · ");row.setAttribute("aria-label",label);body.textContent=m.status==="interrupted"&&m.text==="Previous session ended before a result was recorded."?t(m.text):m.text;
-     row.append(meta);if(body.textContent)row.append(body);frag.append(row);
+     if(m.role!=="user")row.append(meta);
+     const events=safeEvents(m.events);
+     if(events.length && m.role==="assistant")row.append(activityView(events,m.status==="failed"?"failed":m.status==="cancelled"?"cancelled":"done"));
+     if(body.textContent)row.append(body);frag.append(row);
    }
    $("chatMessages").replaceChildren(frag);if(bottom)scrollEnd(true);
  }
@@ -73,7 +80,7 @@ function draw(){
 }
 function reset(preserveDraft:boolean){
  if(preserveDraft&&state && $("prompt").value.trim()){drafts.set(key(ref()),$("prompt").value);if(drafts.size>16)drafts.delete(drafts.keys().next().value!);}
- ++identity;latestIds=null;busyCount=0;actionLocked=false;phaseLocked=false;displayKey="";$("prompt").value="";
+ ++identity;liveActivity([],"idle");latestIds=null;busyCount=0;actionLocked=false;phaseLocked=false;displayKey="";$("prompt").value="";
  $("question").hidden=true;$("question").textContent="";$("reply").textContent="";
  $("plan").hidden=$("apply").hidden=$("discard").hidden=true;onReset();
 }
@@ -112,6 +119,7 @@ async function navigate(op:string,id?:string){
 export function chatRef(){const r=ref();return r?{conversation:r}:{};}
 export function chatEpoch(){return identity;}
 export function beginChatTurn(){
+ liveActivity([],"idle");
  latestIds=new Set((state?.messages||[]).map(m=>m.id));$("chatEmpty").hidden=true;draw();scrollEnd(true);
 }
 export function setChatBusy(busy:boolean){busyCount=Math.max(0,busyCount+(busy?1:-1));draw();}
@@ -120,6 +128,13 @@ export function setRunLock(locked:boolean){phaseLocked=locked;draw();}
 export function updateChatVisual(){draw();}
 export function setupChat(resetActions:()=>void){
  primed=true;onReset=resetActions;
+ const prompt=$("prompt");
+ const resizeComposer=()=>{prompt.style.height="auto";const cap=Math.min(180,Math.max(58,window.innerHeight*.18));prompt.style.height=Math.max(26,Math.min(cap,prompt.scrollHeight))+"px";};
+ prompt.addEventListener("input",resizeComposer);window.addEventListener("resize",resizeComposer);
+ const extra=$("composerMore");
+ document.addEventListener("pointerdown",e=>{if(extra.open&&!extra.contains(e.target))extra.open=false;});
+ extra.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();extra.open=false;extra.querySelector("summary").focus();}});
+
  $("chatHistoryToggle").prepend(icon(PanelLeft));$("chatNew").prepend(icon(SquarePen));$("chatDelete").prepend(icon(Trash2));
  function expandIcon(){const btn=$("expandAgent"),active=btn.getAttribute("aria-pressed")==="true",label=t(active?"Restore editor view":"Expand agent panel");btn.replaceChildren(icon(active?Minimize2:Maximize2));btn.setAttribute("aria-label",label);btn.title=label;}
  $("expandAgent").addEventListener("click",()=>requestAnimationFrame(expandIcon));expandIcon();
@@ -133,5 +148,5 @@ export function setupChat(resetActions:()=>void){
  $("chatDeleteDialog").addEventListener("close",()=>{dialogTarget=null;});
  $("prompt").addEventListener("keydown",(e:KeyboardEvent)=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();if(!$("ask").disabled&&!$("ask").hidden&&$("apply").hidden&&!phaseLocked)$("ask").click();}});
  document.addEventListener("tersivo:agent-dock",()=>{expandIcon();void reloadChat().then(()=>scrollEnd(true));});
- onLanguageChange(()=>{expandIcon();draw();});draw();void reloadChat();
+ onLanguageChange(()=>{expandIcon();translateActivity();draw();});draw();void reloadChat();
 }

@@ -65,6 +65,7 @@ async function main() {
       return JSON.parse(r.content[0].text);
     };
     assert((await client.listTools()).tools.some((t) => t.name === "state"));
+    await require("../tests/external-team-native.cjs")(page,client);
     const before = (await invoke("state")).count;
     const o = await invoke("create", { kind: "Sphere", p: [1, 2, 0] });
     assert.equal((await invoke("state")).count, before + 1);

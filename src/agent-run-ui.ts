@@ -69,14 +69,14 @@ registerRussian({
   "Refresh status": "Обновить статус",
   "Approved changes are made on a copy. The live scene changes only if the agreed checks pass; one Undo restores it.":
     "Изменения выполняются на копии. Рабочая сцена изменится только после успешных проверок. Достаточно одной отмены.",
-  "Run limits: {calls} provider calls, {actions} edits, {tokens} output tokens total.":
-    "Пределы: запросов к модели — {calls}, действий — {actions}, выходных токенов — {tokens}.",
-  "Provider calls: {calls}/{max} · Edits: {edits}/{cap}":
-    "Запросы: {calls}/{max} · Действия: {edits}/{cap}",
-  "Tokens reported: {input} in / {output} out ({reports}/{calls} calls)":
-    "Токены: {input} вход / {output} выход (данные для {reports} из {calls} запросов)",
-  "Provider has not reported token usage.":
-    "Провайдер не сообщил расход токенов.",
+  "Lead limits: {calls} calls, {actions} edits, {tokens} output tokens. Teammate calls are additional.":
+    "Лимиты ведущей модели: {calls} запросов, {actions} действий, {tokens} выходных токенов. Запросы к участникам учитываются отдельно.",
+  "Lead calls: {calls}/{max} · Edits: {edits}/{cap}":
+    "Запросы ведущей модели: {calls}/{max} · Действия: {edits}/{cap}",
+  "Lead tokens: {input} in / {output} out ({reports}/{calls} calls)":
+    "Токены ведущей модели: {input} вход / {output} выход (данные для {reports} из {calls} запросов)",
+  "Lead provider has not reported token usage.":
+    "Ведущая модель не сообщила расход токенов.",
   "Committed to the scene.": "Изменения применены к сцене.",
   "Live scene unchanged.": "Рабочая сцена не изменена.",
   "Local endpoint": "Локальный сервер",
@@ -107,6 +107,7 @@ function write(id: string, text: string) {
 // A single CSS glyph. The classic ask endpoint has no substages: indicate only
 // the actual in-flight call, never emit imagined thoughts or a fake tool feed.
 export function setClassicActivity(busy: boolean) {
+  get("workingLabel").hidden=!busy;get("classicStop").hidden=!busy;
   if (busy) get("agent").dataset.classicRunning = "true";
   else delete get("agent").dataset.classicRunning;
 }
@@ -184,7 +185,7 @@ export function setupRunUI(config: () => Record<string, unknown>) {
       );
     if (limits && usage) {
       info.push(
-        t("Provider calls: {calls}/{max} · Edits: {edits}/{cap}", {
+        t("Lead calls: {calls}/{max} · Edits: {edits}/{cap}", {
           calls: usage.calls,
           max: limits.calls,
           edits: snap.actionsUsed ?? 0,
@@ -194,7 +195,7 @@ export function setupRunUI(config: () => Record<string, unknown>) {
       if (usage.reportedCalls)
         info.push(
           t(
-            "Tokens reported: {input} in / {output} out ({reports}/{calls} calls)",
+            "Lead tokens: {input} in / {output} out ({reports}/{calls} calls)",
             {
               input: usage.inputTokens,
               output: usage.outputTokens,
@@ -204,7 +205,7 @@ export function setupRunUI(config: () => Record<string, unknown>) {
           ),
         );
       else if (usage.calls)
-        info.push(t("Provider has not reported token usage."));
+        info.push(t("Lead provider has not reported token usage."));
     }
     if (finished.has(phase))
       info.push(
@@ -251,7 +252,7 @@ export function setupRunUI(config: () => Record<string, unknown>) {
           ),
           limits
             ? t(
-                "Run limits: {calls} provider calls, {actions} edits, {tokens} output tokens total.",
+                "Lead limits: {calls} calls, {actions} edits, {tokens} output tokens. Teammate calls are additional.",
                 {
                   calls: limits.calls,
                   actions: limits.actions,
@@ -391,7 +392,7 @@ export function setupRunUI(config: () => Record<string, unknown>) {
     snap = null;
     esig = "";
     sig = "";
-    await command("autoPlan", { ...config(), prompt }, "Sending request");
+    await command("autoPlan", { ...config(), prompt, autoApply:get("autoApply").checked===true }, "Sending request");
     if (snap?.id && !notice) get("prompt").value = "";
     get("agentThread").scrollTop =
       get("agentRun").offsetTop - get("agentThread").offsetTop;

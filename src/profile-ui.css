@@ -1,0 +1,25 @@
+/* Only the fields scroll; Save stays reachable at the minimum editor height. */
+#settings[open]{display:flex;flex-direction:column;overflow:hidden;padding:0;width:min(528px,90vw);max-height:min(760px,88vh)}
+#settings .profiles-title,#settings .profile-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 19px;flex-shrink:0}
+#settings .profiles-title{border-bottom:1px solid var(--line,#36393b)}
+#settings .profiles-title h2,#settings .profiles-title form{margin:0;float:none}
+#settings .profiles-fields{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:7px 19px 13px}
+#settings label{display:block;margin:7px 0 4px}
+#settings .profile-choice>div,#settings .credential-state{display:flex;align-items:center;gap:8px}
+#settings .profile-choice select{min-width:0;flex:1}
+#settings .profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}
+#settings .profile-grid>*{min-width:0}
+#settings .credential-state{justify-content:space-between}
+#settings #forget{font-size:11px;flex-shrink:0;min-height:25px}
+#settings #status{min-height:16px;margin:6px 0;overflow-wrap:anywhere}
+#settings .profile-team{min-width:0;margin:6px 0 0;padding:7px 10px 9px;border:1px solid var(--line,#36393b);border-radius:8px}
+#settings legend{font-weight:600;padding:0 4px}
+#settings .profile-team small{display:block;line-height:1.45;color:var(--muted,#a5afb6)}
+#settings .profile-team small[hidden]{display:none}
+#settings #profileTeamMembers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 7px;max-height:120px;overflow:auto}
+#settings #profileTeamMembers label{display:flex;align-items:center;gap:6px;margin:3px 0 0;min-width:0;overflow-wrap:anywhere}
+#settings #profileTeamMembers input[type=checkbox]{width:14px;min-height:14px;flex:0 0 14px}
+#settings .profile-actions{border-top:1px solid var(--line,#36393b)}
+#settings #profileDeleteConfirm:not([hidden]){padding:10px 19px 12px;border-top:1px solid var(--line,#36393b)}
+#settings #profileDeleteConfirm p{margin:0 0 8px}
+#settings:has(#profileDeleteConfirm:not([hidden])) .profile-actions{display:none}
