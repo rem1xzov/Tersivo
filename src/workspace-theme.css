@@ -138,7 +138,9 @@ dialog :is(input,select) { min-height:32px; }
   #workspaceHeader .command-line button { padding-inline:5px; }
 }
 @media (max-height:680px) {
-  :root { --chrome-header:59px; --chrome-dock:134px; }
+  /* Reserve at least 320px of live scene at 940×600; the project/console
+     contents scroll within their bounded dock instead of shrinking the viewport. */
+  :root { --chrome-header:59px; --chrome-dock:122px; }
   #workspaceHeader { grid-template-rows:26px 33px; padding-bottom:0; }
   .scene-tabline,.dock-tabs,footer .dock-tabs { height:30px; min-height:30px; }
   #bottomDock { grid-template-rows:30px minmax(0,1fr); }
