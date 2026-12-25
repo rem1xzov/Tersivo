@@ -95,6 +95,7 @@ async function scenario(browser, lang, width, height) {
       if (op === "autoApprove") {
         window.requests.push({ op, a });
         window.ctrl.phase = "testing";
+        window.ctrl.stage={index:1,total:2,label:"A <foo>",kind:"build"};
         window.ctrl.events.push({
           seq: 2,
           phase: "testing",
@@ -156,6 +157,10 @@ async function scenario(browser, lang, width, height) {
         steps: [{ keys: ["KeyD"], frames: 45 }],
         expect: { minScore: 1 },
       },
+      stages: [
+        {label:"A <foo>",actions:[{op:"create",kind:"Sphere"}],test:{steps:[{keys:[],frames:1}],expect:{objectAt:{name:"A",p:[0,0,0],tolerance:.1}}}},
+        {label:"B",actions:[{op:"create",kind:"Sphere"}]},
+      ],
     };
   });
   await page.waitForSelector("#runApprove");
@@ -169,6 +174,9 @@ async function scenario(browser, lang, width, height) {
   );
   await page.locator("#runReview details:nth-of-type(2) summary").click();
   assert.match(await page.locator("#runTest").textContent(), /minScore/);
+  assert.match(await page.locator("#runTest").textContent(), /checkpoints/);
+  assert.match(await page.locator("#runActions").textContent(), /A <foo>/);
+  assert.equal(await page.locator("#runActions foo").count(),0);
   for (const id of ["runApprove", "runStop"]) {
     const b = await page.locator("#" + id).boundingBox();
     assert(b && b.y >= 0 && b.y + b.height <= height && b.x + b.width <= width);
@@ -184,6 +192,7 @@ async function scenario(browser, lang, width, height) {
   await page.waitForFunction(
     () => document.querySelector("#agent").dataset.runPhase === "testing",
   );
+  assert.match(await page.locator("#runMeta").textContent(),/1\/2: A <foo>/);
   assert.deepEqual(
     await page.evaluate(
       () => window.requests.find((r) => r.op === "autoApprove").a,

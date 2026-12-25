@@ -1,0 +1,16 @@
+#code{width:min(980px,94vw);max-height:92vh;padding:18px 22px}
+#code .script-workspace{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(230px,1fr);gap:12px;margin:12px 0}
+#code .script-code-area{display:flex;align-items:stretch;overflow:hidden;border:1px solid var(--border,#35383b);background:#17191b;border-radius:8px;min-width:0;height:clamp(170px,42vh,360px)}
+#code #source{display:block;width:100%;height:auto;min-width:0;resize:none;margin:0;padding:12px 10px;border:0;border-radius:0;background:transparent;outline:0;white-space:pre;overflow:auto;tab-size:2;font:13px/1.6 var(--mono);color:#e4e9e9;box-shadow:none}
+#scriptLines{margin:0;min-width:32px;text-align:right;padding:12px 6px;overflow:hidden;color:#77818a;background:#202326;font:13px/1.6 var(--mono);white-space:pre;user-select:none;box-sizing:border-box}
+#code .script-reference{overflow:auto;max-height:clamp(170px,42vh,360px);padding:4px 11px 8px;border-radius:8px;background:#1a1d1f;border:1px solid var(--border,#35383b)}
+#code .script-reference h3{margin:5px 0;padding:0;font:600 13px/1.2 system-ui}
+#code .script-reference p{margin:9px 0 4px;color:#99a3aa;font-size:12px}
+#code .script-reference code{white-space:pre-wrap;overflow-wrap:anywhere;display:block;font:11px/1.55 var(--mono);color:#c6ddd6}
+#code .script-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#scriptPosition{margin-left:auto;color:#929ca2;font:11px var(--mono)}
+#code #saveScript{margin-left:auto;background:#346c60;color:#f0fff9;border-color:transparent}
+#scriptChecks{margin-top:12px;border-top:1px solid #35383b;padding-top:10px;font-size:12px}
+#scriptCheckStatus{color:#929ca2}#scriptCheckStatus[data-state=ok]{color:#a1dbbf}#scriptCheckStatus[data-state=warn]{color:#e2c891}#scriptCheckStatus[data-state=failed]{color:#efb4a8}
+#scriptIssues{margin:7px 0;padding:0;list-style:none}#scriptIssues li{padding:7px 0;border-top:1px solid #34383d;display:grid;grid-template-columns:1fr auto;gap:2px 6px}#scriptIssues li span{color:#c8b188}#scriptIssues li p{margin:0;grid-column:1;font:12px/1.5 var(--mono)}#scriptIssues li button{grid-column:2;grid-row:1/3;align-self:start}#scriptIssues li[data-stage=runtime] span,#scriptIssues li[data-stage=compile] span{color:#edafa0}
+@media(max-width:680px){#code .script-workspace{grid-template-columns:1fr}#code .script-reference{max-height:120px}#source{min-height:120px}}

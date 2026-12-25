@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8" /><meta
   http-equiv="Content-Security-Policy"
   content="default-src 'self';img-src 'self' data: blob:;media-src 'self' data:;connect-src 'self' data: blob:;style-src 'self' 'unsafe-inline'"
-/><title>Tersivo 0.0.11</title>
+/><title>Tersivo 0.0.12</title>
 <link rel="stylesheet" href="out/view.css" />
 <header id="workspaceHeader">
   <div class="menu-line">
@@ -298,21 +298,37 @@
   <p>Android project exports source files. Building an APK here requires Android SDK 35 and JDK 17+; no Gradle download is needed.</p>
   <pre id="result"></pre>
 </dialog>
-<dialog id="code">
+<dialog id="code" aria-labelledby="scriptTitle">
   <form method="dialog"><button>Cancel</button></form>
-  <h2>TypeScript · Update</h2><p id="scriptTargetName" dir="auto"></p>
-  <p>
-    Runs each frame during Play on non-physical objects. Edit self.p, self.r or
-    self.s. Read dt, time and keys.
-  </p>
-  <textarea
-    spellcheck="false"
-    id="source"
-    placeholder="const speed: number = 60;&#10;self.r[1] += speed * dt;"
-  ></textarea>
-  <button id="saveScript">Save script</button
-  ><button id="sample">Insert example</button>
-  <pre id="scriptError"></pre>
+  <h2 id="scriptTitle">TypeScript · Update</h2><p id="scriptTargetName" dir="auto"></p>
+  <p>Runs each frame during Play on non-physical objects. Use the typed game API below.</p>
+  <div class="script-workspace">
+    <div class="script-code-area"><pre id="scriptLines" aria-hidden="true">1</pre><textarea aria-label="Script source" spellcheck="false" id="source" maxlength="8000" placeholder="const speed: number = 60;&#10;self.r[1] += speed * dt;"></textarea></div>
+    <aside class="script-reference" aria-label="Game API reference">
+      <h3>Game API</h3>
+      <p>Transforms · local XYZ, world units</p><code>self.p / self.r / self.s
+dt · time · keys
+game.object(id)
+game.distance(id)
+game.setPosition(id, p)
+game.setRotation(id, r)
+game.setScale(id, s)</code>
+      <p>Messages · next frame</p><code>game.pressed("KeyE")
+game.send(id, key, value)
+game.broadcast(key, value)
+game.messages
+game.state</code>
+      <p>Game state</p><code>game.hp · game.inventory
+game.playerId · game.events
+game.damage(n) · game.heal(n)
+game.give(key,n) · game.take(key,n)
+game.emit(key) · game.finish("win")
+game.spawn(kind,name,p) · game.remove(id)</code>
+      <p>Read snapshots, send bounded game commands. No imports, internet or files.</p>
+    </aside>
+  </div>
+  <div class="script-actions"><button id="checkScript" type="button">Check script</button><button id="sample" type="button">Insert example</button><span id="scriptPosition"></span><button id="saveScript" type="button">Save script</button></div>
+  <section id="scriptChecks" aria-live="polite"><div id="scriptCheckStatus"></div><ol id="scriptIssues"></ol><pre id="scriptError"></pre></section>
 </dialog>
 <footer id="bottomDock" aria-label="Workspace dock">
   <div class="line dock-tabs" role="tablist" aria-label="Workspace dock">

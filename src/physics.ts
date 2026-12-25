@@ -1,3 +1,4 @@
+import {attachTerrain} from "./terrain-physics";
 import {attachCollider3d} from "./character-colliders";
 import { tileRects } from "./plane2d";
 import * as C from "cannon-es";
@@ -12,13 +13,14 @@ export class Physics {
       const [x, y, z] = o.s.map((v) => Math.max(0.001, Math.abs(v) / 2));
       const body = new C.Body({
         mass: o.body === "Dynamic" ? o.mass : 0,
-        shape: o.tilemap2d || o.collider3d
+        shape: o.tilemap2d || o.collider3d || o.terrain
           ? undefined
           : o.kind === "Sphere"
             ? new C.Sphere(Math.max(x, y, z))
             : new C.Box(new C.Vec3(x, y, z)),
         material: new C.Material({ friction: 0.6, restitution: o.bounce }),
       });
+      if(o.terrain)attachTerrain(body,o);
       if (o.tilemap2d) {
         const size = o.tilemap2d.size;
         for (const a of tileRects(o.tilemap2d.cells))

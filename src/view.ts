@@ -1,3 +1,6 @@
+import {mountWorldUI,syncWorldUI} from "./world-panel";
+import { setupScriptEditor } from "./script-editor";
+import "./script-editor.css";
 import {bindCharacterLook} from "./character-look";
 import {positionCharacterCamera,playInputKeys} from "./character3d";
 import {chatProjectChanged} from "./chat-ui";
@@ -126,12 +129,28 @@ function reset() {
     requestDraw();
     return;
   }
+  const terrain=state?.objects?.find(o=>o.terrain);
+  if(terrain){fitWorld(terrain.p,terrain.terrain.size);return;}
   camera.position.set(5, 4, 6);
   orbit.target.set(0, 0.6, 0);
   orbit.update();
 }
+function fitWorld(p:number[],size:number){
+  // Fit in both viewport dimensions (including the smallest editor layout).
+  const aspect=Math.max(.2,port.clientWidth/Math.max(1,port.clientHeight)),vertical=T.MathUtils.degToRad(camera.fov/2);
+  const direction=new T.Vector3(.68,.76,.9).normalize(),right=new T.Vector3().crossVectors(new T.Vector3(0,1,0),direction).normalize(),up=new T.Vector3().crossVectors(direction,right);
+  let distance=0;
+  for(const x of [-size*.5,size*.5])for(const y of [-2,4.5])for(const z of [-size*.5,size*.5]){
+    const v=new T.Vector3(x,y-.5,z),toward=v.dot(direction);
+    distance=Math.max(distance,toward+Math.abs(v.dot(up))/Math.tan(vertical),toward+Math.abs(v.dot(right))/(Math.tan(vertical)*aspect));
+  }
+  const center=new T.Vector3(p[0],p[1]+.5,p[2]);
+  camera.position.copy(center).add(direction.multiplyScalar(distance*1.14));
+  orbit.target.copy(center);orbit.update();requestDraw();
+}
 $("reset").onclick = reset;
-reset();
+// Default setup precedes the first asynchronous registry snapshot.
+camera.position.set(5,4,6);orbit.target.set(0,.6,0);orbit.update();
 new ResizeObserver(() => {
   if (!port.clientWidth || !port.clientHeight) return;
   renderer.setSize(port.clientWidth, port.clientHeight, false);
@@ -146,6 +165,7 @@ new ResizeObserver(() => {
 }).observe(port);
 let selected:number|null = null,
   locationKey="",
+  terrainKey="",
   state,
   selectionDirty = false,
   metadataDirty = true,
@@ -183,6 +203,7 @@ for (const op of ["new", "open", "save", "play", "stop"])
   $(op).onclick = async () => {
     await edit(op);
   };
+mountWorldUI(a=>edit("apply_batch",a),(p,size,id)=>{selectId(id);fitWorld(p,size);});
 $("add").onclick = async () => {
   const result = await edit("create", { kind: $("kind").value });
   if (result.id) selectId(result.id);
@@ -250,8 +271,15 @@ function refresh() {
     selected=null;selectionDirty=true;oldSelected=undefined;treeSig="";
     if(changedLocation){ syncTriggerPanel(null,false);syncComponent2D(null,false); }
   }
+  if(!playing){
+    const land=objects.find(o=>o.terrain),nextTerrain=land?JSON.stringify([nextLocation,land.id]):"";
+    // Agent/MCP world generation should frame the new terrain just like manual generation.
+    if(land&&nextTerrain!==terrainKey)fitWorld(land.p,land.terrain.size);
+    terrainKey=nextTerrain;
+  }
   locationKey=nextLocation;
   syncProjectPanel(state,selected);
+  syncWorldUI(state,objects.find(o=>o.id===selected));
   syncSelection(state,selected,staticRevision);
   if (dragging && !playing) {
     requestDraw();
@@ -370,12 +398,12 @@ function refresh() {
     syncCharacterInspector(o,playing,nodes.get(o?.id)?.userData.clipNames);
     $("extra").hidden = !o;
     if (o) {
-      $("surface").hidden = ["Group", "Camera"].includes(o.kind);
+      $("surface").hidden = !!o.terrain || ["Group", "Camera"].includes(o.kind);
       $("materials").hidden = o.kind === "Light";
       $("lighting").hidden = o.kind !== "Light";
-      $("physical").hidden = o.body === "Off";
+      $("physical").hidden = !!o.terrain || o.body === "Off";
       $("speedLabel").hidden = o.role !== "Player";
-      $("editScript").disabled = playing;
+      $("editScript").disabled = playing || !!o.terrain;
       $("editScript").replaceChildren(
         icon(FileCode),
         t(o.script ? "Edit script" : "Add TypeScript"),
@@ -398,7 +426,7 @@ function refresh() {
       for (const [key, value] of Object.entries(props)) {
         const input = $(key);
         input.value = value;
-        input.disabled = playing;
+        input.disabled = playing || !!o.terrain && ["parent","body","role"].includes(key);
         input.onchange = async () => {
           const value =
             input.type === "number"
@@ -446,7 +474,7 @@ function refresh() {
       for (const key of ["p", "r", "s"])
         o[key].forEach((value, i) => {
           const el = $(key + i);
-          el.disabled = playing;
+          el.disabled = playing || !!o.terrain && key!=="p";
           if (document.activeElement !== el) el.value = +value.toFixed(3);
         });
     }
@@ -496,7 +524,7 @@ function refresh() {
   $("consoleTab").title = state.errors.length
     ? diagnostic(state.errors.at(-1))
     : t("Console");
-  grid.visible = !playing;
+  grid.visible = !playing && !objects.some(o=>o.terrain);
   grid.rotation.x = current2d ? Math.PI / 2 : 0;
   grid.position.y = current2d ? 0 : 0.005;
   grid.position.z = current2d ? -0.05 : 0;
@@ -517,7 +545,12 @@ function refresh() {
   }
   if (playing || !target || target.isCamera || target.isLight) {
     if (gizmo.object) gizmo.detach();
-  } else if (gizmo.object !== target) gizmo.attach(target);
+  } else {
+    const land=objects.find(o=>o.id===selected)?.terrain;
+    if(land&&gizmo.mode!=="translate"){gizmo.setMode("translate");for(const mode of ["translate","rotate","scale"])$(mode).classList.toggle("active",mode==="translate");}
+    if(gizmo.object!==target)gizmo.attach(target);
+  }
+  for(const mode of ["rotate","scale"])$(mode).disabled=!playing&&!!objects.find(o=>o.id===selected)?.terrain;
   activeCamera = active;
   workspaceState(playing,objects.find(o=>o.id===selected)?.name||"");
   requestDraw();
@@ -606,6 +639,7 @@ gizmo.addEventListener("dragging-changed", (e) => {
 const modes = ["translate", "rotate", "scale"];
 for (const mode of modes)
   $(mode).onclick = () => {
+    if(state?.objects.find(o=>o.id===selected)?.terrain && mode!=="translate")return;
     gizmo.setMode(mode);
     modes.forEach((x) => $(x).classList.toggle("active", x === mode));
   };
@@ -750,35 +784,14 @@ for (const [id, glyph] of Object.entries({
   $(id).prepend(icon(glyph));
 $("ask").replaceChildren(icon(Send), document.createElement("span"));
 liveText($("ask").lastElementChild, () => t("Send"));
-let scriptTarget:SelectionTarget|null=null;
-$("editScript").onclick = () => {
-  scriptTarget = captureSelection();
-  if(!scriptTarget)return;
-  $("scriptTargetName").textContent=$("selectionName").textContent;
-  $("source").value = state.objects.find((o) => o.id === selected).script || "";
-  liveText($("scriptError"), () => "");
-  $("code").showModal();
-};
-$("sample").onclick = () =>
-  ($("source").value =
-    "const speed: number = 65;\nself.r[1] += speed * dt;\nself.p[1] = 1.2 + Math.sin(time * 2) * 0.3;");
-$("saveScript").onclick = async () => {
-  if(!await confirmedTarget(scriptTarget)) {
-    liveText($("scriptError"),()=>diagnostic(stale().error));return;
-  }
-  const source=$("source").value;
-  const valid = await call("validateScript", {
-    id: scriptTarget.objectId, target:scriptTarget,
-    script:source,
-  });
-  if (valid.error) {
-    liveText($("scriptError"), () => diagnostic(valid.error));
-    return;
-  }
-  const result = await userPatch(scriptTarget,{script:source});
-  if (result.error) liveText($("scriptError"), () => diagnostic(result.error));
-  else $("code").close();
-};
+setupScriptEditor({
+  target:captureSelection,
+  confirmed:confirmedTarget,
+  name:()=>$('selectionName').textContent,
+  source:()=>state.objects.find(o=>o.id===selected)?.script||"",
+  save:(target,script)=>userPatch(target,{script}),
+  stale:()=>stale().error,
+});
 function renderLibrary() {
   $("library").replaceChildren();
   const tile = (title, glyph, action, assetType="primitives") => {

@@ -1,11 +1,12 @@
 const es = require("esbuild"),
   fs = require("fs");
 const root = process.env.TERSIVO_CORE || "engine";
-for (const name of ["main", "view", "mcp", "player"]) {
+for (const name of ["main", "view", "mcp", "player", "script-check-worker"]) {
   es.buildSync({
     entryPoints: ["src/" + name + ".ts"],
     platform: ["view", "player"].includes(name) ? "browser" : "node",
     bundle: true,
+    loader: {".d.ts":"text"},
     external: ["fs", "electron", "electron-updater", "koffi"],
     alias: { esengine: require("path").resolve(root, "sdk/dist/index.js") },
     outfile: "out/" + name + ".js",
@@ -22,7 +23,7 @@ for (const [dir, entry] of Object.entries(
   if (
     !dir ||
     (entry.dev &&
-      !/lucide|sucrase|quickjs|jsonc-parser|three|zod|modelcontextprotocol|ajv|uri-js|fast-deep-equal|fast-uri|json-schema-traverse|require-from-string|fast-json-stable-stringify/.test(
+      !/lucide|sucrase|typescript|quickjs|jsonc-parser|three|zod|modelcontextprotocol|ajv|uri-js|fast-deep-equal|fast-uri|json-schema-traverse|require-from-string|fast-json-stable-stringify/.test(
         dir,
       )) ||
     !fs.existsSync(dir)
@@ -41,6 +42,7 @@ for (const [dir, entry] of Object.entries(
   }
 }
 fs.writeFileSync("out/Dependencies.txt", [...packages].join("\n\n"));
+fs.appendFileSync("out/Dependencies.txt", "\n\nTypeScript compiler notices\n"+fs.readFileSync("node_modules/typescript/ThirdPartyNoticeText.txt","utf8"));
 for (const ext of ["js", "wasm"])
   fs.copyFileSync(
     root + "/build/wasm/public/sdk/esengine." + ext,

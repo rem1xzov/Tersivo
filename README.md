@@ -1,6 +1,6 @@
 <img src="assets/logo.svg" width="72" alt="Tersivo logo">
 
-# Tersivo 0.0.11
+# Tersivo 0.0.12
 
 *Build worlds. Bring your own AI.*
 
@@ -12,13 +12,13 @@ A local Windows and Linux scene editor for people and text agents. The TypeScrip
 
 ## Get started
 
-**New in 0.0.11:** build playable RPG encounters, inventory and health, interactive quests, sandboxed game scripts, first/third-person controllers, compound colliders, animation blends and an editable game HUD with menus. The built-in agent can opt into reviewed scripts, test a fixed input sequence, repair a failed check and commit one undoable change. Try the editable, authored [Mosslight Post](samples/MosslightPost.tersivo) game with no model or network. [RPG and scripting](docs/gameplay-rpg.md) · [3D character](docs/character-3d.md) · [Game interface](docs/game-interface.md) · [Mosslight walkthrough](docs/mosslight-post.md). Previous chat, model profiles, team, Auto and MCP features remain available.
+**New in 0.0.12:** generate editable seeded 3D terrain, lake, roads, biomes and collidable catalog models; author NPC patrols, dialogue and chained quests; use a typed script editor with local diagnostics, object snapshots and next-frame messages; and let the local agent plan 2–3 reviewed stages with fixed checkpoint tests and one Undo. Try the editable [Bramblehaven](samples/Bramblehaven.tersivo) village, an authored offline RPG demonstrating these features. [World generation](docs/world-generation.md) · [NPC and quests](docs/npc-navigation.md) · [Script API](docs/game-scripts.md) · [Adaptive agent](docs/autonomous-agent.md) · [Bramblehaven walkthrough](docs/bramblehaven.md). Previous [Mosslight Post](samples/MosslightPost.tersivo), 2D and RPG features remain available.
 
-[Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.11) · [Linux setup](docs/linux.md) · [Release notes](docs/release-notes.md).
+[Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.12) · [Linux setup](docs/linux.md) · [Release notes](docs/release-notes.md).
 
 **Find your way around.** Select an object in **Hierarchy** or the viewport. The **Inspector** shows its basic properties and the components it already uses. Choose **Add Component** to attach/configure optional behavior: a fresh cube does not need a door or trigger editor. Open the editor's **Settings** from the toolbar (or press **Ctrl+,**) to switch English/Русский or check for updates. Model/provider settings are separate. Keyboard focus stays visible without a glowing ring on ordinary mouse clicks.
 
-**Object and project tasks:** select an object and ask your model for a change limited to that object and new children. For example, select a cube named Window, choose the selected-object task and ask for red curtains. Inspect the proposed geometry and apply it; the agent doesn't need a screenshot. For multi-level edits choose the project task and review the proposed levels, links and changes before applying. Try the editable [Windward Station](samples/WindwardStation.tersivo) for the new model kit and effects, or the [RailRunner Android demo](https://github.com/rem1xzov/Tersivo/releases/download/v0.0.11/RailRunner-Android-debug.apk) to play a game on a phone. The demo APK is a game, not a mobile editor.
+**Object and project tasks:** select an object and ask your model for a change limited to that object and new children. For example, select a cube named Window, choose the selected-object task and ask for red curtains. Inspect the proposed geometry and apply it; the agent doesn't need a screenshot. For multi-level edits choose the project task and review the proposed levels, links and changes before applying. Try the editable [Windward Station](samples/WindwardStation.tersivo) for the new model kit and effects, or the [RailRunner Android demo](https://github.com/rem1xzov/Tersivo/releases/download/v0.0.12/RailRunner-Android-debug.apk) to play a game on a phone. The demo APK is a game, not a mobile editor.
 
 [Selected object & spatial JSON](docs/spatial-harness.md) · [Project agent](docs/project-agent.md) · [Field Kit](docs/STUDIO-KIT.md) · [Android SDK setup](docs/android-games.md).
 
@@ -50,7 +50,7 @@ self.p[1] = 0.65 + amplitude * Math.sin(time * 3)
 self.r[1] += 60 * dt
 ```
 
-The mutable XYZ arrays are self.p, self.r and self.s. dt and time are in seconds. keys contains the active keyboard codes. Sucrase strips types without static type checking. QuickJS runs scripts in a separate WASM context with a memory limit and interrupt timer. No imports, filesystem or networking APIs. Up to 32 scripts, 8,000 characters each. The bounded `game` API exposes health, inventory, events, spawn/removal and outcome operations. Runtime data is level-local. Use trusted projects and review generated scripts. See [RPG and script API](docs/gameplay-rpg.md).
+The mutable XYZ arrays are self.p, self.r and self.s. dt and time are in seconds. keys contains the active keyboard codes. Sucrase strips types for runtime; the editor’s explicit Check script runs the local TypeScript compiler against bounded virtual game API declarations and a separate isolated first-frame runtime check. QuickJS runs scripts in a separate WASM context with a memory limit and interrupt timer. No imports, filesystem or networking APIs. Up to 32 scripts, 8,000 characters each. The bounded `game` API exposes health, inventory, events, spawn/removal and outcome operations. Runtime data is level-local. Use trusted projects and review generated scripts. See [RPG and script API](docs/gameplay-rpg.md).
 
 Stop playback and select Export. Android project writes an offline WebView game project; Android debug APK additionally requires JDK 17+ and Android SDK Platform 35 / Build Tools 35.0.0 on the exporting desktop. The debug package uses a temporary development key; use your own signing identity and release configuration to distribute store updates. HTML5 writes a local index.html with an embedded player. Windows EXE writes Game.exe **and required runtime files**. Distribute the complete folder including notices. Both use the same TypeScript simulation, QuickJS, Three.js and cannon-es. Export bundles the project’s levels and referenced assets, and does not ship the editor, API credentials or MCP server. Assets referenced by the project and source scripts are readable. R restarts an exported game.
 
@@ -161,6 +161,6 @@ Run the existing `npm run build`, `npm start`, `npm run test:core` and `npm run 
 
 ## Origin and licenses
 
-Tersivo code is [MIT](LICENSE). [Estella 0.137.0](https://github.com/esengine/estella/tree/abb658683ac4c51c2e27b3647b847e263953526b) is Apache-2.0. See [license](LICENSE-Apache-2.0) and [NOTICE](NOTICE). No upstream source files changed. The package includes the SDK subset and C++ WASM core. No private editor, Spine runtime, Spine assets or DragonBones modules are distributed. Lucide icons use ISC and MIT notices. QuickJS, Sucrase, cannon-es, Koffi, Three.js, Electron, electron-updater, Zod and the MCP TypeScript SDK use MIT licenses. See the bundled license files and Chromium notices. Recheck upstream third-party licenses before enabling optional modules.
+Tersivo code is [MIT](LICENSE). The bundled editor-only TypeScript compiler is Apache-2.0; its license and third-party notices are included. [Estella 0.137.0](https://github.com/esengine/estella/tree/abb658683ac4c51c2e27b3647b847e263953526b) is Apache-2.0. See [license](LICENSE-Apache-2.0) and [NOTICE](NOTICE). No upstream source files changed. The package includes the SDK subset and C++ WASM core. No private editor, Spine runtime, Spine assets or DragonBones modules are distributed. Lucide icons use ISC and MIT notices. QuickJS, Sucrase, cannon-es, Koffi, Three.js, Electron, electron-updater, Zod and the MCP TypeScript SDK use MIT licenses. See the bundled license files and Chromium notices. Recheck upstream third-party licenses before enabling optional modules.
 
 [Verification notes](VERIFY.md)

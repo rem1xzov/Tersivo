@@ -46,7 +46,7 @@ export const gameUILayout = z
     "Duplicate game UI widget ID.",
   );
 export type GameWidget = z.infer<typeof widget>;
-export type UiCommand = { widget: string } | { dismiss: true };
+export type UiCommand = { widget: string } | { dismiss: true } | { dialogue: true };
 
 /** Authored buttons are capabilities, not commands from arbitrary scripts.
  * Always use the actual current layout. A click feeds E for one simulation step,
@@ -57,12 +57,17 @@ export class GameUiSession {
   reset() {
     this.menu = this.interact = false;
   }
-  dispatch(layout: GameWidget[], cmd: UiCommand, game: { keys: Set<string> }) {
+  dispatch(layout: GameWidget[], cmd: UiCommand, game: { keys: Set<string>; status?: ()=>any }) {
     if (!cmd || typeof cmd !== "object") return false;
     if ("dismiss" in cmd && cmd.dismiss === true && this.menu) {
       this.menu = false;
       game.keys.clear();
       return true;
+    }
+    if("dialogue" in cmd && cmd.dialogue===true && !this.menu){
+      const status=game.status?.();
+      if(!status?.rpg?.dialogue||status.result)return false;
+      this.interact=true;return true;
     }
     const w = layout.find(
       (w) =>

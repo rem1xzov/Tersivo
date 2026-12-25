@@ -41,6 +41,8 @@ export const extraExpectations = {
     .optional(),
   defeatedAtLeast: z.number().int().min(1).max(256).optional(),
   event: identifier.optional(),
+  completedQuest: identifier.optional(),
+  dialogue: z.object({id:z.number().int().positive(),index:z.number().int().min(0).max(7)}).strict().optional(),
   // Resolve by existing id or by unique name for an object created in this proposal.
   objectAt: z
     .object({

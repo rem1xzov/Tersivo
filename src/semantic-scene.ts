@@ -1,3 +1,4 @@
+import {terrainBounds,terrainEvidence,terrainHeight} from "./world-terrain";
 import { keyForAsset } from "./semantic-catalog";
 import { Box3, Euler, Matrix4, Quaternion, Vector3 } from "three";
 import { z } from "zod";
@@ -66,6 +67,8 @@ function index(rows: any[]) {
         b.expandByPoint(new Vector3((r + 1) * size, (y + 1) * size, 0));
       }
       b = b.isEmpty() ? null : b.applyMatrix4(m);
+    } else if(o.terrain){
+      const a=terrainBounds(o.terrain); b=new Box3(vec(a.min),vec(a.max)).applyMatrix4(m);
     } else if (o.sprite2d)
       b = new Box3(
         new Vector3(-0.5, -0.5, 0.03),
@@ -204,6 +207,7 @@ export function semanticPage(
     ...(spatial ? { frame: FRAME } : {}),
     total: items.length,
     nextOffset: null as null | number,
+    ...(q.heights?{heights:q.heights.map(([x,z])=>{const t=rows.find(o=>o.terrain);const y=t?terrainHeight(t.terrain,x-t.p[0],z-t.p[2]):null;return {x,z,terrainId:y==null?null:t.id,y:y==null?null:round(y+t.p[1])};})}:{}),
     objects: [] as any[],
   };
   const visibleRef = origin && spatial ? ix.bounds(ix.obj(q.near)) : null;
@@ -218,6 +222,7 @@ export function semanticPage(
       kind: o.kind,
       role: o.role ?? "None",
       parent: o.parent ?? null,
+      ...(o.terrain?{terrain:terrainEvidence(o)}:{}),
       ...(o.rpg ? {rpg:o.rpg.type,...(o.rpg.key?{itemKey:o.rpg.key}:{})} : {}),
       ...(o.character3d?{view:o.character3d.view}:{}),
       ...(o.script?{hasScript:true}:{}),

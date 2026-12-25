@@ -13,6 +13,7 @@ function visualKey(o) {
     o.camera2d,
     o.sprite2d,
     o.tilemap2d,
+    o.terrain,
     o.animation,
     o.character3d?.clips,
     !!o.character3d,

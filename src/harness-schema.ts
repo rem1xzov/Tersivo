@@ -1,5 +1,5 @@
 import { extraExpectations, playKeys } from "./playtest-spec";
-import { placeAction } from "./semantic-catalog";
+import { placeAction, worldAction } from "./semantic-catalog";
 import { z } from "zod";
 import { props } from "./props";
 const kind = z.enum([
@@ -32,6 +32,7 @@ export const queryShape = {
     .optional(),
   revision: z.number().int().nonnegative().optional(),
   detail: z.enum(["summary", "spatial"]).optional(),
+  heights: z.array(z.tuple([z.number(),z.number()])).max(16).optional(),
   under: id.optional(),
   relation: z
     .enum([
@@ -56,7 +57,7 @@ export const queryShape = {
 };
 export const batchShape = {
   revision: z.number().int().min(0),
-  actions: z.array(z.union([editAction,placeAction])).min(1).max(25),
+  actions: z.array(z.union([editAction,placeAction,worldAction])).min(1).max(25),
 };
 export const playtestShape = {
   steps: z
@@ -87,7 +88,10 @@ export const playtestShape = {
     .strict()
     .optional(),
 };
-export const previewShape = {...playtestShape, preview:z.object(batchShape).strict().optional()};
+const stagedPreview=z.object({revision:batchShape.revision,stages:z.array(z.object({
+  label:z.string().trim().min(1).max(72),actions:batchShape.actions,test:z.object(playtestShape).strict().optional(),
+}).strict()).min(2).max(3)}).strict();
+export const previewShape = {...playtestShape, preview:z.union([z.object(batchShape).strict(),stagedPreview]).optional()};
 export const extraTools = {
   scene_query: queryShape,
   apply_batch: batchShape,
@@ -95,9 +99,9 @@ export const extraTools = {
 };
 export const extraDescriptions = {
   scene_query:
-    "Compact page of objects without scripts. Filter by IDs/name/kind/role, under an ancestor, or near an entity with radius and one optional relation. detail:spatial adds local p/r/s, normalized world X/Y/Z axes, nearest named ancestors and world AABB (null if unknown). +X right, +Y above, -Z forward; directions/near compare origins, inside compares world bounds. Near defaults to 5 units for relation:near; otherwise no radius limit. Return includes projectId, sceneId, selectedId, revision and nextOffset. Pass projectId/sceneId/revision to fence later pages in Edit mode.",
+    "Compact page of objects without scripts. Filter by IDs/name/kind/role, under an ancestor, or near an entity with radius and one optional relation. detail:spatial adds local p/r/s, normalized world X/Y/Z axes, nearest named ancestors and world AABB (null if unknown). +X right, +Y above, -Z forward; directions/near compare origins, inside compares world bounds. Near defaults to 5 units for relation:near; otherwise no radius limit. Optional heights:[[worldX,worldZ],...] (up to 16) returns terrain ID and exact triangular surface Y, or null outside terrain. Return includes projectId, sceneId, selectedId, revision and nextOffset. Pass projectId/sceneId/revision to fence later pages in Edit mode.",
   apply_batch:
-    "Apply 1–25 create/set/delete/place actions (25 after expansion; place accepts a key from assets({includeCatalog:true}), ground p and optional size/yaw/tag/relativeTo/repeat) as a single undo in Edit mode. Read revision via scene_query first. Stale revision or any invalid edit leaves the scene unchanged. Each result includes the affected id. IDs in actions refer to existing entities.",
+    "Apply 1–25 create/set/delete/place/world actions (25 after expansion; place accepts catalog key and ground p, world generates one static seeded terrain plus separate collidable model rows; world shape: {op:world,seed:42,size:24,biome:temperate,relief:1.5,water:true,roads:true,trees:10,buildings:2}) as a single undo in Edit mode. Read revision via scene_query first. Stale revision or any invalid edit leaves the scene unchanged. Each result includes the affected id. IDs in actions refer to existing entities.",
   playtest:
-    "Simulate input on an isolated copy of the current edit scene at 60 ticks/second (max 240 ticks). Returns observed outcome, score, position and checks. Optionally require result, minScore, flag or exact meter {key,value}. Also supports hp:{min?,max?}, item:{key,min}, defeatedAtLeast, event type and objectAt:{id OR unique name,p,tolerance}. Steps accept interact KeyE, run ShiftLeft/Right, look Arrow keys and view toggle KeyV. Optional preview:{revision,actions} simulates a candidate batch before any apply; returned preview IDs are provisional. Returns compact segment trace, RPG observations, checks and classified script/runtime errors. The live world and history are untouched. For deterministic scripts only, repeated inputs should match.",
+    "Simulate input on an isolated copy of the current edit scene at 60 ticks/second (max 240 ticks). Returns observed outcome, score, position and checks. Optionally require result, minScore, flag or exact meter {key,value}. Also supports hp:{min?,max?}, item:{key,min}, defeatedAtLeast, event type, completedQuest (quest ID), dialogue:{id,index} (0-based line), and objectAt:{id OR unique name,p,tolerance}. Steps accept interact KeyE, run ShiftLeft/Right, look Arrow keys and view toggle KeyV. Optional preview:{revision,actions} simulates a candidate batch before any apply; or preview:{revision,stages:[{label,actions,test?},...]} simulates 2–3 staged batches, checks optional checkpoints, repeats them on the finished candidate, and runs the fixed final test. Total ≤25 expanded edits and ≤240 combined requested frames. Stops on a failed check; returned preview IDs are provisional. Returns compact segment trace, RPG observations, checks and classified script/runtime errors. The live world and history are untouched. For deterministic scripts only, repeated inputs should match.",
 };

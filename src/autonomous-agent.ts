@@ -1,39 +1,12 @@
-import {hasExtraGoal} from "./playtest-spec";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
-import { editAction, playtestShape } from "./harness-schema";
-import { checkedConfig, LIMITS } from "./autonomous-provider";
+import { parseProposal, repair, framesOf } from "./autonomous-plan";
+import {
+  checkedConfig,
+  InvalidPlanResponse,
+  LIMITS,
+} from "./autonomous-provider";
 const stepAside = () => new Promise<void>((r) => setImmediate(r));
-const action = editAction.refine(
-  (a) =>
-    a.op !== "delete" &&
-    (a.op !== "set" || Object.keys(a).length > 2),
-  "Only create/set edits are allowed.",
-);
-const fields = {
-  message: z.string().trim().min(1).max(900),
-  actions: z.array(action).min(1).max(LIMITS.actions),
-};
-const testSpec = z
-  .object(playtestShape)
-  .strict()
-  .refine(
-    (t) => t.steps.reduce((n, s) => n + s.frames, 0) <= 240,
-    "At most 240 frames",
-  )
-  .refine(
-    (t) =>
-      !!(
-        t.expect?.result === "win" ||
-        t.expect?.result === "lose" ||
-        (t.expect?.minScore ?? 0) > 0 ||
-        t.expect?.flag ||
-        t.expect?.meter || hasExtraGoal(t.expect)
-      ),
-    "Test needs an observable gameplay goal.",
-  );
-const initial = z.object({ ...fields, test: testSpec }).strict(),
-  repair = z.object(fields).strict();
 const safeError = (e) =>
   e instanceof z.ZodError
     ? "Invalid proposal: " +
@@ -67,17 +40,24 @@ function scopeFor(actions, starting) {
     deleteIds: [],
   };
 }
-const hasScript = (a:any) => Object.hasOwn(a,"script");
-function scriptPermission(actions:any[],enabled:boolean) {
-  if(!enabled && actions.some(hasScript))
-    throw Error("Enable sandboxed scripts for this run before requesting code.");
-  if(actions.reduce((n,a)=>n+(a.script?.length??0),0)>8000) throw Error("Script edit budget exceeded.");
+const hasScript = (a: any) => Object.hasOwn(a, "script");
+function scriptPermission(actions: any[], enabled: boolean) {
+  if (!enabled && actions.some(hasScript))
+    throw Error(
+      "Enable sandboxed scripts for this run before requesting code.",
+    );
+  if (actions.reduce((n, a) => n + (a.script?.length ?? 0), 0) > 8000)
+    throw Error("Script edit budget exceeded.");
 }
 function allowedRepair(actions, scope, origin, created, scriptIds) {
   for (const a of actions) {
+    if (Object.hasOwn(a, "terrain"))
+      throw Error("Terrain changes require a new reviewed plan.");
     // A repair may revise only an originally proposed script slot, not introduce more code.
-    if(hasScript(a) && (a.op!=="set" || !scriptIds.has(a.id)))
-      throw Error("Repair would write a script outside the approved script scope.");
+    if (hasScript(a) && (a.op !== "set" || !scriptIds.has(a.id)))
+      throw Error(
+        "Repair would write a script outside the approved script scope.",
+      );
     if (a.op === "create") {
       if (!scope.createKinds.includes(a.kind))
         throw Error("Repair would create a kind outside the approved scope.");
@@ -102,6 +82,7 @@ export const idleAgentStatus = () => ({
   phase: "idle",
   provider: null,
   attempt: 0,
+  stage: null,
   actionsUsed: 0,
   limits: { ...LIMITS },
   usage: { calls: 0, reportedCalls: 0, inputTokens: 0, outputTokens: 0 },
@@ -136,7 +117,7 @@ export function createAutonomousAgent(io) {
       detail: String(detail).slice(0, 240),
       at: Date.now(),
     });
-    io.observe?.(phase,state);
+    io.observe?.(phase, state);
   }
   function fence(r) {
     if (current !== r || r.abort.signal.aborted) throw Error("Run stopped.");
@@ -166,32 +147,89 @@ export function createAutonomousAgent(io) {
   }
   async function plan(r) {
     try {
-      const data = await model(r, "plan", {
-        request: r.cfg.prompt, scriptAuthoring:r.scriptAuthoring,
-        scene: io.context(r.base.rows, r.cfg.prompt),
-      });
-      if (Array.isArray(data?.actions) && data.actions.length === 0)
-        throw Error(
-          "Model proposed no actions. " +
-            String(data.message || "").slice(0, 160),
-        );
-      const p = initial.parse(data),
-        scope = scopeFor(p.actions, r.origin);
-      scriptPermission(p.actions,r.scriptAuthoring);
-      let probe;
-      try {
-        probe = io.stage(r.base);
-        probe.batch(p.actions);
-        if (probe.rows().length > LIMITS.objects)
-          throw Error("Proposed edits exceed the 256-object playtest limit.");
-      } finally {
-        probe?.close();
+      let rejectedPlan, p, scope, probe;
+      for (;;) {
+        let data;
+        try {
+          data = await model(r, "plan", {
+            request: r.cfg.prompt,
+            scriptAuthoring: r.scriptAuthoring,
+            scene: io.context(
+              r.base.rows,
+              r.cfg.prompt,
+              rejectedPlan ? { compact: true } : undefined,
+            ),
+            ...(rejectedPlan ? { rejectedPlan } : {}),
+          });
+        } catch (e) {
+          fence(r);
+          if (
+            !(e instanceof InvalidPlanResponse) ||
+            state.usage.calls >= LIMITS.calls
+          )
+            throw e;
+          rejectedPlan = {
+            phase: "response",
+            code: "invalid_json",
+            detail: safeError(e),
+          };
+          note(
+            r,
+            "planning",
+            "The response was invalid. Requesting a corrected proposal.",
+          );
+          continue;
+        }
+        if (Array.isArray(data?.actions) && data.actions.length === 0)
+          throw Error(
+            "Model proposed no actions. " +
+              String(data.message || "").slice(0, 160),
+          );
+        let validation = {
+          phase: "schema",
+          code: "invalid_proposal",
+          stage: 0,
+        };
+        try {
+          p = parseProposal(data, r.cfg.prompt);
+          scope = scopeFor(p.actions, r.origin);
+          scriptPermission(p.actions, r.scriptAuthoring);
+          // Structural preflight does not run unapproved scripts. Only scratch rows change.
+          validation = { phase: "preflight", code: "invalid_edit", stage: 0 };
+          probe = io.stage(r.base);
+          for (const [index, s] of (
+            p.stages ?? [{ actions: p.actions }]
+          ).entries()) {
+            validation.stage = index + 1;
+            probe.batch(s.actions);
+            if (probe.rows().length > LIMITS.objects)
+              throw Error(
+                "Proposed edits exceed the 256-object playtest limit.",
+              );
+          }
+          break;
+        } catch (e) {
+          fence(r);
+          if (state.usage.calls >= LIMITS.calls) throw e;
+          rejectedPlan = { ...validation, detail: safeError(e) };
+          note(
+            r,
+            "planning",
+            "The proposal failed validation. Requesting a corrected proposal.",
+          );
+        } finally {
+          probe?.close();
+          probe = null;
+        }
       }
       fence(r);
       state.proposal = { ...p, scope };
-      if(r.autoApply && !p.actions.some(hasScript)){
-        fence(r);
-        note(r,"applying","Auto enabled: running validated edits and their fixed test on a disposable scene.");
+      if (r.autoApply && !p.actions.some(hasScript)) {
+        note(
+          r,
+          "applying",
+          "Auto enabled: running validated edits and their fixed test on a disposable scene.",
+        );
         await execute(r);
         return;
       }
@@ -217,107 +255,299 @@ export function createAutonomousAgent(io) {
       fence(r);
       stage = io.stage(r.base);
       const proposal = state.proposal,
-        approved = proposal.scope,
+        stages = proposal.stages ?? [
+          { label: "Build", actions: proposal.actions },
+        ],
+        multi = !!proposal.stages,
+        reached = [],
         all = [],
         created = new Set<number>(),
         scriptIds = new Set<number>(),
-        authored = new Map<number,string>();
-      let next = proposal.actions;
-      for (let attempt = 1; attempt <= LIMITS.calls; attempt++) {
+        authored = new Map<number, string>();
+      let reserved = proposal.actions.length,
+        checkpointTests = [],
+        simulationFrames = 0,
+        scriptCharsUsed = 0;
+      function entry(actions) {
+        const e: any = {
+          attempt: ++state.attempt,
+          actions: structuredClone(actions),
+          outcome: "pending",
+        };
+        if (multi && state.stage) e.stage = structuredClone(state.stage);
+        state.history.push(e);
+        return e;
+      }
+      async function apply(actions, e, repairing = false) {
         fence(r);
-        state.attempt = attempt;
         note(r, "applying", "Applying proposed edits on a disposable scene.");
         await stepAside();
         fence(r);
-        if (state.actionsUsed + next.length > LIMITS.actions)
+        if (state.actionsUsed + actions.length + reserved > LIMITS.actions)
           throw Error("Action budget reached. Nothing was committed.");
-        state.actionsUsed += next.length;
-        const entry: any = {
-          attempt,
-          actions: structuredClone(next),
-          outcome: "pending",
+        state.actionsUsed += actions.length;
+        scriptPermission(actions, r.scriptAuthoring);
+        // Bound cumulative code, including repairs; repeated replacement must not circumvent byte limits.
+        scriptCharsUsed += actions.reduce(
+          (n, a) => n + (a.script?.length ?? 0),
+          0,
+        );
+        if (scriptCharsUsed > 16000)
+          throw Error("Total script edit budget exceeded.");
+        if (repairing)
+          allowedRepair(
+            actions,
+            scopeFor(reached, r.origin),
+            r.origin,
+            created,
+            scriptIds,
+          );
+        if (
+          stage.rows().length +
+            actions.filter((a) => a.op === "create").length >
+          LIMITS.objects
+        )
+          throw Error("Proposed edits exceed the 256-object playtest limit.");
+        const ids = stage.batch(actions);
+        ids.forEach((x, i) => {
+          if (x.op === "create") created.add(x.id);
+          if (hasScript(actions[i])) {
+            if (!repairing) scriptIds.add(x.id);
+            authored.set(x.id, actions[i].script);
+          }
+        });
+        all.push(...actions);
+        e.outcome = "staged";
+        e.validation = {
+          phase: repairing ? "repair_batch" : "stage_batch",
+          code: "valid",
+          objects: stage.rows().length,
         };
-        state.history.push(entry);
-        try {
-          scriptPermission(next,r.scriptAuthoring);
-          if (attempt > 1) allowedRepair(next, approved, r.origin, created, scriptIds);
-          const ids = stage.batch(next);
-          ids.forEach((x,i)=>{
-            if(x.op==="create")created.add(x.id);
-            if(hasScript(next[i])){
-              if(attempt===1)scriptIds.add(x.id);
-              authored.set(x.id,next[i].script);
-            }
-          });
-          all.push(...next);
-          entry.outcome = "staged";
+      }
+      async function check(e, checks) {
+        // Always run the exact original assertions on the actual scratch game. A non-complete
+        // simulation or failed checkpoint is never described as acceptance.
+        for (const target of checks) {
+          fence(r);
           note(
             r,
             "testing",
-            "Running the original approved inputs and assertions.",
+            target.final
+              ? "Running the original approved inputs and assertions."
+              : "Running an approved checkpoint test.",
           );
           await stepAside();
           fence(r);
-          const report = io.test(stage.rows(), proposal.test);
-          state.report = structuredClone(report);
-          entry.report = structuredClone(report);
-          if (report.passed === true) {
-            await stepAside();
-            fence(r);
-            // This synchronous check+single transaction is the only mutation of the visible project.
-            try {
-              io.commit(r.base, all);
-            } catch (e) {
-              end(r, "failed", safeError(e));
-              return;
-            }
-            state.committed = true;
-            end(
-              r,
-              "done",
-              "Approved playtest passed; changes committed in one undo step.",
-            );
-            return;
-          }
-          entry.diagnostic = report.complete===false
-            ? "Simulation did not complete. Inspect the classified diagnostic."
-            : "One or more approved playtest assertions failed.";
-        } catch (e) {
-          if (!active(state.phase) || current !== r) throw e;
+          simulationFrames += framesOf(target.test);
+          if (simulationFrames > LIMITS.frames * 5)
+            throw Error("Simulation budget reached. Nothing was committed.");
+          const report = io.test(stage.rows(), target.test);
           fence(r);
-          if (entry.outcome === "pending") entry.outcome = "rejected";
-          entry.diagnostic = safeError(e);
-        }
-        if (attempt === LIMITS.calls || state.actionsUsed >= LIMITS.actions)
-          throw Error(
-            entry.diagnostic + " Repair budget exhausted; no live changes.",
-          );
-        note(r, "repairing", entry.diagnostic);
-        await stepAside();
-        fence(r);
-        let diagnostic = entry.diagnostic;
-        for (;;) {
-          const value = await model(r, "repair", {
-            request: r.cfg.prompt, scriptAuthoring:r.scriptAuthoring,
-            ...(authored.size ? {authoredScripts:[...authored].slice(0,8).map(([id,body])=>({id,body:body.slice(0,600),omittedChars:Math.max(0,body.length-600)}))} : {}),
-            scene: io.context(stage.rows(), r.cfg.prompt),
-            scope: approved,
-            test: proposal.test,
-            report: entry.report ?? null,
-            diagnostic,
-            remainingActions: LIMITS.actions - state.actionsUsed,
-          });
-          const parsed = repair.safeParse(value);
-          if (parsed.success) {
-            next = parsed.data.actions;
-            break;
+          state.report = structuredClone(report);
+          if (multi) {
+            (e.checks ??= []).push({
+              stage: target.stage,
+              final: target.final,
+              report: structuredClone(report),
+            });
           }
-          diagnostic = safeError(parsed.error);
-          note(r, "repairing", diagnostic);
-          if (state.usage.calls >= LIMITS.calls)
-            throw Error(diagnostic + " No repair calls left.");
+          e.report = structuredClone(report);
+          if (report.passed !== true || report.complete === false) {
+            e.diagnostic =
+              report.complete === false
+                ? "Simulation did not complete. Inspect the classified diagnostic."
+                : "One or more approved playtest assertions failed.";
+            e.validation = {
+              phase: "playtest",
+              code:
+                report.complete === false ? "incomplete" : "assertion_failed",
+              stage: target.stage,
+              failedChecks: Object.entries(report.checks ?? {})
+                .filter(([, v]) => v === false)
+                .map(([k]) => k),
+            };
+            return target;
+          }
+          if (multi)
+            note(
+              r,
+              "testing",
+              target.final
+                ? "Final acceptance test passed."
+                : "Checkpoint test passed.",
+            );
+        }
+        return null;
+      }
+      async function verify(e, checks) {
+        let failed = await check(e, checks);
+        if (!failed) return;
+        for (;;) {
+          fence(r);
+          if (
+            state.usage.calls >= LIMITS.calls ||
+            state.actionsUsed + reserved >= LIMITS.actions
+          )
+            throw Error(
+              e.diagnostic + " Repair budget exhausted; no live changes.",
+            );
+          note(r, "repairing", e.diagnostic);
+          await stepAside();
+          fence(r);
+          let value;
+          const approved = scopeFor(reached, r.origin),
+            report = e.report ?? state.report,
+            currentRows = stage.rows(),
+            expectation = failed.test.expect ?? {},
+            targetIds = currentRows
+              .filter(
+                (o) =>
+                  (expectation.objectAt?.name !== undefined &&
+                    o.name === expectation.objectAt.name) ||
+                  (expectation.completedQuest !== undefined &&
+                    o.rpg?.chain?.id === expectation.completedQuest) ||
+                  (expectation.item !== undefined &&
+                    o.rpg?.key === expectation.item.key),
+              )
+              .map((o) => o.id),
+            ids = [
+              ...new Set(
+                [
+                  report?.diagnostic?.objectId,
+                  expectation.objectAt?.id,
+                  expectation.dialogue?.id,
+                  ...targetIds,
+                  report?.player?.id,
+                  ...(report?.rpg?.events?.map((e) => e.id) ?? []),
+                  ...authored.keys(),
+                  ...approved.editable.map((x) => x.id),
+                  ...[...created].reverse(),
+                ].filter(Number.isSafeInteger),
+              ),
+            ];
+          try {
+            value = await model(r, "repair", {
+              request: r.cfg.prompt,
+              scriptAuthoring: r.scriptAuthoring,
+              ...(authored.size
+                ? {
+                    authoredScripts: [...authored]
+                      .slice(0, 8)
+                      .map(([id, body]) => ({
+                        id,
+                        body: body.slice(0, 600),
+                        omittedChars: Math.max(0, body.length - 600),
+                      })),
+                  }
+                : {}),
+              scene: io.context(currentRows, r.cfg.prompt, {
+                compact: true,
+                ids,
+              }),
+              scope: approved,
+              test: failed.test,
+              ...(multi
+                ? {
+                    stage: state.stage,
+                    finalTest: proposal.test,
+                    checkpoints: checks
+                      .filter((x) => !x.final)
+                      .map((x) => ({ stage: x.stage, test: x.test })),
+                  }
+                : {}),
+              report: report ?? null,
+              diagnostic: e.diagnostic,
+              validation: e.validation,
+              remainingActions: LIMITS.actions - state.actionsUsed - reserved,
+            });
+          } catch (error) {
+            fence(r);
+            if (!(error instanceof InvalidPlanResponse)) throw error;
+            e.diagnostic = safeError(error);
+            e.validation = { phase: "repair_response", code: "invalid_json" };
+            continue;
+          }
+          const parsed = repair.safeParse(value);
+          if (!parsed.success) {
+            e.diagnostic = safeError(parsed.error);
+            e.validation = { phase: "repair_schema", code: "invalid_proposal" };
+            continue;
+          }
+          const next = parsed.data.actions;
+          e = entry(next);
+          try {
+            await apply(next, e, true);
+          } catch (error) {
+            fence(r);
+            e.outcome = "rejected";
+            e.diagnostic = safeError(error);
+            e.validation = { phase: "repair_batch", code: "invalid_edit" };
+            continue;
+          }
+          failed = await check(e, checks);
+          if (!failed) return;
         }
       }
+      for (const [i, s] of stages.entries()) {
+        fence(r);
+        reserved -= s.actions.length;
+        reached.push(...s.actions);
+        if (multi)
+          state.stage = {
+            index: i + 1,
+            total: stages.length,
+            label: s.label,
+            kind: "build",
+          };
+        const e = entry(s.actions);
+        try {
+          await apply(s.actions, e);
+        } catch (error) {
+          fence(r);
+          e.outcome = "rejected";
+          e.diagnostic = safeError(error);
+          e.validation = { phase: "stage_batch", code: "invalid_edit" };
+          throw Error(e.diagnostic);
+        }
+        if (multi)
+          note(
+            r,
+            "applying",
+            "Stage passed structural validation on the disposable scene.",
+          );
+        if (s.test) {
+          const target = { stage: i + 1, final: false, test: s.test };
+          checkpointTests.push(target);
+          await verify(e, [target]);
+        }
+        if (!multi)
+          await verify(e, [{ stage: 1, final: true, test: proposal.test }]);
+      }
+      if (multi) {
+        // Earlier levels of evidence must still hold against the finished game. Re-run
+        // all checkpoints after the last stage or after any final repair, then the final test.
+        state.stage = {
+          index: stages.length,
+          total: stages.length,
+          label: "",
+          kind: "regression",
+        };
+        const e = entry([]);
+        e.outcome = "staged";
+        await verify(e, [
+          ...checkpointTests,
+          { stage: stages.length, final: true, test: proposal.test },
+        ]);
+      }
+      await stepAside();
+      fence(r);
+      io.commit(r.base, all);
+      state.committed = true;
+      end(
+        r,
+        "done",
+        "Approved playtest passed; changes committed in one undo step.",
+      );
     } catch (e) {
       end(r, "failed", safeError(e));
     } finally {
@@ -326,17 +556,17 @@ export function createAutonomousAgent(io) {
   }
   return {
     status,
-    start(raw,history:any[]=[]) {
+    start(raw, history: any[] = []) {
       if (current) throw Error("Finish or stop the active run first.");
-      const cfg = {...checkedConfig(raw),history},
+      const cfg = { ...checkedConfig(raw), history },
         base = io.capture();
       if (base.rows.length > LIMITS.objects)
         throw Error("Autonomous playtest supports at most 256 scene objects.");
       const u = new URL(cfg.url),
         r = {
           id: randomUUID(),
-          autoApply:raw.autoApply===true,
-          scriptAuthoring:raw.scriptAuthoring===true,
+          autoApply: raw.autoApply === true,
+          scriptAuthoring: raw.scriptAuthoring === true,
           base,
           cfg,
           origin: new Set(base.rows.map((o) => o.id)),

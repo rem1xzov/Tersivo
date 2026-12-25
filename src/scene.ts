@@ -1,3 +1,4 @@
+import {validateTerrain} from "./world-terrain";
 import {validateCharacter3D} from "./character3d";
 import { validateRpg } from "./rpg-config";
 import { DeletedObjects } from "./deleted-objects";
@@ -74,6 +75,7 @@ export class Scene {
   }
   validate(id, o, items = this.items) {
     validate2D(id, o, items);
+    validateTerrain(id,o,items);
     validateCharacter3D(o);
     if((o.character3d || o.camera2d) && [...items.entries()].some(([other,r]) => other!==id && (o.character3d ? r.camera2d : r.character3d)))
       throw Error("Remove the 3D controller before enabling a side camera.");

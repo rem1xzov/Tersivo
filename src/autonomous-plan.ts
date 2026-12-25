@@ -1,0 +1,77 @@
+import { z } from "zod";
+import { batchShape, editAction, playtestShape } from "./harness-schema";
+import { hasExtraGoal } from "./playtest-spec";
+import { checkSemanticProxies, expandPlaces } from "./semantic-catalog";
+import { LIMITS } from "./autonomous-provider";
+
+// Stages partition exact proposed edits (including deterministic macro expansion).
+// They do not grant an open-ended task/shell or authorize the model to invent new tests.
+const rawAction = batchShape.actions.element.refine(
+  (a) => a.op !== "delete" && (a.op !== "set" || Object.keys(a).length > 2),
+  "Only constructive edits are allowed.",
+);
+const repairAction = editAction.refine(
+  (a) => a.op !== "delete" && (a.op !== "set" || Object.keys(a).length > 2),
+  "Only create/set edits are allowed.",
+);
+const message = z.string().trim().min(1).max(900);
+const actions = z.array(rawAction).min(1).max(LIMITS.actions);
+export const framesOf = (t) => t.steps.reduce((n, s) => n + s.frames, 0);
+const test = z
+  .object(playtestShape)
+  .strict()
+  .refine((t) => framesOf(t) <= LIMITS.frames, "At most 240 frames")
+  .refine(
+    (t) =>
+      !!(
+        t.expect?.result === "win" ||
+        t.expect?.result === "lose" ||
+        (t.expect?.minScore ?? 0) > 0 ||
+        t.expect?.flag ||
+        t.expect?.meter ||
+        hasExtraGoal(t.expect)
+      ),
+    "Test needs an observable gameplay goal.",
+  );
+const stage = z
+  .object({
+    label: z.string().trim().min(1).max(72),
+    actions,
+    test: test.optional(),
+  })
+  .strict();
+const plan = z.union([
+  z.object({ message, actions, test }).strict(),
+  z
+    .object({ message, stages: z.array(stage).min(2).max(LIMITS.stages), test })
+    .strict(),
+]);
+export const repair = z
+  .object({
+    message,
+    actions: z.array(repairAction).min(1).max(LIMITS.actions),
+  })
+  .strict();
+export function parseProposal(raw: any, request: string) {
+  const p = plan.parse(raw),
+    staged = "stages" in p ? p.stages : undefined,
+    stages = (staged ?? [{ label: "Build", actions: p.actions }]).map((s) => ({
+      ...s,
+      actions: expandPlaces(s.actions).map((a) => repairAction.parse(a)),
+    })),
+    expanded = stages.flatMap((s) => s.actions),
+    frames =
+      framesOf(p.test) +
+      stages.reduce((n, s) => n + (s.test ? framesOf(s.test) : 0), 0);
+  if (expanded.length > LIMITS.actions)
+    throw Error("Expanded edits exceed the run action budget.");
+  if (frames > LIMITS.frames)
+    throw Error("The combined checkpoint and final tests exceed 240 frames.");
+  checkSemanticProxies(expanded, request);
+  return {
+    message: p.message,
+    actions: expanded,
+    test: p.test,
+    ...(staged ? { stages } : {}),
+  };
+}

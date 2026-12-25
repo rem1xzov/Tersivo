@@ -50,6 +50,7 @@ const commands = {
   Assets: [
     ["Project assets", "libraryTab"],
     ["Import GLB / GLTF", "import"],
+    ["World generator", "worldGeneratorOpen"],
     ["Asset library", "studioKitOpen"],
   ],
   Window: [

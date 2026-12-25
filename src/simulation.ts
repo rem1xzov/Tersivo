@@ -1,5 +1,6 @@
 import {CharacterMotor} from "./character3d";
 import { RpgRun } from "./rpg";
+import {ScriptScope,scriptPrelude} from "./script-api";
 import variant from "@jitl/quickjs-singlefile-cjs-release-sync";
 import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
 import { Physics } from "./physics";
@@ -23,6 +24,9 @@ export class Game {
   triggers: Triggers;
   rpg: RpgRun | null = null;
   vm;
+  private scripts:ScriptScope|null=null;
+  private scriptIds=new Set<number>();
+  private frameSetup;
   deadline = 0;
   constructor(
     public rows,
@@ -57,6 +61,8 @@ export class Game {
       b.allowSleep = false;
     }
     if (code.length) {
+      this.scriptIds=new Set(code.map(entry=>entry.id));
+      this.scripts=new ScriptScope(this);
       this.vm = engine.newContext();
       this.vm.runtime.setMemoryLimit(12 * 1024 * 1024);
       this.vm.runtime.setMaxStackSize(256 * 1024);
@@ -64,21 +70,8 @@ export class Game {
       try {
         // User code runs only inside QuickJS. Data-in / checked JSON-out, no host
         // callbacks, heap references, network, imports, or filesystem handles.
-        this.evaluate(`const runScript = (() => {
-          const stringify = JSON.stringify, freeze=Object.freeze;
-          return (fn,self,dt,time,keys,data) => {
-            const ops=[];
-            const send=(...args)=>{if(ops.length>=8)throw Error("Game command budget exceeded");ops.push(args);};
-            const game=freeze({...data,damage:n=>send("damage",n),heal:n=>send("heal",n),
-              give:(k,n=1)=>send("give",k,n),take:(k,n=1)=>send("take",k,n),
-              emit:k=>send("emit",k),finish:x=>send("finish",x),
-              spawn:(kind,name,p)=>send("spawn",kind,name,p),remove:id=>send("remove",id)});
-            fn(self,dt,time,keys,game);
-            const json=stringify([self.p,self.r,self.s,ops]);
-            if(typeof json!=="string"||json.length>8192)throw Error("Script output limit exceeded");
-            return json;
-          };
-        })();`);
+        this.evaluate(scriptPrelude);
+        const setup=this.vm.evalCode("scriptFrame.begin");if(setup.error){setup.error.dispose();throw Error("Script initialization failed");}this.frameSetup=setup.value;
         for (const entry of code)
           this.evaluate(
             "function update" + entry.id +
@@ -104,6 +97,7 @@ export class Game {
     return value;
   }
   close() {
+    this.frameSetup?.dispose();this.frameSetup=null;
     this.vm?.dispose();
     this.vm = null;
   }
@@ -148,34 +142,43 @@ export class Game {
     this.physics.step(dt, (row) => Object.assign(index.get(row.id), row));
     const start = Date.now();
     this.rpg?.begin();
+    if(this.scripts){
+      const data=this.vm.newString(JSON.stringify(this.scripts.begin()));
+      this.deadline=Date.now()+25;
+      let res;
+      try{res=this.vm.callFunction(this.frameSetup,this.vm.undefined,data);}finally{data.dispose();}
+      if(res.error){const message=this.vm.dump(res.error)?.message;res.error.dispose();throw Error("Script frame snapshot: "+String(message||"execution interrupted").slice(0,200));}
+      res.value.dispose();
+    }
     // Spawned items become tickable on the following frame; removals never
     // cause an adjacent script to skip its update.
     for (const o of this.vm ? this.rows.slice() : this.rows) {
       if (this.rpg?.removed.has(o.id)) continue;
       if (this.hidden.has(o.id)) continue;
-      if (o.script) {
+      if (this.scriptIds.has(o.id)) {
         if (Date.now() - start > 100)
           throw scriptError(o.id,"Script frame budget exceeded");
         try {
           const raw = this.evaluate(
-            "runScript(update" + o.id + "," +
+            "scriptFrame.run(update" + o.id + "," +
             JSON.stringify({id:o.id, p:o.p, r:o.r, s:o.s}) + "," +
             dt + "," + this.time + "," + JSON.stringify([...this.keys]) + "," +
-            JSON.stringify(this.rpg!.scriptData()) + ")", o.id
+            JSON.stringify(this.rpg!.scriptData()) + "," + JSON.stringify(this.scripts!.input(o.id)) + ")", o.id
           );
           if (typeof raw!=="string"||raw.length>8192)throw Error("Script output limit exceeded");
           const packet=JSON.parse(raw);
-          if (!Array.isArray(packet)||packet.length!==4 ||
+          if (!Array.isArray(packet)||packet.length!==5 ||
             !packet.slice(0,3).every(v=>Array.isArray(v)&&v.length===3&&
               v.every(n=>Number.isFinite(n)&&Math.abs(n)<1e6)))
             throw Error("Invalid script transform");
-          this.rpg!.commandBatch(packet[3],o.id);
+          this.scripts!.apply(o.id,packet[3],packet[4],cmd=>this.rpg!.commandBatch(cmd,o.id));
           [o.p,o.r,o.s]=packet;
         } catch(e) {
           if(e?.scriptId===o.id)throw e;
           throw scriptError(o.id,e?.message??e);
         }
       } else if (
+        !o.script &&
         !this.planar &&
         !o.rpg &&
         o.kind === "Cube" &&

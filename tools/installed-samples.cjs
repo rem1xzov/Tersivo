@@ -9,6 +9,19 @@ const path = require("node:path");
 module.exports = async function checkInstalledSamples(app, page, tool) {
   const resources = await app.evaluate(() => process.resourcesPath);
   const call = (op, value) => page.evaluate(([op, value]) => window.call(op, value), [op, value]);
+  // Native UI refresh and MCP routing are asynchronous: always await each
+  // observation and poll a bounded number of times instead of testing a Promise.
+  async function observe(check, description, timeout=30000) {
+    const deadline=Date.now()+timeout;
+    let state;
+    do {
+      state=await tool("state");
+      if(check(state)) return state;
+      if(!state.playing) throw new Error(description+": play stopped: "+JSON.stringify(state.errors));
+      await new Promise(resolve=>setTimeout(resolve,150));
+    } while(Date.now()<deadline);
+    throw new Error(description+": not observed; game="+JSON.stringify(state.game));
+  }
   // The preceding tests can leave a dirty disposable scene after Undo.
   // Never dismiss any unexpected confirmation and never save the test scene.
   await app.evaluate(({dialog}) => {
@@ -18,7 +31,7 @@ module.exports = async function checkInstalledSamples(app, page, tool) {
       throw new Error("Unexpected confirmation while opening a shipped sample");
     };
   });
-  for (const name of ["Keygate","BatteryVault","WindwardStation","WillowCrossing","TwinBeacons","MosslightPost","RailRunner"]) {
+  for (const name of ["Keygate","BatteryVault","WindwardStation","WillowCrossing","TwinBeacons","MosslightPost","Bramblehaven","RailRunner"]) {
     const file = name + ".tersivo";
     const source = path.resolve(__dirname, "..", "samples", file);
     const shipped = path.join(resources, "samples", file);
@@ -40,7 +53,7 @@ module.exports = async function checkInstalledSamples(app, page, tool) {
     }
     if (name === "RailRunner") assert(state.objects.some(o => o.sprite2d), "Missing packaged sprites");
     assert.equal((await call("play")).ok, true);
-    await page.waitForFunction(async () => (await window.call("state")).frame > 1, null, {timeout: 10000});
+    await observe(s=>s.frame>1, "Playback did not advance", 15000);
     if (name === "MosslightPost") {
       // Play a shipped, authored RPG through the actual editor; no model fixture,
       // direct simulation clock, or mutations to the project/session.
@@ -63,8 +76,58 @@ module.exports = async function checkInstalledSamples(app, page, tool) {
         return el && el.max === 5 && el.value < 5;
       }, null, {timeout:10000});
     }
+    if (name === "Bramblehaven") {
+      // Actual native keyboard input, game state over the real packaged MCP,
+      // and the on-screen dialog. The sample starts within welcome NPC range.
+      assert(state.objects.some(o=>o.id===1&&o.role==="Player"));
+      assert(state.objects.some(o=>o.id===2&&o.rpg?.type==="npc"));
+      // Wait until renderer has consumed Play state, then focus a normal
+      // control rather than clicking through potentially overlapping HUD.
+      await page.waitForFunction(()=>document.querySelector("#stop")?.disabled===false,null,{timeout:15000});
+      await page.locator("#stop").focus();
+      await page.keyboard.down("e");
+      try {
+        const first=await observe(s=>s.game?.rpg?.dialogue?.id===2,"Opening Gatekeeper Rowan dialogue");
+        const line=first.game.rpg.dialogue;
+        assert.equal(line.speaker,"Gatekeeper Rowan");
+        assert.match(line.text,/^Welcome to Bramblehaven/);
+        assert(line.total>1);
+        const speaker=page.locator(".gw-dialogue-speaker");
+        const dialogText=page.locator(".gw-dialogue-text");
+        await speaker.waitFor({state:"visible",timeout:15000});
+        await page.waitForFunction(({speaker,text})=>document.querySelector(".gw-dialogue-speaker")?.textContent===speaker&&document.querySelector(".gw-dialogue-text")?.textContent===text,{speaker:line.speaker,text:line.text},{timeout:15000});
+        assert.equal(await dialogText.textContent(),line.text);
+        await page.keyboard.up("e");
+        const released=await tool("state");
+        await observe(s=>s.frame>=released.frame+2,"Releasing interaction key",15000);
+        // Use the rendered Continue button to exercise actual frontend command
+        // routing. Await observed index advance before inspecting the new line.
+        await page.locator(".gw-dialogue-next").click({timeout:15000});
+        const next=await observe(s=>s.game?.rpg?.dialogue?.id===2&&s.game.rpg.dialogue.index===line.index+1,"Advancing Gatekeeper Rowan dialogue");
+        await page.waitForFunction(text=>document.querySelector(".gw-dialogue-text")?.textContent===text,next.game.rpg.dialogue.text,{timeout:15000});
+        console.log("PASS native Bramblehaven: actual input, NPC dialogue state, and rendered Continue control.");
+      } finally { await page.keyboard.up("e"); }
+    }
     assert.equal((await call("stop")).ok, true);
     assert.equal((await call("state")).playing, false);
+    if (name === "Bramblehaven") {
+      assert.deepEqual((await call("state")).objects,state.objects,"Stop leaked village preview into the project");
+      await page.locator(".gw-dialogue").waitFor({state:"hidden",timeout:15000});
+    }
+    if (name === "Bramblehaven") {
+      // Type-check in the actual installed worker_threads entry. Bundled worker
+      // creation is a separate platform gate (ASAR unpack, path, compiler and VM).
+      const target=state.objects.find(o=>o.id===10&&o.script);
+      assert(target,"Missing authored signal script for the packaged checker");
+      const before=await tool("state");
+      const good=await call("validateScript",{id:target.id,script:'const speed: number = 1; self.r[1] += speed * dt;'});
+      assert.equal(good.ok,true,JSON.stringify(good));assert.equal(good.checkedFrames,1);assert.deepEqual(good.diagnostics,[]);
+      const warning=await call("validateScript",{id:target.id,script:'const speed: string = 1; self.r[1] += Number(speed) * dt;'});
+      assert.equal(warning.ok,true,JSON.stringify(warning));assert.equal(warning.checkedFrames,1);
+      assert(warning.diagnostics.some(d=>d.stage==="type"&&d.code===2322&&d.line===1),JSON.stringify(warning));
+      const after=await tool("state");assert.equal(after.revision,before.revision);assert.deepEqual(after.objects,before.objects);
+      console.log("PASS installed TypeScript worker: valid and semantic-warning script checks, no live mutation.");
+    }
     if (name === "MosslightPost") {
       assert.deepEqual((await call("state")).objects, state.objects, "Stop leaked preview transforms into the project");
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tersivo-installed-rpg-"));
@@ -91,8 +154,16 @@ module.exports = async function checkInstalledSamples(app, page, tool) {
   assert.equal(level.status,"awaiting_user");
   assert.deepEqual((await call("state")).campaign.levels,before.levels);
   await page.locator("#campaign-approve").click({timeout:15000});
-  await page.waitForFunction(async n=>(await window.call("state")).campaign.levels.length===n,before.levels.length+1,{timeout:10000});
-  const approval=await tool("project_propose",{statusId:level.id});assert.equal(approval.status,"committed");
+  // Wait for the acknowledged reviewed transaction itself, not an async
+  // renderer predicate which could resolve before IPC applies the edit.
+  const approvalDeadline=Date.now()+15000;
+  let approval;
+  do {
+    approval=await tool("project_propose",{statusId:level.id});
+    if(approval.status!=="awaiting_user")break;
+    await new Promise(resolve=>setTimeout(resolve,150));
+  }while(Date.now()<approvalDeadline);
+  assert.equal(approval.status,"committed");
   const visible = await call("state");
   assert.deepEqual(visible.campaign.levels.slice(0,-1),before.levels);
 

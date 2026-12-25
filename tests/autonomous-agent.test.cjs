@@ -78,7 +78,7 @@ function mock(fn, opts = {}) {
   const io = {
     capture: () => ({ revision, rows: structuredClone(rows) }),
     unchanged: (b) => b.revision === revision,
-    context: (r) => ({ objects: r }),
+    context: (r) => ({ objects: structuredClone(r) }),
     stage(b) {
       const copy = structuredClone(b.rows);
       return {
@@ -344,4 +344,46 @@ test("script authoring needs explicit opt-in and review; repairs cannot widen to
     assert.equal(x.commits,0);x.h.approve(run);
     const f=await at(x.h,"failed");assert.match(f.error,/scope/);assert.equal(x.commits,0);
   }
+});
+
+test("preapproval structural retry spends the same three-call budget; never retries HTTP/network failure",async()=>{
+ const x=mock(async(c,kind,input)=>input.rejectedPlan?first:{...first,actions:[{op:"set",id:99,p:[1,2,3]}]});
+ const start=x.h.start(cfg), review=await at(x.h,"review");
+ assert.equal(review.usage.calls,2);assert.equal(x.calls[1][2].rejectedPlan.phase,"schema");assert.equal(x.commits,0);
+ x.h.stop(start);
+ const network=mock(()=>{throw Error("Provider HTTP 503; no automatic transport retry.")});network.h.start(cfg);
+ const failed=await at(network.h,"failed");assert.equal(failed.usage.calls,1);
+});
+const stageTest={steps:[{keys:[],frames:1}],expect:{objectAt:{name:"Key",p:[1,.5,0],tolerance:.1}}};
+const stagedPlan={message:"Stage the game.",stages:[{label:"Setup",actions:first.actions,test:stageTest},{label:"Encounter",actions:[{op:"create",kind:"Cube",name:"Sign",p:[0,1,-1]}]}],test:check};
+test("stages are exactly reviewed, checked on scratch, repaired with stage scope, rechecked before final commit",async()=>{
+ const checks=[];
+ const x=mock((_,kind,input)=>kind==="plan"?stagedPlan:fix, {test(rows,spec){
+  checks.push({spec:structuredClone(spec),rows:structuredClone(rows)});
+  const ok=rows.find(o=>o.id===3).p[0]===1;
+  return {passed:ok,checks:{condition:ok},complete:true};
+ }});
+ const s=x.h.start(cfg);const review=await at(x.h,"review");assert.equal(review.proposal.stages.length,2);assert.equal(x.commits,0);
+ x.h.approve(s);const done=await at(x.h,"done");assert(done.committed);assert.equal(x.commits,1);assert.equal(done.actionsUsed,4);assert.deepEqual(x.calls[1][2].test,stageTest);
+ assert.equal(x.calls[1][2].remainingActions,22); // 2 applied, 1 reserved for later
+ assert.deepEqual(x.calls[1][2].scope.createKinds,["Sphere"]);assert.equal(x.calls[1][2].scene.objects.some(o=>o.name==="Sign"),false);
+ assert.deepEqual(checks.map(c=>c.spec),[stageTest,stageTest,stageTest,check]);
+ assert.equal(checks[0].rows.some(o=>o.name==="Sign"),false);assert.equal(checks[2].rows.some(o=>o.name==="Sign"),true);
+ assert.equal(done.events.filter(e=>e.detail==="Checkpoint test passed.").length,2);
+});
+test("final checkpoint regression cannot be relaxed and no partial world is committed",async()=>{
+ const x=mock((_,kind)=>kind==="plan"?stagedPlan:fix,{test(rows,spec){
+  const baseOk=spec.expect.objectAt?!rows.some(o=>o.name==="Sign"):true;
+  return {passed:baseOk,complete:true,checks:{condition:baseOk}};
+ }});const s=x.h.start({...cfg,autoApply:true});const done=await at(x.h,"failed");assert.equal(done.usage.calls,3);assert.equal(x.commits,0);assert.equal(done.committed,false);
+});
+test("stage expansion budget, combined test frames, new script scope and guessed future IDs all rejected",async()=>{
+ const tooMany={...stagedPlan,stages:[{label:"World",actions:[{op:"place",key:"oak",p:[0,0,0],repeat:{count:12,step:[1,0]}},{op:"place",key:"birch",p:[0,0,1],repeat:{count:12,step:[1,0]}}]},{label:"Setup",actions:first.actions}]};
+ const frames={...stagedPlan,test:{...check,steps:[{keys:[],frames:240}]}};
+ const id={...stagedPlan,stages:[stagedPlan.stages[0],{label:"Guess",actions:[{op:"set",id:3,p:[0,0,0]}]}]};
+ for(const proposal of [tooMany,frames,id]){const x=mock(()=>proposal);x.h.start({...cfg,autoApply:true});const end=await at(x.h,"failed");assert.equal(end.usage.calls,3);assert.equal(x.commits,0);}
+});
+test("Stop while waiting on checkpoint repair keeps every stage and later completion off the live project",async()=>{
+ let finish,signal;const x=mock((_,kind,input,sig)=>kind==="plan"?stagedPlan:new Promise(r=>{finish=r;signal=sig;}),{test(){return {passed:false,checks:{condition:false},complete:true}}});
+ const s=x.h.start({...cfg,autoApply:true});await at(x.h,"repairing");while(!finish)await timer();x.h.stop(s);assert(signal.aborted);finish(fix);await timer();assert.equal(x.h.status().phase,"stopped");assert.equal(x.commits,0);
 });

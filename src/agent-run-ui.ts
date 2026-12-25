@@ -15,6 +15,19 @@ registerRussian({
   "Enable sandboxed scripts for this run before requesting code.":"Прежде чем просить код, разрешите игровые скрипты на этот запуск.",
   "Simulation did not complete. Inspect the classified diagnostic.":"Симуляция прервана. Подробности в отчёте проверки.",
   "Script changes require review even with Auto. Repairs may rewrite only the proposed script slots.":"Изменения скриптов требуют подтверждения даже в Авто. Исправления могут менять код только в предложенных объектах.",
+  "Stages: {count}": "Этапы: {count}",
+  "Stage {index}/{total}: {label}": "Этап {index}/{total}: {label}",
+  "Rechecking all checkpoints and final acceptance": "Повторная проверка всех этапов и итоговых условий",
+  "Stage passed structural validation on the disposable scene.": "Проверка структуры этапа пройдена на временной сцене.",
+  "Running an approved checkpoint test.": "Запущена подтверждённая проверка этапа.",
+  "Checkpoint test passed.": "Проверка этапа пройдена.",
+  "Final acceptance test passed.": "Итоговая проверка пройдена.",
+  "The proposal failed validation. Requesting a corrected proposal.": "План не прошёл проверку. Запрошено исправление.",
+  "The response was invalid. Requesting a corrected proposal.": "Ответ некорректен. Запрошен исправленный план.",
+  "Expanded edits exceed the run action budget.": "После развёртывания превышен лимит действий.",
+  "The combined checkpoint and final tests exceed 240 frames.": "Сумма кадров всех проверок превышает 240.",
+  "Provider returned invalid response JSON.": "Ответ провайдера содержит некорректный JSON.",
+  "Up to {count} more model requests are allowed within the reviewed scope.": "Разрешено ещё до {count} запросов к модели в указанных пределах.",
   "Attempted edits": "Выполненные попытки",
   "Up to two more model requests are allowed within the reviewed scope.":
     "Разрешено до двух дополнительных запросов к модели в указанных пределах.",
@@ -213,6 +226,7 @@ export function setupRunUI(config: () => Record<string, unknown>) {
       else if (usage.calls)
         info.push(t("Lead provider has not reported token usage."));
     }
+    if(snap?.stage){const s=snap.stage;info.push(t(s.kind==="regression"?"Rechecking all checkpoints and final acceptance":"Stage {index}/{total}: {label}",s));}
     if (finished.has(phase))
       info.push(
         t(snap.committed ? "Committed to the scene." : "Live scene unchanged."),
@@ -226,11 +240,9 @@ export function setupRunUI(config: () => Record<string, unknown>) {
       const goals = [
         t("Review: {count} edits · {frames} test frames", {
           count: proposal.actions.length,
-          frames: (proposal.test?.steps || []).reduce(
-            (n, s) => n + s.frames,
-            0,
-          ),
+          frames: [...(proposal.test?.steps||[]), ...(proposal.stages??[]).flatMap(s=>s.test?.steps??[])].reduce((n,s)=>n+s.frames,0),
         }),
+        proposal.stages?t("Stages: {count}",{count:proposal.stages.length}):"",
         expected.result
           ? t(
               {
@@ -255,7 +267,8 @@ export function setupRunUI(config: () => Record<string, unknown>) {
           ),
           proposal.actions.some(a=>Object.hasOwn(a,"script"))?t("Script changes require review even with Auto. Repairs may rewrite only the proposed script slots."):"",
           t(
-            "Up to two more model requests are allowed within the reviewed scope.",
+            "Up to {count} more model requests are allowed within the reviewed scope.",
+            {count: Math.max(0,(limits?.calls??3)-(usage?.calls??1))},
           ),
           limits
             ? t(
@@ -271,8 +284,8 @@ export function setupRunUI(config: () => Record<string, unknown>) {
           .filter(Boolean)
           .join(" "),
       );
-      write("runActions", j(proposal.actions));
-      write("runTest", j(proposal.test));
+      write("runActions", j(proposal.stages?.map(({label,actions})=>({label,actions}))??proposal.actions));
+      write("runTest", j(proposal.stages?{checkpoints:proposal.stages.flatMap((s,i)=>s.test?[{stage:i+1,label:s.label,test:s.test}]:[]),final:proposal.test}:proposal.test));
       write("runScope", j(proposal.scope));
     }
     const events = snap?.events || [];

@@ -1,3 +1,4 @@
+import {makeTerrain} from "./terrain-render";
 import {locomotionIndices,moveClip} from "./character-animation";
 import { makeCamera2D, makeSprite2D, makeTiles2D } from "./render2d";
 import * as T from "three";
@@ -119,6 +120,7 @@ function style(m, o, model, changed) {
   if (!model) original.dispose();
 }
 export function makeNode(o, changed = () => {}) {
+  if(o.terrain)return makeTerrain(o.terrain);
   if (o.camera2d) return makeCamera2D(o.camera2d.height);
   if (o.tilemap2d) return makeTiles2D(o);
   if (o.sprite2d) return makeSprite2D(o, resource, changed);

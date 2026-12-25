@@ -1,3 +1,4 @@
+import {terrainEvidence} from "./world-terrain";
 import { observation, evaluateExtras, testDiagnostic } from "./playtest-observe";
 import { expandPlaces, worldCatalog } from "./semantic-catalog";
 import { z } from "zod";
@@ -97,6 +98,25 @@ export function previewPlaytest(scene, revision:number, raw, create) {
   if(!preview) return playtest(scene.rows(),test);
   if(preview.revision!==revision) throw Error("Scene changed. Read scene_query again.");
   if(scene.items.size>256) throw Error("Playtest preview supports up to 256 entities");
+  const stages="stages" in preview ? preview.stages.map(s=>({...s,actions:expandPlaces(s.actions)})):null;
+  if(stages){
+    const all=stages.flatMap(s=>s.actions), frames=t=>t.steps.reduce((n,s)=>n+s.frames,0);
+    if(all.length>25)throw Error("At most 25 expanded actions across preview stages");
+    if(frames(test)+stages.reduce((n,s)=>n+(s.test?frames(s.test):0),0)>240)throw Error("Maximum combined requested is 240 preview frames");
+    // External tools already authorize per-call candidate edits, including deletion.
+    // This tool never commits them and sends no model/provider requests. Do not silently skip failed assertions.
+    const scratch=create(),checks=[],edits=[];
+    function observe(spec,stage,regression){const report=playtest(scratch.rows(),spec);checks.push({stage,regression,report});return report;}
+    try {
+      for(const [index,s] of stages.entries()){
+        edits.push(...scratch.batch(s.actions));
+        if(scratch.rows().length>256)throw Error("Playtest preview supports up to 256 entities");
+        if(s.test){const report=observe(s.test,index+1,false);if(report.passed!==true || report.complete===false)return {...report,passed:false,revision,preview:true,edits,stages:checks};}
+      }
+      for(const [index,s] of stages.entries())if(s.test){const report=observe(s.test,index+1,true);if(report.passed!==true||report.complete===false)return {...report,passed:false,revision,preview:true,edits,stages:checks};}
+      return {...playtest(scratch.rows(),test),revision,preview:true,edits,stages:checks};
+    }finally{scratch.close();}
+  }
   const scratch=create();
   try {
     const {results}=batch(scratch,revision,preview);
@@ -113,10 +133,13 @@ export function editContext(
   collisions,
   playing,
   meta: any = {},
+  options: {compact?:boolean;ids?:number[]} = {},
 ) {
   const tokens = prompt.toLowerCase().match(/[\p{L}\p{N}_-]{2,}/gu) || [];
   const ids = new Set([...prompt.matchAll(/#(\d+)/g)].map((x) => Number(x[1])));
+  const focus = new Map((options.ids??[]).slice(0,32).map((id,n)=>[id,32-n]));
   const rank = (o) =>
+    (focus.has(o.id)?20000+focus.get(o.id)!*20:0) +
     (ids.has(o.id) ? 10000 : 0) +
     tokens
       .slice(0, 40)
@@ -124,21 +147,23 @@ export function editContext(
         (n, t) => n + (String(o.name).toLowerCase().includes(t) ? 50 : 0),
         0,
       ) +
-    (o.role && o.role !== "None" ? 5 : 0);
+    (o.role && o.role !== "None" ? 5 : 0) + (o.rpg ? 4 : 0);
   const ordered = rows
     .map((o) => [o, rank(o)])
     .sort((a, b) => b[1] - a[1] || a[0].id - b[0].id);
-  const idsForPage = ordered.slice(0, 20).map(([o]) => o.id);
+  const pageSize = options.compact ? 14 : 20;
+  const budget = options.compact ? 4200 : 8500;
+  const idsForPage = ordered.slice(0, pageSize).map(([o]) => o.id);
   const page = semanticPage(
       rows,
       meta.revision ?? 0,
-      { ids: idsForPage, limit: 20 },
+      { ids: idsForPage, limit: pageSize },
       meta,
     ),
     world = new Map(page.objects.map((o) => [o.id, o.world])),
     objects = [];
   let bytes = 0;
-  for (const [o] of ordered.slice(0, 20)) {
+  for (const [o] of ordered.slice(0, pageSize)) {
     const entry: any = { id: o.id, name: o.name, kind: o.kind, p: o.p };
     if (o.r.some(Boolean)) entry.r = o.r;
     if (o.s.some((n) => n !== 1)) entry.s = o.s;
@@ -159,6 +184,7 @@ export function editContext(
       "trigger",
     ])
       if (o[k]) entry[k] = o[k];
+    if(o.terrain)entry.terrain=terrainEvidence(o);
     if (o.tilemap2d)
       entry.tilemap2d = {
         rows: o.tilemap2d.cells.length,
@@ -172,25 +198,25 @@ export function editContext(
     }
     if (o.script) entry.scriptOmittedChars = o.script.length;
     const n = Buffer.byteLength(JSON.stringify(entry));
-    if (bytes + n > 8500) continue;
+    if (bytes + n > budget) continue;
     objects.push(entry);
     bytes += n;
   }
   return {
     ...meta,
     frame: FRAME,
-    worldKit:worldCatalog.map(({key,description,size})=>({key,description,size})),
+    worldKit:worldCatalog.map(({key,description,size,id})=> options.compact ? {key,id} : {key,description,size}),
     objects,
     totalObjects: rows.length,
     omittedObjects: rows.length - objects.length,
     assets: assets
-      .slice(0, 16)
+      .slice(0, options.compact?8:16)
       .map(({ id, type, name }) => ({
         id,
         type,
         name: String(name).slice(0, 80),
       })),
-    omittedAssets: Math.max(0, assets.length - 16),
+    omittedAssets: Math.max(0, assets.length - (options.compact?8:16)),
     collisions: collisions.slice(-8),
     playing,
   };

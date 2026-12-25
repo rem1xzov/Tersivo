@@ -38,7 +38,7 @@ type Choice = {
   patch: Record<string, unknown>;
 };
 export function availableComponents(o: any, rows: any[]): Choice[] {
-  if (!o) return [];
+  if (!o || o.terrain) return [];
   const c: Choice[] = [];
   const add = (
     id: string,

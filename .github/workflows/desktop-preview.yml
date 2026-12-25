@@ -226,7 +226,7 @@ jobs:
           node tools/verify-release.cjs "$version" "$current" release-assets
           python3 tools/package-plugins.py "release-assets/Tersivo-Plugins-$version.zip"
           # Release only the reviewed editable samples, from this same commit.
-          samples=( Keygate.tersivo BatteryVault.tersivo TwinBeacons.tersivo RailRunner.tersivo WindwardStation.tersivo WillowCrossing.tersivo MosslightPost.tersivo )
+          samples=( Keygate.tersivo BatteryVault.tersivo TwinBeacons.tersivo RailRunner.tersivo WindwardStation.tersivo WillowCrossing.tersivo MosslightPost.tersivo Bramblehaven.tersivo )
           for sample in "${samples[@]}"; do cp "samples/$sample" release-assets/; done
           assets=( RailRunner-Android-debug.apk "${samples[@]}" "Tersivo-Plugins-$version.zip" "Tersivo-$version-linux-x64.tar.gz" "Tersivo-$version-linux-x86_64.AppImage" "Tersivo-Setup-$version.exe" "Tersivo-Setup-$version.exe.blockmap" latest.yml )
           (cd release-assets; for f in "${assets[@]}"; do test -s "$f"; done; sha256sum -- "${assets[@]}" > SHA256SUMS)

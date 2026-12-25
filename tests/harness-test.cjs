@@ -113,6 +113,10 @@ async function main() {
     assert.equal(ctx.objects[0].scriptOmittedChars, 2000);
     assert(ctx.omittedObjects > 1900);
     assert(JSON.stringify(ctx).length < 20000);
+    const compact=editContext(large,"Move #1999",[],[],false,{}, {compact:true,ids:[1750,1760]});
+    assert.equal(compact.objects[0].id,1750);assert.equal(compact.objects[1].id,1760);assert(compact.objects.every(o=>!o.script));
+    assert(Buffer.byteLength(JSON.stringify(compact))<Buffer.byteLength(JSON.stringify(ctx))*.85);
+    console.log("Compact repair context bytes:",Buffer.byteLength(JSON.stringify(ctx)),"→",Buffer.byteLength(JSON.stringify(compact)));
     console.log(
       "PASS: fixed-step win, failed/unset expectations, isolation, bounds, world transforms, paging, revision guard, compact provider context",
     );

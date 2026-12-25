@@ -1,3 +1,4 @@
+import {checkScriptDraft} from "./script-check-client";
 import {playInputKeys} from "./character3d";
 import {createTurnActivity} from "./turn-activity";
 import {teamRoster,consultTeam,compactTeamScene,adviceRule} from "./team-work";
@@ -43,7 +44,7 @@ function getProfiles(){return profileStore??=createProfileStore(app.getPath("use
 function profileKey(url:string,id?:string){return id?getProfiles().readKey(url,id):vault(url);}
 
 import { pathToFileURL } from "node:url";
-import { initialize, Game } from "./simulation";
+import { initialize } from "./simulation";
 import { compile } from "./compile";
 import { exportGame } from "./export";
 import { connect } from "./connect";
@@ -109,17 +110,17 @@ const autonomous = createAutonomousAgent({
     return {scene, revision, rows:scene.rows(), next:scene.next, assets:scene.assets};
   },
   unchanged(base) { return base.scene===scene && base.revision===revision && !scene.backup && updates?.state.phase!=="installing"; },
-  context(rows,prompt) {
+  context(rows,prompt,options) {
     // No original scripts, textures, models, filesystem paths or asset bytes leave the app.
-    return editContext(rows,prompt,catalog(),[],false,{...focus.identity(),revision});
+    return editContext(rows,prompt,catalog(),[],false,{...focus.identity(),revision},options);
   },
   stage(base) { const staged=new Scene(core,base.rows,base.assets);staged.next=base.next;return staged; },
   test:playtest,
   async model(cfg,kind,input,signal,count) {
     const turn=autoTurn;
-    const notes=kind==="plan"?await advice(turn,signal,scene.rows()):[];
-    signal.throwIfAborted();turnLog.add(turn,kind==="plan"?'model_request':'repair_request');
-    return requestPlan(cfg,kind,notes.length?{...input,teamNotes:notes}:input,signal,count,profileKey,undefined,cfg.history);
+    const notes=kind==="plan"&&!input.rejectedPlan?await advice(turn,signal,scene.rows()):[];
+    signal.throwIfAborted();turnLog.add(turn,kind==="plan"&&!input.rejectedPlan?'model_request':'repair_request');
+    return requestPlan(cfg,kind,notes.length?{...input,teamNotes:notes}:input,signal,count,profileKey,undefined,kind==="plan"&&!input.rejectedPlan?cfg.history:[]);
   },
   observe(phase,state) { if(!autoTurn)return;
     if(phase==="planning")turnLog.add(autoTurn,'scene_read');
@@ -438,20 +439,8 @@ async function editorCall(event, op, a) {
       return result;
     }
     if (op === "validateScript") {
-      const rows=scene.rows().map(o=>({...o,script:""})),row=rows.find(o=>o.id===a.id);
-      if (!row) throw Error("Select an object");
-      if (!a.script) return { ok: true };
-      if (typeof a.script!=="string"||a.script.length>8000)throw Error("Script limit is 8000 characters");
-      row.script = a.script;
-      // Validate on an isolated copy with real player and target IDs, running only
-      // the proposed script. A script may refer to other entities by ID.
-      const trial = new Game(rows, compile(rows));
-      try {
-        trial.step(0.016);
-      } finally {
-        trial.close();
-      }
-      return { ok: true };
+      if(scene.backup)throw Error("Stop playback first");
+      return await checkScriptDraft(scene.rows(),a.id,a.script);
     }
     if (op === "connect"){
       const connection = await connect(

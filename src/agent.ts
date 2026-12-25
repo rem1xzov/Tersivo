@@ -1,7 +1,7 @@
 import {gameGuide,scriptGuide} from "./game-agent-guide";
 import { adviceRule } from "./team-work";
 import { historyRule } from "./chat-memory";
-import { expandPlaces, placeAction, worldGuide, checkSemanticProxies } from "./semantic-catalog";
+import { expandPlaces, placeAction, worldAction, worldGuide, checkSemanticProxies } from "./semantic-catalog";
 import { designer, generate } from "./generator";
 import { props } from "./props";
 import { vault } from "./vault";
@@ -11,6 +11,7 @@ const tr = { ...props, p: v, r: v, s: v };
 const id = z.number().int().positive();
 const action = z.discriminatedUnion("op", [
   placeAction,
+  worldAction,
   z.object({
     op: z.literal("create"),
     kind: z.enum([

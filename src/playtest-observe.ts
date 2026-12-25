@@ -42,6 +42,9 @@ export function observation(game: any, s: any) {
             hp: r.hp,
             maxHp: r.maxHp,
             defeatedCount: r.defeatedCount,
+            ...(Array.isArray(r.completedQuests)?{completedQuests:r.completedQuests.filter(word).slice(0,16),completedQuestCount:r.completedQuestCount}:{}),
+            ...(r.dialogue?{dialogue:{id:r.dialogue.id,index:r.dialogue.index,total:r.dialogue.total}}:{}),
+            ...(Array.isArray(r.npc)?{npc:r.npc.slice(0,8).map(n=>({id:n.id,mode:n.mode,p:vector(n.p),reachable:n.reachable})),npcTotal:r.npc.length}:{}),
             inventory: Object.fromEntries(
               Object.entries(r.inventory || {})
                 .filter(([k, v]) => word(k) && Number.isFinite(v))
@@ -86,6 +89,8 @@ export function evaluateExtras(
   if (expect?.defeatedAtLeast !== undefined)
     checks.defeatedAtLeast = !!r && r.defeatedCount >= expect.defeatedAtLeast;
   if (expect?.event) checks.event = seen.has(expect.event);
+  if(expect?.completedQuest)checks.completedQuest=Boolean(r?.completedQuests?.includes(expect.completedQuest));
+  if(expect?.dialogue)checks.dialogue=Boolean(r?.dialogue&&r.dialogue.id===expect.dialogue.id&&r.dialogue.index===expect.dialogue.index);
   if (expect?.objectAt) {
     const q = expect.objectAt,
       matches = game.rows.filter(

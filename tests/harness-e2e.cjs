@@ -12,6 +12,11 @@ module.exports = async function (page, tool) {
   assert.equal(staged.preview,true);assert.equal(staged.passed,true,JSON.stringify(staged));assert.equal(staged.edits.length,1);
   assert.deepEqual((await tool("state")).objects,snapshot.objects);assert.equal((await tool("scene_query",{limit:1})).revision,q.revision);
   await assert.rejects(()=>tool("playtest",{preview:{...candidate,revision:q.revision+1},steps:[{keys:[],frames:1}]}),/Scene changed/);
+  const stages=[{label:"Marker",actions:candidate.actions,test:{steps:[{keys:[],frames:1}],expect:{objectAt:{name:"provisional-marker",p:[2,.5,0],tolerance:.01}}}},{label:"End",actions:[{op:"create",kind:"Sphere",name:"end-marker",p:[3,.5,0]}]}], final={steps:[{keys:[],frames:1}],expect:{objectAt:{name:"end-marker",p:[3,.5,0],tolerance:.01}}};
+  const multi=await tool("playtest",{preview:{revision:q.revision,stages},...final});assert.equal(multi.passed,true,JSON.stringify(multi));assert.equal(multi.stages.length,2);assert.equal(multi.stages[1].regression,true);
+  const impossible=structuredClone(stages);impossible[0].test.expect.objectAt.p=[5,.5,0];
+  const failed=await tool("playtest",{preview:{revision:q.revision,stages:impossible},...final});assert.equal(failed.passed,false);assert.equal(failed.edits.length,1);
+  assert.deepEqual((await tool("state")).objects,snapshot.objects);
   const created = await tool("apply_batch", {
     revision: q.revision,
     actions: [
@@ -51,6 +56,8 @@ module.exports = async function (page, tool) {
   await require("./deleted-objects.cjs").editorCheck(ipc, tool);
   await require("./auto-editor-e2e.cjs")(ipc, tool);
   await require("./script-run-e2e.cjs")(ipc);
+  await require("./staged-run-e2e.cjs")(ipc);
+  await require("./world-staged-e2e.cjs")((op,a)=>op==="playtest"?tool(op,a):ipc(op,a));
   await require("./team-editor-e2e.cjs")(ipc, tool);
   for (const optIn of [false, true]) {
     const requests = [];
@@ -97,6 +104,7 @@ module.exports = async function (page, tool) {
       server.close();
     }
   }
+  await require("./world-mcp-e2e.cjs")(tool);
   console.log(
     "PASS: live MCP batch/undo, stale+invalid rollback, preflight, one opt-in provider retry",
   );

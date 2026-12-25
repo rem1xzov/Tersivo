@@ -11,6 +11,9 @@ registerRussian({
   "Not available": "Недоступно",
   "No objective": "Нет задания",
   "Return to game": "Вернуться в игру",
+  Dialogue: "Диалог",
+  "Next line": "Далее",
+  "Close dialogue": "Закрыть диалог",
 });
 /* Self-contained styles: the HTML export runs as one file with no network. */
 const css = `
@@ -33,6 +36,10 @@ body:has(>.game-widgets:not([hidden]))>#hud{top:auto;bottom:3.75rem;max-width:48
 body:has(>.game-widgets[data-menu=true]:not([hidden]))>#campaign-tools,
 body:has(>.game-widgets[data-menu=true]:not([hidden]))>#hud{visibility:hidden}
 body:has(>.game-widgets:not([hidden]))>#campaign-tools{right:50%;transform:translateX(50%)}
+.gw-dialogue{position:absolute;bottom:15px;left:50%;transform:translateX(-50%);width:min(90%,560px);max-height:58%;overflow:auto;box-sizing:border-box;padding:14px 15px;border:1px solid #53635b;border-radius:12px;background:#172223f5;pointer-events:auto;box-shadow:0 10px 24px #0005;text-align:start}
+#port:has(.gw-dialogue:not([hidden])) #hud,body:has(>.game-widgets:not([hidden]) .gw-dialogue:not([hidden]))>#hud{visibility:hidden!important}
+.gw-dialogue[hidden]{display:none!important}.gw-dialogue-speaker{font:650 13px/1.4 system-ui;color:#b5edce}.gw-dialogue-text{margin:8px 0 12px;font:500 clamp(13px,1.8vw,16px)/1.45 system-ui;overflow-wrap:anywhere;white-space:pre-wrap}.gw-dialogue footer{display:flex;justify-content:space-between;align-items:center;color:#c4cfc8;font-size:12px}.gw-dialogue-next{padding:7px 12px;border:1px solid #597467;border-radius:7px;font:inherit}
+@media(pointer:coarse){body>.game-widgets .gw-dialogue{bottom:max(116px,30dvh);max-height:50%;width:min(86%,460px)}}
 @media(pointer:coarse){body>.game-widgets:not([data-menu=true]) .gw-group[data-anchor^=bottom]{bottom:max(116px,30dvh)}body>.game-widgets button{min-height:44px}body:has(>.game-widgets:not([hidden]))>#hud{bottom:65px;font-size:11px}}
 `;
 const defaults = {
@@ -58,6 +65,10 @@ export function mountGameUI(
   layer.className = "game-widgets";
   layer.hidden = true;
   host.append(layer);
+  const dialogue=document.createElement("article");dialogue.className="gw-dialogue";dialogue.hidden=true;dialogue.setAttribute("role","region");
+  const speaker=document.createElement("div"),words=document.createElement("p"),foot=document.createElement("footer"),page=document.createElement("span"),next=document.createElement("button");
+  speaker.className="gw-dialogue-speaker";words.className="gw-dialogue-text";words.setAttribute("aria-live","polite");next.className="gw-dialogue-next";next.type="button";
+  next.onclick=()=>onCommand({dialogue:true});foot.append(page,next);dialogue.append(speaker,words,foot);
   let signature = "",
     current: GameWidget[] = [],
     nodeById = new Map<string, HTMLElement>(),
@@ -71,7 +82,8 @@ export function mountGameUI(
     show: boolean,
     menu = false,
   ) {
-    layer.hidden = !show || !layout.length;
+    const line=!menu&&!status?.result?status?.rpg?.dialogue:null;
+    layer.hidden = !show || (!layout.length&&!line);
     if (layer.hidden) {
       signature = "";
       return;
@@ -130,6 +142,7 @@ export function mountGameUI(
         }
         if (group.childElementCount) layer.append(group);
       }
+      layer.append(dialogue);
       if (changedMenu) {
         if (menu)
           layer
@@ -137,6 +150,11 @@ export function mountGameUI(
             ?.focus({ preventScroll: true });
         else nodeById.get(priorFocus || "")?.focus({ preventScroll: true });
       }
+    }
+    dialogue.hidden=!line;
+    if(line){
+      dialogue.setAttribute("aria-label",t("Dialogue"));val(speaker,String(line.speaker||""));val(words,String(line.text||""));val(page,`${line.index+1} / ${line.total}`);
+      val(next,t(line.index+1>=line.total?"Close dialogue":"Next line"));
     }
     const data = status?.rpg;
     for (const w of current) {

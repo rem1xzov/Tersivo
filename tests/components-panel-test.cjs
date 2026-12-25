@@ -176,6 +176,23 @@ async function run() {
     await page.click('#rpg-behavior [type="button"]');
     await hidden("#rpg-behavior");
     assert(!row(2).rpg);
+    await add("rpg-npc");
+    await visible("#rpg-behavior form");
+    await el('#rpg-behavior [name="speed"]').fill("1.5");
+    await el('#rpg-behavior [name="patrol"]').fill("0, 0\n2, 1");
+    await el('#rpg-behavior [name="dialogue"]').fill("Hello.\nGo to the lighthouse.");
+    await page.click('#rpg-behavior [type="submit"]');
+    await until(()=>row(2).rpg?.dialogue?.length===2&&row(2).rpg?.patrol?.length===2);
+    assert.deepEqual(row(2).rpg.patrol,[[0,0],[2,1]]);
+    await page.click('#rpg-behavior [type="button"]');await hidden("#rpg-behavior");
+    await add("rpg-quest");await visible("#rpg-behavior form");
+    await el('#rpg-behavior [name="chainId"]').fill("market");
+    await el('#rpg-behavior [name="rewardKey"]').fill("Seal");
+    await el('#rpg-behavior [name="rewardQuantity"]').fill("2");
+    await page.click('#rpg-behavior [type="submit"]');
+    await until(()=>row(2).rpg?.chain?.id==="market");
+    assert.deepEqual(row(2).rpg.chain,{id:"market",reward:{key:"Seal",amount:2}});
+    await page.click('#rpg-behavior [type="button"]');await hidden("#rpg-behavior");
     const take = process.env.TERSIVO_INSPECTOR_SHOTS;
     if (take) {
       fs.mkdirSync(take, { recursive: true });
