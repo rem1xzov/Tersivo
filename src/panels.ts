@@ -321,8 +321,8 @@ const refreshTask = () => {
       ? "Describe a collection game"
       : "Describe an edit or ask a question",
   );
-  $("repairOnce").parentElement.hidden=scoped;
-  $("composerMore").hidden=scoped||auto;
+  $("repairOnce").parentElement.hidden=scoped||auto;
+  $("composerMore").hidden=scoped;
   $("sharing").textContent = t(
     scoped ? "Shares prompt, object and nearby scene metadata" : auto ? "Shares prompt + scene metadata" : design ? "Shares prompt" : "Shares scene + prompt",
   );

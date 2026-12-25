@@ -1,5 +1,7 @@
 import { registerRussian, t } from "./i18n";
 registerRussian({
+  "WASD · Shift to run · Drag or arrows to look · V to switch view":"WASD · Shift: бег · Обзор: перетаскивание или стрелки · V: вид",
+  "Run":"Бег","Switch view":"Сменить вид","Interact":"Взаимодействовать",
   "Touch controls": "Сенсорное управление",
   "Move left": "Влево",
   "Move right": "Вправо",
@@ -22,6 +24,7 @@ export function bindTouch(
  #touch-pad{position:fixed;inset:auto max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));z-index:3;display:flex;align-items:end;justify-content:space-between;pointer-events:none;user-select:none;-webkit-user-select:none}
  #touch-pad button{pointer-events:auto;touch-action:none;min-width:48px;min-height:48px;border:1px solid #bfd4dc88;border-radius:14px;color:#f0fff9;background:#152733d9;font:600 19px system-ui;line-height:1;box-sizing:border-box}
  #touch-pad button[data-down]{background:#86d3b2;color:#123629}
+ #touch-pad[hidden],#touch-pad button[hidden]{display:none} #touch-actions{max-width:48vw;flex-wrap:wrap;justify-content:end}
  #touch-arrows{display:grid;grid-template-columns:repeat(3,clamp(48px,8vmin,64px));grid-template-areas:". w ." "a s d";gap:3px}
  #touch-arrows button[data-code="KeyA"]{grid-area:a}#touch-arrows button[data-code="KeyD"]{grid-area:d}
  #touch-arrows button[data-code="KeyW"]{grid-area:w}#touch-arrows button[data-code="KeyS"]{grid-area:s}
@@ -41,6 +44,17 @@ export function bindTouch(
   actions.id = "touch-actions";
   pad.append(arrows, actions);
   document.body.append(pad);
+  // A tap's down and up can both occur between two frames. Latch actions so
+  // a quick tap survives until the sim sees it; never latch a cancelled touch.
+  const pending=new Set<string>(), oneShot=new Set(["Space","KeyV","KeyE"]);
+  function step(apply:()=>void){
+    const target=keys();
+    if(!target){pending.clear();apply();return;}
+    const added=[...pending].filter(code=>!target.has(code));
+    pending.clear();
+    for(const code of added)target.add(code);
+    try{apply();}finally{for(const code of added)target.delete(code);}
+  }
   const held = new Map<number, { code: string; button: HTMLButtonElement }>();
   const release = (pointer: number) => {
     const x = held.get(pointer);
@@ -52,6 +66,7 @@ export function bindTouch(
     }
   };
   const reset = () => {
+    pending.clear();
     for (const id of [...held.keys()]) release(id);
   };
   const controls = [
@@ -60,6 +75,7 @@ export function bindTouch(
     ["KeyW", "Move forward", "▲"],
     ["KeyS", "Move back", "▼"],
     ["Space", "Jump", t("Jump")],
+    ["ShiftLeft","Run","⇧"], ["KeyV","Switch view","◉"],["KeyE","Interact","E"],
   ];
   for (const [code, label, text] of controls) {
     const b = document.createElement("button");
@@ -67,7 +83,7 @@ export function bindTouch(
     b.dataset.code = code;
     b.setAttribute("aria-label", t(label));
     b.textContent = text;
-    (code === "Space" ? actions : arrows).append(b);
+    (["Space","ShiftLeft","KeyV","KeyE"].includes(code) ? actions : arrows).append(b);
     b.addEventListener("pointerdown", (e) => {
       if (!keys() || e.button !== 0) return;
       e.preventDefault();
@@ -75,10 +91,14 @@ export function bindTouch(
       held.set(e.pointerId, { code, button: b });
       b.setPointerCapture(e.pointerId);
       b.dataset.down = "";
+      if(oneShot.has(code))pending.add(code);
       keys()?.add(code);
     });
     for (const name of ["pointerup", "pointercancel", "lostpointercapture"])
-      b.addEventListener(name, (e: PointerEvent) => release(e.pointerId));
+      b.addEventListener(name, (e: PointerEvent) => {
+        if(name!=="pointerup" && held.has(e.pointerId))pending.delete(code);
+        release(e.pointerId);
+      });
     b.oncontextmenu = (e) => e.preventDefault();
   }
   const r = document.createElement("button");
@@ -95,13 +115,14 @@ export function bindTouch(
   document.addEventListener("visibilitychange", reset);
   let state = "";
   return {
-    reset,
-    sync(planar: boolean, show: boolean) {
-      const next = planar + ":" + show;
+    step, reset,
+    sync(planar: boolean, show: boolean, character=false, rpg=false) {
+      const next = [planar,show,character,rpg].join(":");
       if (state === next) return;
       state = next;
       reset();
       pad.hidden = !show;
+      for(const code of ["ShiftLeft","KeyV","KeyE"]) actions.querySelector<HTMLButtonElement>('[data-code="'+code+'"]')!.hidden=code==="KeyE"?!rpg:!character;
       arrows.classList.toggle("planar", planar);
       for (const code of ["KeyW", "KeyS"])
         arrows.querySelector<HTMLButtonElement>(

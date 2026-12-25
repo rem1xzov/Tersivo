@@ -1,3 +1,4 @@
+import {playInputKeys} from "./character3d";
 import { collabDocs,collabShapes } from "./external-team";
 import { projectDocs, projectTools } from "./project-mcp-schema";
 import { props } from "./props";
@@ -83,7 +84,7 @@ for (const [op, inputSchema] of Object.entries({
   state: {},
   errors: {},
   input: {
-    keys: z.array(z.enum(["KeyW", "KeyS", "KeyD", "KeyA", "Space"])).max(5),
+    keys: z.array(z.enum(playInputKeys)).max(playInputKeys.length),
   },
   assets: {includeCatalog:z.boolean().optional()},
   collisions: {},

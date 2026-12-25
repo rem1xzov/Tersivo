@@ -7,6 +7,11 @@ module.exports = async function (page, tool) {
   const q = await tool("scene_query", { limit: 3 });
   assert.equal(q.revision, snapshot.revision);
   assert(q.objects.length <= 3);
+  const candidate={revision:q.revision,actions:[{op:"create",kind:"Group",name:"provisional-marker",script:"self.p[0]=2;"}]};
+  const staged=await tool("playtest",{preview:candidate,steps:[{keys:[],frames:1}],expect:{objectAt:{name:"provisional-marker",p:[2,.5,0],tolerance:.01}}});
+  assert.equal(staged.preview,true);assert.equal(staged.passed,true,JSON.stringify(staged));assert.equal(staged.edits.length,1);
+  assert.deepEqual((await tool("state")).objects,snapshot.objects);assert.equal((await tool("scene_query",{limit:1})).revision,q.revision);
+  await assert.rejects(()=>tool("playtest",{preview:{...candidate,revision:q.revision+1},steps:[{keys:[],frames:1}]}),/Scene changed/);
   const created = await tool("apply_batch", {
     revision: q.revision,
     actions: [
@@ -45,6 +50,7 @@ module.exports = async function (page, tool) {
   await require("./chat-editor-e2e.cjs")(ipc, tool);
   await require("./deleted-objects.cjs").editorCheck(ipc, tool);
   await require("./auto-editor-e2e.cjs")(ipc, tool);
+  await require("./script-run-e2e.cjs")(ipc);
   await require("./team-editor-e2e.cjs")(ipc, tool);
   for (const optIn of [false, true]) {
     const requests = [];

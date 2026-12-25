@@ -1,3 +1,4 @@
+import {hasExtraGoal} from "./playtest-spec";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { editAction, playtestShape } from "./harness-schema";
@@ -6,9 +7,8 @@ const stepAside = () => new Promise<void>((r) => setImmediate(r));
 const action = editAction.refine(
   (a) =>
     a.op !== "delete" &&
-    !Object.hasOwn(a, "script") &&
     (a.op !== "set" || Object.keys(a).length > 2),
-  "Only declarative create/set edits are allowed.",
+  "Only create/set edits are allowed.",
 );
 const fields = {
   message: z.string().trim().min(1).max(900),
@@ -28,7 +28,7 @@ const testSpec = z
         t.expect?.result === "lose" ||
         (t.expect?.minScore ?? 0) > 0 ||
         t.expect?.flag ||
-        t.expect?.meter
+        t.expect?.meter || hasExtraGoal(t.expect)
       ),
     "Test needs an observable gameplay goal.",
   );
@@ -67,8 +67,17 @@ function scopeFor(actions, starting) {
     deleteIds: [],
   };
 }
-function allowedRepair(actions, scope, origin, created) {
+const hasScript = (a:any) => Object.hasOwn(a,"script");
+function scriptPermission(actions:any[],enabled:boolean) {
+  if(!enabled && actions.some(hasScript))
+    throw Error("Enable sandboxed scripts for this run before requesting code.");
+  if(actions.reduce((n,a)=>n+(a.script?.length??0),0)>8000) throw Error("Script edit budget exceeded.");
+}
+function allowedRepair(actions, scope, origin, created, scriptIds) {
   for (const a of actions) {
+    // A repair may revise only an originally proposed script slot, not introduce more code.
+    if(hasScript(a) && (a.op!=="set" || !scriptIds.has(a.id)))
+      throw Error("Repair would write a script outside the approved script scope.");
     if (a.op === "create") {
       if (!scope.createKinds.includes(a.kind))
         throw Error("Repair would create a kind outside the approved scope.");
@@ -106,7 +115,7 @@ export const idleAgentStatus = () => ({
 const active = (p) =>
   ["planning", "review", "applying", "testing", "repairing"].includes(p);
 // All OS/scene boundaries are injected; the only mutable object the model can access before
-// commit is a disposable engine scene. No model output controls a URL, script, path or test runner.
+// commit is a disposable engine scene. No model output controls a URL, path or test runner; reviewed script bodies use only the game VM.
 export function createAutonomousAgent(io) {
   let current = null,
     state: any = idleAgentStatus();
@@ -158,7 +167,7 @@ export function createAutonomousAgent(io) {
   async function plan(r) {
     try {
       const data = await model(r, "plan", {
-        request: r.cfg.prompt,
+        request: r.cfg.prompt, scriptAuthoring:r.scriptAuthoring,
         scene: io.context(r.base.rows, r.cfg.prompt),
       });
       if (Array.isArray(data?.actions) && data.actions.length === 0)
@@ -168,6 +177,7 @@ export function createAutonomousAgent(io) {
         );
       const p = initial.parse(data),
         scope = scopeFor(p.actions, r.origin);
+      scriptPermission(p.actions,r.scriptAuthoring);
       let probe;
       try {
         probe = io.stage(r.base);
@@ -179,7 +189,7 @@ export function createAutonomousAgent(io) {
       }
       fence(r);
       state.proposal = { ...p, scope };
-      if(r.autoApply){
+      if(r.autoApply && !p.actions.some(hasScript)){
         fence(r);
         note(r,"applying","Auto enabled: running validated edits and their fixed test on a disposable scene.");
         await execute(r);
@@ -209,7 +219,9 @@ export function createAutonomousAgent(io) {
       const proposal = state.proposal,
         approved = proposal.scope,
         all = [],
-        created = new Set<number>();
+        created = new Set<number>(),
+        scriptIds = new Set<number>(),
+        authored = new Map<number,string>();
       let next = proposal.actions;
       for (let attempt = 1; attempt <= LIMITS.calls; attempt++) {
         fence(r);
@@ -227,9 +239,16 @@ export function createAutonomousAgent(io) {
         };
         state.history.push(entry);
         try {
-          if (attempt > 1) allowedRepair(next, approved, r.origin, created);
+          scriptPermission(next,r.scriptAuthoring);
+          if (attempt > 1) allowedRepair(next, approved, r.origin, created, scriptIds);
           const ids = stage.batch(next);
-          for (const x of ids) if (x.op === "create") created.add(x.id);
+          ids.forEach((x,i)=>{
+            if(x.op==="create")created.add(x.id);
+            if(hasScript(next[i])){
+              if(attempt===1)scriptIds.add(x.id);
+              authored.set(x.id,next[i].script);
+            }
+          });
           all.push(...next);
           entry.outcome = "staged";
           note(
@@ -260,7 +279,9 @@ export function createAutonomousAgent(io) {
             );
             return;
           }
-          entry.diagnostic = "One or more approved playtest assertions failed.";
+          entry.diagnostic = report.complete===false
+            ? "Simulation did not complete. Inspect the classified diagnostic."
+            : "One or more approved playtest assertions failed.";
         } catch (e) {
           if (!active(state.phase) || current !== r) throw e;
           fence(r);
@@ -277,7 +298,8 @@ export function createAutonomousAgent(io) {
         let diagnostic = entry.diagnostic;
         for (;;) {
           const value = await model(r, "repair", {
-            request: r.cfg.prompt,
+            request: r.cfg.prompt, scriptAuthoring:r.scriptAuthoring,
+            ...(authored.size ? {authoredScripts:[...authored].slice(0,8).map(([id,body])=>({id,body:body.slice(0,600),omittedChars:Math.max(0,body.length-600)}))} : {}),
             scene: io.context(stage.rows(), r.cfg.prompt),
             scope: approved,
             test: proposal.test,
@@ -314,6 +336,7 @@ export function createAutonomousAgent(io) {
         r = {
           id: randomUUID(),
           autoApply:raw.autoApply===true,
+          scriptAuthoring:raw.scriptAuthoring===true,
           base,
           cfg,
           origin: new Set(base.rows.map((o) => o.id)),

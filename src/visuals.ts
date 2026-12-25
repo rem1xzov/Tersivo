@@ -1,3 +1,4 @@
+import {locomotionIndices,moveClip} from "./character-animation";
 import { makeCamera2D, makeSprite2D, makeTiles2D } from "./render2d";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -152,7 +153,9 @@ export function makeNode(o, changed = () => {}) {
         if (clip && cfg?.clip !== -1) {
           const mixer=new T.AnimationMixer(obj);
           mixer.clipAction(clip).play();
-          n.userData.animation={mixer,root:obj,speed:cfg?.speed ?? 1,last:-1};
+          const base=source.animations.indexOf(clip);
+          n.userData.animation={mixer,root:obj,speed:cfg?.speed ?? 1,last:-1,base,current:base,clips:source.animations,
+            motionIndices:o.character3d?locomotionIndices(source.animations,o.character3d.clips,base):null};
         }
         n.add(obj);
         n.userData.loaded = true;
@@ -174,7 +177,7 @@ export function makeNode(o, changed = () => {}) {
 }
 
 // Play-time, not wall-clock: editor stop, restart and export all sample the same pose.
-export function stepModel(node, time:number) {
+export function stepModel(node, time:number, motion?: "idle"|"walk"|"run"|"jump") {
   const a=node.userData.animation;
-  if(a && a.last!==time) {a.mixer.setTime(Math.max(0,time)*a.speed); a.last=time;}
+  if(a) moveClip(a,time,motion);
 }

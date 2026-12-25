@@ -20,3 +20,13 @@ This is user-mediated collaboration, **not** an embedded Codex, Claude Code or O
 Up to four bridge sessions, 350 characters per suggestion (a second submission replaces the first), ten minutes, one project/scene/revision. Sessions and replies live in memory only. While collecting advice, MCP mutations and file actions are paused. The editor displays *actual* received notes with client-reported names; registration alone is not evidence that a collaborator answered. Choose the replies you want, add them to the chat draft, edit it and send it yourself to the selected model/team. Imported replies then follow the normal local chat history rules and provider data flow. No auto-started CLI, billing proxy, user account, cloud relay, or access to a client's provider key. A third-party MCP-compatible aggregator can contribute via the same two tools; its own authentication, permission to read the scene and data handling remain your responsibility. Without your invitation, `team_brief`/ `team_contribute` disclose nothing and change nothing. Outside an invitation/team, existing trusted MCP editing tools still work as before.
 
 Do not paste credentials into invitations or recommendations. The editor blocks obvious credentials in a brief and silently withholds unsafe notes, including common credential formats and exact matches for up to 64 recently saved/used keys in this running process. No additional keyring reads, plaintext key cache or persistent fingerprints are used by the guard. An arbitrary secret it has never seen (including an unused profile after restart) cannot always be recognized. Review the text before sharing.
+
+### Preview and verify a single-scene candidate (0.0.11)
+
+Use the existing MCP `playtest` tool with optional **preview** to validate your edits *before* applying them. Example after observing revision 7:
+
+```json
+{"preview":{"revision":7,"actions":[{"op":"create","kind":"Group","name":"Lamp","script":"if (keys.includes('KeyE')) self.p[0] = 4;"}]},"steps":[{"keys":[],"frames":1},{"keys":["KeyE"],"frames":1}],"expect":{"objectAt":{"name":"Lamp","p":[4,0.5,0],"tolerance":0.01}}}
+```
+
+This stages the batch and runs fixed-step gameplay on scratch state; it does not change Edit, save, revision or Undo. IDs in `edits` are provisional. Amend the candidate using the measured result, keep the same test and start each preview from the original revision. Commit the complete verified batch separately via `apply_batch` only if desired. A stale revision must be re-read; a `complete:false` result is not a successful playtest. HUD edits use project proposals. See the [sandboxed authoring and RPG check guide](docs/autonomous-agent.md).

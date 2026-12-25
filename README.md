@@ -1,6 +1,6 @@
 <img src="assets/logo.svg" width="72" alt="Tersivo logo">
 
-# Tersivo 0.0.10
+# Tersivo 0.0.11
 
 *Build worlds. Bring your own AI.*
 
@@ -12,13 +12,13 @@ A local Windows and Linux scene editor for people and text agents. The TypeScrip
 
 ## Get started
 
-**New in 0.0.10:** redesigned editor and agent chat, real operation timeline and Stop, exact deleted-object recovery, optional Auto apply for validated scene edits, local model profiles and an opt-in team of model advisors. Open [Willow Crossing](samples/WillowCrossing.tersivo) for the actual authored scene; see [world kit](docs/world-kit.md). Save your project to keep its chats through restarts.
+**New in 0.0.11:** build playable RPG encounters, inventory and health, interactive quests, sandboxed game scripts, first/third-person controllers, compound colliders, animation blends and an editable game HUD with menus. The built-in agent can opt into reviewed scripts, test a fixed input sequence, repair a failed check and commit one undoable change. Try the editable, authored [Mosslight Post](samples/MosslightPost.tersivo) game with no model or network. [RPG and scripting](docs/gameplay-rpg.md) · [3D character](docs/character-3d.md) · [Game interface](docs/game-interface.md) · [Mosslight walkthrough](docs/mosslight-post.md). Previous chat, model profiles, team, Auto and MCP features remain available.
 
-[Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.10) · [Linux setup](docs/linux.md) · [Release notes](docs/release-notes.md).
+[Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.11) · [Linux setup](docs/linux.md) · [Release notes](docs/release-notes.md).
 
 **Find your way around.** Select an object in **Hierarchy** or the viewport. The **Inspector** shows its basic properties and the components it already uses. Choose **Add Component** to attach/configure optional behavior: a fresh cube does not need a door or trigger editor. Open the editor's **Settings** from the toolbar (or press **Ctrl+,**) to switch English/Русский or check for updates. Model/provider settings are separate. Keyboard focus stays visible without a glowing ring on ordinary mouse clicks.
 
-**Object and project tasks:** select an object and ask your model for a change limited to that object and new children. For example, select a cube named Window, choose the selected-object task and ask for red curtains. Inspect the proposed geometry and apply it; the agent doesn't need a screenshot. For multi-level edits choose the project task and review the proposed levels, links and changes before applying. Try the editable [Windward Station](samples/WindwardStation.tersivo) for the new model kit and effects, or the [RailRunner Android demo](https://github.com/rem1xzov/Tersivo/releases/download/v0.0.10/RailRunner-Android-debug.apk) to play a game on a phone. The demo APK is a game, not a mobile editor.
+**Object and project tasks:** select an object and ask your model for a change limited to that object and new children. For example, select a cube named Window, choose the selected-object task and ask for red curtains. Inspect the proposed geometry and apply it; the agent doesn't need a screenshot. For multi-level edits choose the project task and review the proposed levels, links and changes before applying. Try the editable [Windward Station](samples/WindwardStation.tersivo) for the new model kit and effects, or the [RailRunner Android demo](https://github.com/rem1xzov/Tersivo/releases/download/v0.0.11/RailRunner-Android-debug.apk) to play a game on a phone. The demo APK is a game, not a mobile editor.
 
 [Selected object & spatial JSON](docs/spatial-harness.md) · [Project agent](docs/project-agent.md) · [Field Kit](docs/STUDIO-KIT.md) · [Android SDK setup](docs/android-games.md).
 
@@ -32,7 +32,7 @@ Open [BatteryVault.tersivo](samples/BatteryVault.tersivo) for a timed level: col
 
 Download the installer from [Releases](https://github.com/rem1xzov/Tersivo/releases). The installer is unsigned. Windows may warn about the unknown publisher. The editor checks this repository for stable updates. On Windows, **Update and restart** downloads, verifies, installs and relaunches in one click on a saved, stopped project. If you resume work, installation waits for a new confirmation. Linux shows the new version and opens the official release for manual installation. Offline editing does not require an account.
 
-New starts a floor, cube, camera and directional light. Select an entity in Hierarchy, edit XYZ fields and press Enter. Drag in the viewport to orbit, right drag to pan and scroll to zoom. Save writes one JSON .tersivo project, including its levels, prefabs and embedded assets. Open loads it. Keep a backup before saving older projects in this version. Save before closing the window. Play uses the last scene camera and rotates cubes. Stop restores edit transforms.
+New starts a floor, cube, camera and directional light. Select an entity in Hierarchy, edit XYZ fields and press Enter. Drag in the viewport to orbit, right drag to pan and scroll to zoom. Save writes one JSON .tersivo project, including its levels, prefabs and embedded assets. Open loads it. Keep a backup before saving older projects in this version. Save before closing the window. Play uses the last scene camera or an opted-in character controller. Legacy nonphysical cubes retain preview rotation. Stop restores edit transforms and all run-local changes.
 
 Select a mesh in the viewport. W, E and R switch between translation, rotation and scaling. F focuses the selection. Delete removes an object. Ctrl+Z and Ctrl+Y navigate up to 40 edits. Ctrl+S saves.
 
@@ -50,7 +50,7 @@ self.p[1] = 0.65 + amplitude * Math.sin(time * 3)
 self.r[1] += 60 * dt
 ```
 
-The mutable XYZ arrays are self.p, self.r and self.s. dt and time are in seconds. keys contains the active keyboard codes. Sucrase strips types without static type checking. QuickJS runs scripts in a separate WASM context with a memory limit and interrupt timer. No imports, filesystem or networking APIs. Up to 32 scripts, 8,000 characters each. Use trusted projects and review generated scripts.
+The mutable XYZ arrays are self.p, self.r and self.s. dt and time are in seconds. keys contains the active keyboard codes. Sucrase strips types without static type checking. QuickJS runs scripts in a separate WASM context with a memory limit and interrupt timer. No imports, filesystem or networking APIs. Up to 32 scripts, 8,000 characters each. The bounded `game` API exposes health, inventory, events, spawn/removal and outcome operations. Runtime data is level-local. Use trusted projects and review generated scripts. See [RPG and script API](docs/gameplay-rpg.md).
 
 Stop playback and select Export. Android project writes an offline WebView game project; Android debug APK additionally requires JDK 17+ and Android SDK Platform 35 / Build Tools 35.0.0 on the exporting desktop. The debug package uses a temporary development key; use your own signing identity and release configuration to distribute store updates. HTML5 writes a local index.html with an embedded player. Windows EXE writes Game.exe **and required runtime files**. Distribute the complete folder including notices. Both use the same TypeScript simulation, QuickJS, Three.js and cannon-es. Export bundles the project’s levels and referenced assets, and does not ship the editor, API credentials or MCP server. Assets referenced by the project and source scripts are readable. R restarts an exported game.
 
@@ -64,7 +64,7 @@ Open [Gallery.tersivo](https://github.com/rem1xzov/Tersivo/releases/download/v0.
 - Select a mesh. Scroll in Inspector for color, roughness, metallic factor and PNG/JPEG textures. A model retains its original materials until you override them. Overrides apply across the imported mesh hierarchy. Textures require UVs.
 - Add a Group and choose it as Parent on each child. Transforms become local. Deleting a parent moves its children to the scene root with unchanged local values. IDs persist in saved files. Up to 64 ancestor levels are supported.
 - Light supports directional, ambient and point lighting with adjustable color and intensity. Directional shadows aim at the origin. A hemisphere fill is always present.
-- Set Physics to Static or Dynamic on a root mesh. Floor defaults to Static. Adjust mass and bounce. cannon-es runs at 120 Hz during Play with gravity of 9.81 units/s². Spheres use their largest radius. Other bodies use centered unit boxes scaled by the object transform, including imported models. No mesh colliders, nested rigid bodies or continuous collision detection. Fast objects can tunnel. Cubes with physics off retain preview spin.
+- Set Physics to Static or Dynamic on a root mesh. Floor defaults to Static. Adjust mass and bounce. cannon-es runs at 120 Hz during Play with gravity of 9.81 units/s². Spheres use their largest radius. Other bodies use centered unit boxes scaled by the object transform, including imported models. Opt-in compound box, sphere and capsule colliders allow manually shaped obstacles and openings. No automatic triangle-mesh colliders, nested rigid bodies or continuous collision detection. Fast objects can tunnel. Cubes with physics off retain preview spin.
 - The editor reads earlier project files. Use a copy when upgrading. Older versions do not preserve embedded resources.
 
 ## Scene agent
@@ -80,7 +80,7 @@ Click the model button in Scene agent. Pick DeepSeek, Qwen, OpenAI, Anthropic, G
 
 ![Model connection](docs/screenshots/settings.png)
 
-The three supported protocols are OpenAI Chat Completions, OpenAI Responses and Anthropic Messages. Compatible gateways can route to other models. Use HTTPS or a loopback HTTP endpoint. Keys are stored per endpoint in Windows Credential Manager or the Linux desktop Secret Service. Forget key removes that entry. Never put secrets in a URL. Model settings are stored locally. Inspect the proposed JSON before Apply plan. The model has no shell or file access. Plans are limited to 25 actions, and a scene edit invalidates pending plans. Small local models may need explicit JSON instructions.
+The three supported protocols are OpenAI Chat Completions, OpenAI Responses and Anthropic Messages. Compatible gateways can route to other models. Use HTTPS or a loopback HTTP endpoint. Keys are stored per model profile in Windows Credential Manager or the Linux desktop Secret Service. Remove key removes only the selected entry. Never put secrets in a URL. Model settings are stored locally. Review proposed changes, or enable Auto for validated current-scene plans. Project-wide changes and separately authorized script operations still require review. The model has no shell or file access. Plans are limited to 25 actions, and a scene edit invalidates pending plans. Small local models may need explicit JSON instructions.
 
 ## Build from source
 

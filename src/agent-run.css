@@ -116,3 +116,6 @@ body:has(#agent[data-run-state="busy"]) {
   color: var(--text);
   margin: 5px 0;
 }
+#chatComposer #allowScriptLabel[hidden]{display:none}
+#chatComposer #allowScriptLabel{white-space:normal;min-width:170px}
+#chatComposer label[hidden]{display:none}

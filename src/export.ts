@@ -51,6 +51,7 @@ export async function exportGame(parent, target, scene, doc?) {
     id: shape.id,
     title: shape.title,
     menu: shape.menu,
+    ui: shape.ui || [],
     start: shape.start,
     levels,
     assets,

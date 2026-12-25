@@ -89,6 +89,7 @@ export function campaignGraph(p: Project, revision: number, input: any = {}) {
     id: doc.id,
     title: doc.title,
     menu: doc.menu,
+    ui: doc.ui || [],
     start: doc.start,
     current: doc.current,
     path,
@@ -122,7 +123,7 @@ export function campaignPlaytest(p: Project, raw: any) {
         "Campaign tests allow at most 384 objects and 4 scripts per played level",
       );
     const rows = structuredClone(l.objects);
-    game = new Game(rows, compile(rows));
+    game = new Game(rows, compile(rows), true);
     visited.push(id);
     events.push({ event: "enter", level: id, frame: frames });
   };
@@ -298,6 +299,10 @@ export function projectTransactions(
                 id: lid,
                 to: a.to === null ? null : ref(a.to),
               });
+              break;
+            case "setGameUI":
+              before = staged.doc.ui;
+              ret = staged.edit(a);
               break;
             case "menu":
               before = { title: staged.doc.title, enabled: staged.doc.menu };

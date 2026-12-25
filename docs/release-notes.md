@@ -1,14 +1,13 @@
-# Tersivo 0.0.10
+# Tersivo 0.0.11
 
-A redesigned local-first workspace for building worlds with your own models.
+Build playable worlds, not just static scenes.
 
-- **Modern workspace and conversation.** A compact rounded editor, expandable full-width chat, project history, real grouped operation events and a Stop control. Russian and English, with reduced-motion support. The timeline shows editor operations, not invented model reasoning.
-- **Restore a deleted model.** Ask “return this birch” or specify its original ID. The editor restores the original object and its properties from a bounded history for the open scene, preserving unrelated edits; if more than one object matches, it asks which one.
-- **Auto.** Turn on the composer switch to skip review for validated current-scene plans. Edits are fenced by scene revision and selection and committed in one undo step. Auto is off by default; project-wide proposals and external permissions still have separate review.
-- **Model profiles.** Save separate DeepSeek, Qwen, Kimi, GLM, local or compatible custom connections and switch from the Agent header. API credentials are stored in the operating system keyring and survive normal restarts and blank-key saves. Remove a key explicitly; Linux requires Secret Service.
-- **Local model teams.** Select a lead and up to three advisors, then enable Team. They receive bounded text context and provide recommendations to the lead, which proposes the validated scene changes. Each uses its own selected endpoint and quota. No simultaneous live-scene mutations.
-- **External MCP collaborators.** In Connect MCP, invite connected Codex, Claude Code, OpenCode or other compatible clients to read a scoped brief and submit advice. Run those clients yourself; choose which recommendations to import into your draft. Existing single-client MCP workflows remain supported.
+- **Gameplay:** editable RPG components for a player with HP, approaching enemies, collectible inventory and an interactive quest. Contact damage, encounters, victory/loss, and restart/reset work in the editor and exports. The bounded TypeScript/QuickJS `game` API reads gameplay state and issues validated health, inventory, event, spawn, remove and finish commands.
+- **3D:** opt-in first/third-person follow camera, walk/run/jump, keyboard and touch movement, animation clip cross-fades, and up to eight manually configured collider primitives per physical object. Legacy games retain old movement and physics defaults.
+- **Game UI:** manually or via reviewed project agent plans author anchored HUD and menu widgets, including live health, inventory, objective and interaction buttons. The same renderer runs offline in the editor and exported games.
+- **Text harness:** explicitly enable sandboxed script authoring for one autonomous run; review the plan even in Auto. On an isolated copy, test and repair with structured measured observations and classified errors, then commit a passing plan in one Undo step. MCP can preview staged edits without changing the open scene. Tests can check health, items, defeated enemies, events and object position.
+- **Mosslight Post:** a complete editable small RPG sample featuring original animated models, a collectible prism, enemy, interactive quest, usable HUD and journal. Open `MosslightPost.tersivo` and press Play, or export HTML5. This sample is authored, not claimed as live model generation.
 
-[Windows and Linux downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.10) · [Русский быстрый старт](https://github.com/rem1xzov/Tersivo/blob/v0.0.10/docs/start-ru.md) · [Model profiles](model-profiles.md) · [Auto and teams](agent-team.md) · [Plugin setup](../plugins/tersivo/README.md).
+[Windows and Linux downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.11) · [Русский быстрый старт](start-ru.md) · [RPG scripting](gameplay-rpg.md) · [3D character](character-3d.md) · [Game interface](game-interface.md) · [Agent guide](autonomous-agent.md).
 
-The Android APK is the exported RailRunner game, not a mobile editor. Desktop binaries remain unsigned. Compare downloads against this release's SHA256SUMS. No Tersivo account, hosted API, or telemetry is required.
+Limits: direct enemy pursuit, no navmesh or automatic triangle mesh colliders; per-level RPG state; anchored widgets rather than a free-form UI canvas; scripts are reviewed replacements, not arbitrary host commands. A passing test covers its assertions, not general model quality. Provider keys, accounts and usage remain local/user-managed. The Android APK is the exported RailRunner game, not a mobile editor. Desktop installers remain unsigned. Compare downloads against SHA256SUMS.

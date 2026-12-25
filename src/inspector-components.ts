@@ -1,3 +1,4 @@
+import { rpgChoices,syncRpgPanel } from "./rpg-panel";
 import {
   captureSelection,
   sameTarget,
@@ -49,6 +50,10 @@ export function availableComponents(o: any, rows: any[]): Choice[] {
     root = !o.parent,
     ordinary = !o.role || o.role === "None";
   const hasView = rows.some((r) => r.camera2d);
+  if(root && !hasView && ["Cube","Sphere","Model"].includes(o.kind) && !o.character3d && !o.tilemap2d && !o.sprite2d && !o.door && !o.trigger && !o.script && !o.feedback && (ordinary || o.role==="Player") && !rows.some(r=>r.id!==o.id && r.role==="Player"))
+    add("character3d","Character controller","Follow this player in 3D.",{role:"Player",character3d:{view:"third"}});
+  if(root && mesh && !o.tilemap2d && !o.collider3d && (o.role==="Player" || (o.body && o.body!=="Off")))
+    add("collider3d","Compound collider","Customize physical shapes and offsets.",{collider3d:{parts:[{shape:o.role==="Player"?"capsule":o.kind==="Sphere"?"sphere":"box",size:[1,1,1]}]}});
   if (
     root &&
     mesh &&
@@ -94,7 +99,7 @@ export function availableComponents(o: any, rows: any[]): Choice[] {
         },
       },
     );
-  if (root && o.kind === "Camera" && !hasView)
+  if (root && o.kind === "Camera" && !hasView && !rows.some(r=>r.character3d))
     add(
       "camera",
       "Side camera",
@@ -130,6 +135,7 @@ export function availableComponents(o: any, rows: any[]): Choice[] {
         },
       );
   }
+  c.push(...rpgChoices(o,rows));
   return c;
 }
 let host: HTMLElement,
@@ -234,6 +240,7 @@ export function syncComponentPicker(
   write: typeof commit,
 ) {
   if (!host) mount();
+  syncRpgPanel(row,playing);
   commit = write;
   choices = availableComponents(row, rows);
   host.hidden = !row;

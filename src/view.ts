@@ -1,3 +1,5 @@
+import {bindCharacterLook} from "./character-look";
+import {positionCharacterCamera,playInputKeys} from "./character3d";
 import {chatProjectChanged} from "./chat-ui";
 import "./workspace-strings";
 import { syncSelection, captureSelection, setupSelectionControls, patchSelection, confirmedTarget, inputTarget, rememberInput, stale, type SelectionTarget } from "./selection-ui";
@@ -53,6 +55,7 @@ import {
 import { makeNode, disposeNode, pruneResources, tint, stepModel } from "./visuals";
 import { reconcileSceneNodes } from "./viewport-cache.mjs";
 import { makeCamera2D, stepSprite, sizeCamera2D } from "./render2d";
+import {syncCharacterInspector} from "./character-panel";
 import { syncComponentPicker } from "./inspector-components";
 import "./inspector-components.css";
 import { syncComponent2D } from "./component2d-panel";
@@ -256,7 +259,7 @@ function refresh() {
   }
   if (playing)
     $("hint").textContent = t(
-      current2d ? "A/D · Space to jump" : "WASD · Move    Space · Jump",
+      current2d ? "A/D · Space to jump" : state.game?.character ? "WASD · Shift to run · Drag or arrows to look · V to switch view" : "WASD · Move    Space · Jump",
     );
   else
     $("hint").textContent = t(
@@ -293,7 +296,7 @@ function refresh() {
         scene,
         (row) => makeNode(row, () => {
           requestDraw();
-          if(state && selected===row.id) studioInspector(state.objects.find(r=>r.id===selected),nodes.get(selected),state.playing);
+          if(state && selected===row.id){const selectedRow=state.objects.find(r=>r.id===selected);studioInspector(selectedRow,nodes.get(selected),state.playing);syncCharacterInspector(selectedRow,state.playing,nodes.get(selected)?.userData.clipNames);}
         }),
         disposeNode,
       );
@@ -364,6 +367,7 @@ function refresh() {
     syncTriggerPanel(o, playing);
     syncComponent2D(o, playing);
     syncComponentPicker(o, objects, playing, userPatch);
+    syncCharacterInspector(o,playing,nodes.get(o?.id)?.userData.clipNames);
     $("extra").hidden = !o;
     if (o) {
       $("surface").hidden = ["Group", "Camera"].includes(o.kind);
@@ -423,7 +427,7 @@ function refresh() {
     n.position.fromArray(o.p);
     n.rotation.set(...o.r.map(T.MathUtils.degToRad), "YXZ");
     n.scale.fromArray(o.s);
-    if (o.kind==="Model") stepModel(n,playing?(status?.time??state.frame/60):0);
+    if (o.kind==="Model") stepModel(n,playing?(status?.time??state.frame/60):0,playing && status?.character?.id===o.id?status.character.motion:undefined);
     if (o.sprite2d)
       stepSprite(
         n,
@@ -445,6 +449,13 @@ function refresh() {
           el.disabled = playing;
           if (document.activeElement !== el) el.value = +value.toFixed(3);
         });
+    }
+  }
+  if(playing && status?.character){
+    const actor=objects.find(o=>o.id===status.character.id);
+    if(actor?.character3d){
+      positionCharacterCamera(game,actor,status.character); active=game;
+      if(status.character.view==="first" && nodes.has(actor.id))nodes.get(actor.id).visible=false;
     }
   }
   if(playing && hasFeedback){
@@ -540,6 +551,7 @@ async function loop() {
     const reply = await call("viewState", token);
     if (reply.error) throw Error(reply.error);
     if (reply.snapshot) {
+      metadataDirty ||= (state?.game?.rpg?.revision||0)!==(reply.snapshot.game?.rpg?.revision||0);
       state = reply.snapshot;
       token = reply.token;
       metadataDirty ||= staticRevision !== reply.revision;
@@ -604,6 +616,7 @@ $("remove").onclick = async () => {
   const r=await edit("delete",{id:target.objectId,target});
   if(r?.error)liveText($("selectionError"),()=>diagnostic(r.error));
 };
+bindCharacterLook(renderer.domElement,()=>!!state?.playing && !!state?.game?.character && !state?.campaign?.uiMenu,(yaw,pitch)=>{void call("characterLook",{yaw,pitch});});
 let start;
 port.addEventListener(
   "pointerdown",
@@ -643,8 +656,15 @@ window.addEventListener("keydown", (e) => {
     e.target.matches("input,textarea,select")
   )
     return;
+  if (state.playing && state.campaign?.uiMenu) {
+    keys.clear();
+    if(e.code==="Escape"&&!e.repeat){e.preventDefault();void call("gameUIInput",{dismiss:true});}
+    return;
+  }
+  if (state.playing && e.target instanceof Element && e.target.closest(".game-widgets button") &&
+      (e.code==="Space"||e.code==="Enter")) return;
   if (state.playing) {
-    if (["KeyW", "KeyS", "KeyD", "KeyA", "Space"].includes(e.code)) {
+    if (playInputKeys.includes(e.code)) {
       e.preventDefault();
       if (!e.repeat) {
         keys.add(e.code);

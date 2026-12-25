@@ -1,0 +1,15 @@
+# A playable 3D character
+
+In a 3D level select a root cube, sphere or imported model and choose **Add Component → Character controller**. This explicitly makes it the single Player. Pick the initial camera, eye offset above the entity origin, third-person distance, sprint multiplier and jump speed. In **Play** use WASD, Shift to run, Space to jump, the arrow keys or drag the viewport to look, and V to change between first and third person. The first-person camera hides the avatar. Touch exports provide movement, jump, sprint, view, drag-look and (when the player has RPG settings) interact. The scene's authored camera and the editor's perspective are left unchanged when you stop. Legacy players without the component still use world-axis movement and the scene camera. Side-view/2D and 3D controller cameras cannot be combined in one level.
+
+On an imported character, choose **Movement clips** to bind real glTF animations. Named Idle/Walk/Run/Jump clips can be matched automatically. At a state change Tersivo cross-fades actions over 150 ms of clip playback; missing clips fall back to an available one. A model without animation does not gain invented motion. Rest pose disables animation. This is clip playback, not an animation authoring or retargeting tool.
+
+Select a root physical floor, prop or a Player and choose **Add Component → Compound collider**. Add up to eight boxes, spheres or upright capsules with independent local XYZ sizes and offsets. For a doorway, for example, add narrow boxes for two uprights and a box above; the middle stays traversable. Sizes are full extents, offsets and sizes follow the object's scale, capsules include the caps in total height; round shapes keep a circular cross-section (sphere uses the largest extent; capsule diameter is the larger horizontal extent, limited by height). Collision geometry is not automatically extracted from an arbitrary imported mesh. CCD, triangle meshes, slope/step settings, camera-wall avoidance and moving-platform carrying are not provided. Bodies with no authored collider retain their previous defaults.
+
+## Text agents
+
+Use ordinary validated create/set actions. This example sets up an existing root mesh #2:
+```json
+{"op":"set","id":2,"role":"Player","character3d":{"view":"third","eyeHeight":0.65,"distance":4,"jumpSpeed":5,"runMultiplier":1.7},"collider3d":{"parts":[{"shape":"capsule","size":[0.6,1.8,0.6],"offset":[0,0,0]}]}}
+```
+For a glTF Player, an optional `character3d.clips` map takes zero-based clip indices, e.g. `{"idle":0,"walk":1,"run":2,"jump":3}`. `scene_query` lists the configured view and part count. `state` during Play includes `game.character` (player ID, camera view, yaw and pitch in radians, motion, grounded). Forward at zero yaw is −Z. ArrowLeft rotates left, ArrowUp pitches up. Test and replay ShiftLeft/Right, arrow keys and KeyV just like WASD. The camera, animation and collider code is shared by the editor and exported player. No screenshot or remote service is required.

@@ -23,6 +23,7 @@ registerRussian({
   "External MCP": "Внешний агент MCP",
   "Revision {n}": "Ревизия {n}",
   "Proposed edits": "Предложенные правки",
+  "Set game interface ({n} widgets)": "Изменить игровой интерфейс (виджетов: {n})",
   "Fixed test before commit": "Обязательный тест перед применением",
   "No campaign test supplied.": "Тест кампании не задан.",
   "Changes committed.": "Изменения применены.",
@@ -156,6 +157,7 @@ async function show(id: string) {
         mode: a.mode || "",
         title: a.title ?? String(a.enabled),
         target: a.to || t("End game"),
+        n: a.widgets?.length ?? 0,
       };
       li.textContent = t(
         {
@@ -164,6 +166,7 @@ async function show(id: string) {
           startLevel: "Start at {level}",
           linkWin: "After {level}: {target}",
           menu: "Set game menu: {title}",
+          setGameUI: "Set game interface ({n} widgets)",
           music: "Change music: {level}",
           savePrefab: "Save prefab {name} from {level}",
           placePrefab: "Place {name} in {level}",

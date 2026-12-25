@@ -1,3 +1,5 @@
+import {props3d} from "./character3d";
+import { rpgConfig } from "./rpg-config";
 import { props2d } from "./plane2d";
 import { z } from "zod";
 const unit = z.number().min(0).max(1);
@@ -39,6 +41,8 @@ export const trigger = z
   );
 export const props = {
   ...props2d,
+  ...props3d,
+  rpg: rpgConfig.nullable().optional(),
   animation: z.object({ clip:z.number().int().min(-1).max(255), speed:z.number().min(.1).max(4) }).strict().nullable().optional(),
   feedback: z.object({ event:z.enum(["collect","win","lose"]), particles:z.enum(["none","sparks","dust","petals"]), sound:z.enum(["none","chime","thump","bell"]), volume:z.number().min(0).max(1) }).strict().nullable().optional(),
   trigger: trigger.nullable().optional(),

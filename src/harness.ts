@@ -1,7 +1,8 @@
+import { observation, evaluateExtras, testDiagnostic } from "./playtest-observe";
 import { expandPlaces, worldCatalog } from "./semantic-catalog";
 import { z } from "zod";
 import { semanticPage, FRAME } from "./semantic-scene";
-import { queryShape, playtestShape, batchShape } from "./harness-schema";
+import { queryShape, playtestShape, previewShape, batchShape } from "./harness-schema";
 import { Game } from "./simulation";
 import { compile } from "./compile";
 
@@ -22,9 +23,14 @@ export function playtest(rows, request) {
     throw Error("Playtest preview supports up to 256 entities");
   const copy = structuredClone(rows);
   const start = performance.now();
-  const game = new Game(copy, compile(copy));
+  let game:Game, code;
+  try { code = compile(copy); } catch(e) { return testDiagnostic(e,"compile",0); }
+  try { game = new Game(copy,code,true); } catch(e) { return testDiagnostic(e,"start",0); }
+  let frames = 0;
+  const trace=[], seen = new Set<string>();
+
   try {
-    let frames = 0;
+
     for (const step of a.steps) {
       game.keys = new Set(step.keys);
       for (let i = 0; i < step.frames && !game.result; i++) {
@@ -34,7 +40,17 @@ export function playtest(rows, request) {
           );
         game.step(1 / 60);
         frames++;
+        if (a.expect?.event && !seen.has(a.expect.event)) {
+          const r=(game as any).rpg;
+          // Only track the requested event, including transient events before the last step.
+          const events = r?.events || [];
+          if(events.some(e => e.type===a.expect.event)) seen.add(a.expect.event);
+        }
       }
+      const at = game.status() as any;
+      trace.push({frame:frames,score:at.score,player:game.player?vector(game.player.p):null,
+        ...(at.rpg?{hp:at.rpg.hp}:{}),...(at.character?{motion:at.character.motion}:{})});
+      if(game.result)break;
     }
     const s = game.status();
     const result =
@@ -55,25 +71,37 @@ export function playtest(rows, request) {
       const { key, value } = a.expect.meter;
       checks.meter = Object.hasOwn(s.meters, key) && s.meters[key] === value;
     }
+    const extra=evaluateExtras(a.expect,s,game,seen); Object.assign(checks,extra.checks);
     return {
-      meters: s.meters,
+      complete:true, trace, ...observation(game,s), observed:extra.details,
+      meters: Object.fromEntries(Object.entries(s.meters).slice(0,16)), metersTotal:Object.keys(s.meters).length,
       clock: s.clock,
       frames,
       result,
       score: s.score,
       total: s.total,
-      flags,
-      player: game.player
-        ? { id: game.player.id, p: vector(game.player.p) }
-        : null,
+      flags:flags.slice(0,16),flagsTotal:flags.length,
       checks,
       passed: Object.keys(checks).length
         ? Object.values(checks).every(Boolean)
         : null,
     };
-  } finally {
+  } catch(e) { return testDiagnostic(e,"step",frames); } finally {
     game.close();
   }
+}
+
+// MCP may preview an entire candidate batch, including new script sources, on a private scratch scene.
+export function previewPlaytest(scene, revision:number, raw, create) {
+  const {preview,...test}=z.object(previewShape).strict().parse(raw);
+  if(!preview) return playtest(scene.rows(),test);
+  if(preview.revision!==revision) throw Error("Scene changed. Read scene_query again.");
+  if(scene.items.size>256) throw Error("Playtest preview supports up to 256 entities");
+  const scratch=create();
+  try {
+    const {results}=batch(scratch,revision,preview);
+    return {...playtest(scratch.rows(),test),revision,preview:true,edits:results};
+  } finally { scratch.close(); }
 }
 
 // Give a small text model a useful page instead of serializing a 2,000-entity level.
@@ -122,6 +150,9 @@ export function editContext(
       "color",
       "asset",
       "texture",
+      "rpg",
+      "character3d",
+      "collider3d",
       "camera2d",
       "sprite2d",
       "door",

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { Scene } from "./scene";
+import { gameUILayout, GameUiSession, type UiCommand } from "./game-ui";
 import { library } from "./assets";
 
 const name = z.string().trim().min(1).max(64),
@@ -23,6 +24,7 @@ const documentV3 = z.object({
   id: z.string().uuid(),
   title: name,
   menu: z.boolean(),
+  ui: gameUILayout.default([]),
   start: key,
   current: key,
   levels: z.array(level).min(1).max(24),
@@ -74,6 +76,7 @@ export class Project {
   scene: any;
   private preview: any = null;
   private previewLevel = "";
+  private gameUI = new GameUiSession();
   doc: any;
   get active() {
     return this.preview || this.scene;
@@ -123,6 +126,7 @@ export class Project {
         id: randomUUID(),
         title: "Tersivo Game",
         menu: false,
+        ui: [],
         current: "level-1",
         start: "level-1",
         levels: [
@@ -172,6 +176,8 @@ export class Project {
       start: this.doc.start,
       title: this.doc.title,
       menu: this.doc.menu,
+      ui: this.doc.ui,
+      uiMenu: this.gameUI.menu,
       levels: this.doc.levels.map(({ id, name, next, music }) => ({
         id,
         name,
@@ -253,6 +259,13 @@ export class Project {
       case "linkWin":
         this.find(a.id).next = a.to === null ? null : this.find(a.to).id;
         break;
+      case "setGameUI": {
+        if ((a.projectId !== undefined && a.projectId !== this.doc.id) ||
+            (a.base !== undefined && JSON.stringify(gameUILayout.parse(a.base)) !== JSON.stringify(this.doc.ui)))
+          throw Error("Layout changed. Reopen the editor.");
+        this.doc.ui = gameUILayout.parse(a.widgets);
+        break;
+      }
       case "menu": {
         const title =
             a.title === undefined ? this.doc.title : name.parse(a.title),
@@ -313,7 +326,11 @@ export class Project {
       throw e;
     }
   }
+  gameUiInput(action: UiCommand) {
+    return !!this.preview?.game && this.gameUI.dispatch(this.doc.ui, action, this.preview.game);
+  }
   stop() {
+    this.gameUI.reset();
     if (this.preview) {
       this.preview.run("stop");
       this.preview.close();
@@ -322,8 +339,8 @@ export class Project {
     this.previewLevel = "";
   }
   tick(dt: number) {
-    if (!this.preview) return false;
-    this.preview.tick(dt);
+    if (!this.preview || this.gameUI.menu) return false;
+    this.gameUI.step(this.preview.game, () => this.preview.tick(dt));
     const next = this.find(this.previewLevel).next;
     if (this.preview.game?.result !== "You win" || !next) return false;
     const s = this.build(next);
@@ -336,6 +353,7 @@ export class Project {
     this.preview.run("stop");
     this.preview.close();
     this.preview = s;
+    this.gameUI.reset();
     this.previewLevel = next;
     return true;
   }

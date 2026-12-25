@@ -1,0 +1,91 @@
+#game-ui-designer {
+  box-sizing: border-box;
+  width: min(800px, 94vw);
+  max-height: 90vh;
+  padding: 16px;
+  overflow: auto;
+  min-width: 0;
+  border: 1px solid var(--border, #434b50);
+  border-radius: 14px;
+  background: var(--panel, #1b1e20);
+  color: var(--text, #f3f5f6);
+}
+#game-ui-designer::backdrop {
+  background: #0b0e11b8;
+}
+#game-ui-designer > header,
+#game-ui-designer > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  position: static;
+  font: inherit;
+  background: transparent;
+  border: 0;
+  height: auto;
+  padding: 0;
+}
+#game-ui-designer header strong {
+  font-size: 17px;
+}
+#game-ui-designer .gw-designer-body {
+  display: grid;
+  grid-template-columns: minmax(178px, 0.8fr) minmax(0, 1.3fr);
+  gap: 14px;
+  margin: 12px 0;
+}
+#game-ui-designer label {
+  display: grid;
+  gap: 3px;
+}
+#game-ui-designer .gw-list-tools {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+#game-ui-designer .gw-list-tools > div,
+#game-ui-designer .gw-sample > div:not(#gw-preview) {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+#game-ui-designer fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 5px;
+}
+#game-ui-designer label[hidden] {
+  display: none;
+}
+#game-ui-designer :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+}
+#game-ui-designer .gw-sample {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+}
+#game-ui-designer #gw-preview {
+  position: relative;
+  min-height: 180px;
+  flex: 1;
+  background: linear-gradient(155deg, #334443, #202c36);
+  border-radius: 10px;
+}
+#game-ui-designer #gw-out {
+  color: var(--muted);
+}
+#game-ui-designer #gw-save {
+  margin-left: auto;
+}
+@media (max-width: 600px) {
+  #game-ui-designer .gw-designer-body {
+    grid-template-columns: 1fr;
+  }
+}

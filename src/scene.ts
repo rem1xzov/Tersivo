@@ -1,3 +1,5 @@
+import {validateCharacter3D} from "./character3d";
+import { validateRpg } from "./rpg-config";
 import { DeletedObjects } from "./deleted-objects";
 import {attachWorldAssets} from "./world-assets";
 import { validate2D } from "./plane2d";
@@ -72,6 +74,10 @@ export class Scene {
   }
   validate(id, o, items = this.items) {
     validate2D(id, o, items);
+    validateCharacter3D(o);
+    if((o.character3d || o.camera2d) && [...items.entries()].some(([other,r]) => other!==id && (o.character3d ? r.camera2d : r.character3d)))
+      throw Error("Remove the 3D controller before enabling a side camera.");
+    validateRpg(o);
     if(o.animation && o.kind!=="Model") throw Error("Animation playback requires an imported model");
     if(o.feedback && (o.parent || !["Cube","Sphere","Floor","Model"].includes(o.kind))) throw Error("Event effects need a root mesh");
     if(o.feedback?.event==="collect" && o.role!=="Pickup") throw Error("Set the Pickup role to use collection effects.");
@@ -166,11 +172,18 @@ export class Scene {
     if (!this.backup) return;
     this.frame++;
     this.game.step(dt);
+    for(const id of this.game.rpg?.despawned??[]) {
+      if(this.items.has(id))this.mutate("delete",{id});
+    }
+    for(const row of this.game.rows) if(!this.items.has(row.id))this.add(row,row.id,true);
     for (const { id, p, r, s } of this.game.rows) this.set({ id, p, r, s });
   }
   run(op, a = {}) {
     if (op === "stop") {
-      if (this.backup) for (const row of this.backup) this.set(row);
+      if (this.backup) {
+        if(this.game?.rpg?.version)this.restore(this.backup);
+        else for (const row of this.backup) this.set(row);
+      }
       this.backup = null;
       this.game?.close();
       this.game = null;

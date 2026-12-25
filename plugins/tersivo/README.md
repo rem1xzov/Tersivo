@@ -1,14 +1,14 @@
 # Tersivo for Codex and Claude Code
 
-The skill can author a new game with the editor closed. **Live MCP tools require a running local Tersivo 0.0.10+ editor** on Windows or Linux. Start the editor at least once after an update: it installs its own version-matched bridge in your OS profile. The Windows installer and Linux builds both refresh the bridge on startup. Install Node.js 24 and ensure the client can find `node`. The Codex launcher uses a fixed Node expression to load that file (some CLI versions do not expand plugin-root placeholders in MCP arguments). Claude launches the packaged server/bridge.cjs. Neither evaluates project content. There are no lifecycle hooks, API keys, analytics or plugin downloads at runtime. Games don't require this plugin to run.
+The skill can author a new game with the editor closed. **Live MCP tools require a running local Tersivo 0.0.11+ editor** on Windows or Linux. Start the editor at least once after an update: it installs its own version-matched bridge in your OS profile. The Windows installer and Linux builds both refresh the bridge on startup. Install Node.js 24 and ensure the client can find `node`. The Codex launcher uses a fixed Node expression to load that file (some CLI versions do not expand plugin-root placeholders in MCP arguments). Claude launches the packaged server/bridge.cjs. Neither evaluates project content. There are no lifecycle hooks, API keys, analytics or plugin downloads at runtime. Games don't require this plugin to run.
 
 ### Install using the official client and the Tersivo repository
 
-Choose **one** client. For v0.0.10, use the commands below in your terminal, or ask your local agent to run the commands for the desired client and reload the plugin. These add the Tersivo project's own catalog, **not an entry in OpenAI's or Anthropic's curated directory**.
+Choose **one** client. For v0.0.11, use the commands below in your terminal, or ask your local agent to run the commands for the desired client and reload the plugin. These add the Tersivo project's own catalog, **not an entry in OpenAI's or Anthropic's curated directory**.
 
 **Codex CLI:**
 ```sh
-codex plugin marketplace add rem1xzov/Tersivo --ref v0.0.10
+codex plugin marketplace add rem1xzov/Tersivo --ref v0.0.11
 codex plugin add tersivo@tersivo-tools
 codex plugin list --marketplace tersivo-tools --json
 ```
@@ -21,7 +21,7 @@ claude plugin list
 ```
 In the interactive client the corresponding commands are `/plugin marketplace add rem1xzov/Tersivo` and `/plugin install tersivo@tersivo-tools`.
 
-**Local/offline catalog** (both CLIs): unpack Tersivo-Plugins-0.0.10.zip or navigate to the release checkout containing `.agents/plugins/marketplace.json` and `.claude-plugin/marketplace.json`; use `codex plugin marketplace add .` or `claude plugin marketplace add ./`, followed by the corresponding install command. When downloading a ZIP, extract it first. Open a new local client session, trust only an intended workspace, and keep normal tool confirmations. An installed listing alone does **not** prove the editor is connected. If a separate manually registered Tersivo server already exists, disable that duplicate in the client's own settings.
+**Local/offline catalog** (both CLIs): unpack Tersivo-Plugins-0.0.11.zip or navigate to the release checkout containing `.agents/plugins/marketplace.json` and `.claude-plugin/marketplace.json`; use `codex plugin marketplace add .` or `claude plugin marketplace add ./`, followed by the corresponding install command. When downloading a ZIP, extract it first. Open a new local client session, trust only an intended workspace, and keep normal tool confirmations. An installed listing alone does **not** prove the editor is connected. If a separate manually registered Tersivo server already exists, disable that duplicate in the client's own settings.
 
 ### Start in Codex or Claude Code; open the game later
 
@@ -35,7 +35,7 @@ Project file tools accept a named operation, never an arbitrary path. Explicitly
 
 References: [OpenAI plugin packaging](https://developers.openai.com/plugins/build/plugins), [requirements for a public local MCP listing](https://developers.openai.com/plugins/deploy/desktop-only), [Claude plugin install](https://code.claude.com/docs/en/plugins/install), [Claude manifests](https://code.claude.com/docs/en/plugins/manifest-reference).
 
-### Exact-object edits in 0.0.10
+### Exact-object edits in 0.0.11
 
 Select the window in the viewport or hierarchy. In the inspector choose **Ask about this object**. The target strip identifies the level, object name and ID. You may first change its position, rotation or script yourself. “Add curtains to this window” can propose simple meshes parented directly to that selection; it is not permission to replace the entire level. Review the proposed actions before applying. Changing level, object or revision invalidates a reviewed plan. Coordinates may be local to a parent; use the spatial query instead of guessing screen coordinates.
 

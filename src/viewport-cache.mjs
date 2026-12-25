@@ -14,6 +14,8 @@ function visualKey(o) {
     o.sprite2d,
     o.tilemap2d,
     o.animation,
+    o.character3d?.clips,
+    !!o.character3d,
   ]);
 }
 export function reconcileSceneNodes(rows, nodes, root, create, dispose) {

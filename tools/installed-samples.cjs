@@ -3,6 +3,7 @@
 // save over samples: the tests open read-only copies inside the application.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 
 module.exports = async function checkInstalledSamples(app, page, tool) {
@@ -17,7 +18,7 @@ module.exports = async function checkInstalledSamples(app, page, tool) {
       throw new Error("Unexpected confirmation while opening a shipped sample");
     };
   });
-  for (const name of ["Keygate","BatteryVault","WindwardStation","WillowCrossing","TwinBeacons","RailRunner"]) {
+  for (const name of ["Keygate","BatteryVault","WindwardStation","WillowCrossing","TwinBeacons","MosslightPost","RailRunner"]) {
     const file = name + ".tersivo";
     const source = path.resolve(__dirname, "..", "samples", file);
     const shipped = path.join(resources, "samples", file);
@@ -40,8 +41,42 @@ module.exports = async function checkInstalledSamples(app, page, tool) {
     if (name === "RailRunner") assert(state.objects.some(o => o.sprite2d), "Missing packaged sprites");
     assert.equal((await call("play")).ok, true);
     await page.waitForFunction(async () => (await window.call("state")).frame > 1, null, {timeout: 10000});
+    if (name === "MosslightPost") {
+      // Play a shipped, authored RPG through the actual editor; no model fixture,
+      // direct simulation clock, or mutations to the project/session.
+      await page.waitForFunction(async () => {
+        const { game } = await window.call("state");
+        return game?.rpg?.maxHp === 5 && game.rpg.hp < game.rpg.maxHp;
+      }, null, {timeout: 30000});
+      const observed = await tool("state");
+      assert.equal(observed.game.rpg.maxHp, 5);
+      assert(observed.game.rpg.hp < 5);
+      const vitals = page.locator('.game-widgets [data-id="vitals"] progress');
+      await vitals.waitFor({state:"visible", timeout:10000});
+      await page.waitForFunction(() => {
+        const el = document.querySelector('.game-widgets [data-id="vitals"] progress');
+        return el && el.max === 5 && el.value < 5;
+      }, null, {timeout:10000});
+    }
     assert.equal((await call("stop")).ok, true);
     assert.equal((await call("state")).playing, false);
+    if (name === "MosslightPost") {
+      assert.deepEqual((await call("state")).objects, state.objects, "Stop leaked preview transforms into the project");
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tersivo-installed-rpg-"));
+      try {
+        await app.evaluate(({dialog}, dir) => {dialog.showOpenDialogSync = () => [dir];}, dir);
+        const result = await call("export", "web");
+        assert(result.entry && fs.existsSync(result.entry), result.error || "HTML export missing");
+        assert.equal(path.dirname(path.dirname(result.entry)), dir, "Export escaped the chosen folder");
+        const html = fs.readFileSync(result.entry, "utf8");
+        const data = JSON.parse(html.match(/<script type="application\/json" id="data">([^<]+)<\/script>/)?.[1] || "null");
+        assert.equal(data?.title, "Mosslight Post");
+        assert(data.ui?.some(widget => widget.id === "vitals" && widget.kind === "health"), "HUD missing from export");
+        assert(data.levels.some(level => level.rows.some(o => o.rpg?.type === "quest")), "Quest missing from export");
+      } finally {
+        fs.rmSync(dir, {recursive:true, force:true});
+      }
+    }
     if(name==='WillowCrossing')assert.deepEqual((await call('state')).objects.filter(o=>o.kind==='Model').map(o=>o.asset), state.objects.filter(o=>o.kind==='Model').map(o=>o.asset));
   }
   // The externally connected stdio client acts on the exact packaged editor scene.

@@ -58,7 +58,7 @@ async function run() {
         revision++;
       },
     });
-    await require("./autonomous-e2e.cjs").scenario(async (op, a) => {
+    const call=async (op, a) => {
       if (op === "state")
         return { objects: scene.rows(), count: scene.rows().length };
       if (op === "undo") {
@@ -71,7 +71,9 @@ async function run() {
         autoApprove: api.approve,
         autoStatus: api.status,
       }[op](a);
-    });
+    };
+    await require("./autonomous-e2e.cjs").scenario(call);
+    await require("./script-run-e2e.cjs")(call);
   } finally {
     scene?.close();
     fs.rmSync(dir, { recursive: true, force: true });

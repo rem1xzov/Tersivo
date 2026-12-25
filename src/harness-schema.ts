@@ -1,3 +1,4 @@
+import { extraExpectations, playKeys } from "./playtest-spec";
 import { placeAction } from "./semantic-catalog";
 import { z } from "zod";
 import { props } from "./props";
@@ -63,9 +64,7 @@ export const playtestShape = {
       z
         .object({
           frames: z.number().int().min(1).max(240),
-          keys: z
-            .array(z.enum(["KeyW", "KeyA", "KeyS", "KeyD", "Space"]))
-            .max(5),
+          keys: playKeys,
         })
         .strict(),
     )
@@ -73,6 +72,7 @@ export const playtestShape = {
     .max(12),
   expect: z
     .object({
+      ...extraExpectations,
       result: z.enum(["running", "win", "lose"]).optional(),
       minScore: z.number().int().min(0).max(2000).optional(),
       flag: z.string().min(1).max(64).optional(),
@@ -87,10 +87,11 @@ export const playtestShape = {
     .strict()
     .optional(),
 };
+export const previewShape = {...playtestShape, preview:z.object(batchShape).strict().optional()};
 export const extraTools = {
   scene_query: queryShape,
   apply_batch: batchShape,
-  playtest: playtestShape,
+  playtest: previewShape,
 };
 export const extraDescriptions = {
   scene_query:
@@ -98,5 +99,5 @@ export const extraDescriptions = {
   apply_batch:
     "Apply 1–25 create/set/delete/place actions (25 after expansion; place accepts a key from assets({includeCatalog:true}), ground p and optional size/yaw/tag/relativeTo/repeat) as a single undo in Edit mode. Read revision via scene_query first. Stale revision or any invalid edit leaves the scene unchanged. Each result includes the affected id. IDs in actions refer to existing entities.",
   playtest:
-    "Simulate input on an isolated copy of the current edit scene at 60 ticks/second (max 240 ticks). Returns observed outcome, score, position and checks. Optionally require result, minScore, flag or exact meter {key,value}. Returns current meters and countdown. The live world and history are untouched. For deterministic scripts only, repeated inputs should match.",
+    "Simulate input on an isolated copy of the current edit scene at 60 ticks/second (max 240 ticks). Returns observed outcome, score, position and checks. Optionally require result, minScore, flag or exact meter {key,value}. Also supports hp:{min?,max?}, item:{key,min}, defeatedAtLeast, event type and objectAt:{id OR unique name,p,tolerance}. Steps accept interact KeyE, run ShiftLeft/Right, look Arrow keys and view toggle KeyV. Optional preview:{revision,actions} simulates a candidate batch before any apply; returned preview IDs are provisional. Returns compact segment trace, RPG observations, checks and classified script/runtime errors. The live world and history are untouched. For deterministic scripts only, repeated inputs should match.",
 };

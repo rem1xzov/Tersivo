@@ -218,8 +218,13 @@ export function semanticPage(
       kind: o.kind,
       role: o.role ?? "None",
       parent: o.parent ?? null,
+      ...(o.rpg ? {rpg:o.rpg.type,...(o.rpg.key?{itemKey:o.rpg.key}:{})} : {}),
+      ...(o.character3d?{view:o.character3d.view}:{}),
+      ...(o.script?{hasScript:true}:{}),
       world: arr(world),
       ...(o.trigger ? { trigger: o.trigger.when } : {}),
+      ...(o.character3d?{controller:o.character3d.view}:{}),
+      ...(o.collider3d?{colliderParts:o.collider3d.parts.length}:{}),
       ...(o.door ? { doorFlag: o.door.flag } : {}),
       ...(spatial ? ix.spatial(o) : {}),
       ...(origin

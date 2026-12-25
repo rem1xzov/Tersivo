@@ -1,4 +1,8 @@
+import {bindCharacterLook} from "./character-look";
+import {positionCharacterCamera} from "./character3d";
 import { initLocale, t, diagnostic } from "./i18n";
+import {GameUiSession} from "./game-ui";
+import {mountGameUI} from "./game-ui-render";
 import {SceneFeedback} from "./scene-feedback";
 import * as T from "three";
 import { Game, initialize, hud } from "./simulation";
@@ -41,7 +45,11 @@ async function start() {
     eventRows:any[] = [],
     game: Game | null = null,
     last = performance.now();
-  const touch=bindTouch(()=>game && !ui.paused ? game.keys : undefined,()=>{ if(game && !ui.paused)enter(level.id); });
+  const uiSession=new GameUiSession();
+  const overlay=mountGameUI(document.body,cmd=>{if(game&&!ui.paused)uiSession.dispatch(data.ui||[],cmd,game);});
+  const follow=camera.clone();
+  bindCharacterLook(renderer.domElement,()=>!!game?.character && !ui.paused && !uiSession.menu,(dx,dy)=>game?.character?.look(dx,dy));
+  const touch=bindTouch(()=>game && !ui.paused && !uiSession.menu ? game.keys : undefined,()=>{ if(game && !ui.paused && !uiSession.menu)enter(level.id); });
   function resize() {
     if(touchDevice)renderer.setPixelRatio(Math.min(1,1280/Math.max(1,innerWidth,innerHeight)));
     renderer.setSize(innerWidth, innerHeight);
@@ -52,6 +60,7 @@ async function start() {
     }
   }
   function unload(keepSound=false) {
+    uiSession.reset();
     feedback.reset(!keepSound);
     touch?.reset();
     game?.close();
@@ -95,6 +104,10 @@ async function start() {
     label.textContent = "";
   } else enter(data.start);
   window.onkeydown = (e) => {
+    if (game && uiSession.menu) {
+      if (e.code==="Escape" && !e.repeat) {e.preventDefault();uiSession.dispatch(data.ui||[],{dismiss:true},game);}
+      return;
+    }
     if (e.code === "Escape" && game && (data.menu || data.levels.length > 1)) {
       if (e.repeat) return;
       if (ui.paused) {
@@ -121,34 +134,50 @@ async function start() {
   function draw(now: number) {
     try {
       if(document.hidden){last=now;requestAnimationFrame(draw);return;}
-      touch?.sync(!!game?.planar,!!game && !ui.paused);
+      touch?.sync(!!game?.planar,!!game && !ui.paused && !uiSession.menu,!!game?.character,!!game?.player?.rpg);
       const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
       last = now;
       if (game && !ui.paused) {
-        game.step(dt);
+        uiSession.step(game,()=>{if(touch)touch.step(()=>game!.step(dt));else game!.step(dt);});
         feedback.mute(ui.muted);if(eventRows.length)feedback.sample(eventRows,game.hidden,game.result);feedback.step(dt);
         if (game.result === "You win" && level.next) enter(level.next);
+        for(const id of game.rpg?.despawned??[]){
+          const node=nodes.get(id);if(node){disposeNode(node);nodes.delete(id);}
+        }
         for (const o of game.rows) {
-          const n = nodes.get(o.id);
+          let n = nodes.get(o.id);
+          if(!n){n=makeNode(o);n.userData.editorId=o.id;nodes.set(o.id,n);world.add(n);}
           n.visible = !game.hidden.has(o.id);
           n.position.fromArray(o.p);
           n.rotation.set(...o.r.map(T.MathUtils.degToRad), "YXZ");
           n.scale.fromArray(o.s);
-          if(o.kind==="Model") stepModel(n,game.time);
+          if(o.kind==="Model") stepModel(n,game.time,game.character && o.id===game.player.id?game.character.motion:undefined);
           if (o.sprite2d) stepSprite(n, o.sprite2d, game.time);
         }
+        const gameStatus=game.status();
+        overlay.render(data.ui||[],gameStatus,true,uiSession.menu);
         label.textContent =
           (data.levels.length > 1 ? level.name + "   ·   " : "") +
-          hud({...game.status(),player:touchDevice?null:game.player?.id}, t) +
+          hud({...gameStatus,player:touchDevice?null:game.player?.id}, t) +
           "     " +
           t(touchDevice ? "Use the arrows and Jump" : "R · Restart");
-        renderer.render(world, active);
-      }
+        let drawCamera=active;
+        if(game.character){
+          if(follow.aspect!==active.aspect){follow.aspect=active.aspect;follow.updateProjectionMatrix();}
+          const character=game.character.status();
+          positionCharacterCamera(follow,game.player,character);
+          const avatar=nodes.get(game.player.id);
+          if(character.view==="first" && avatar)avatar.visible=false;
+          drawCamera=follow;
+        }
+        renderer.render(world, drawCamera);
+      } else overlay.render([],null,false);
       requestAnimationFrame(draw);
     } catch (e) {
       label.textContent = diagnostic(e);
       unload();
       feedback.close();
+      overlay.close();
       ui.close();
     }
   }

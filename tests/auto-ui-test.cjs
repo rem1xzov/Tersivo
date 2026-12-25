@@ -127,6 +127,9 @@ async function scenario(browser, lang, width, height) {
   );
   await page.click("#agentDockTab");
   await page.selectOption("#task", "auto");
+  await page.click("#composerMore summary");
+  await page.check("#allowScript");
+  await page.click("#composerMore summary");
   await page.fill("#prompt", "Make one collectible and test it.");
   await page.click("#ask");
   await page.waitForFunction(
@@ -136,6 +139,8 @@ async function scenario(browser, lang, width, height) {
     await page.locator("#runStatus").getAttribute("data-motion"),
     "working",
   );
+  assert.equal(await page.evaluate(()=>window.requests.find(q=>q.op==="autoPlan").a.scriptAuthoring),true);
+  assert.equal(await page.locator("#allowScript").isChecked(),false);
   const anim = await page
     .locator("#runLabel")
     .evaluate((e) => getComputedStyle(e).animationName);

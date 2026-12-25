@@ -1,7 +1,10 @@
+import {CharacterMotor} from "./character3d";
+import { RpgRun } from "./rpg";
 import variant from "@jitl/quickjs-singlefile-cjs-release-sync";
 import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
 import { Physics } from "./physics";
 import { Triggers } from "./triggers";
+const scriptError=(id:number,message:unknown)=>Object.assign(new Error("Script #"+id+": "+String(message).slice(0,200)),{scriptId:id});
 let engine;
 export async function initialize() {
   engine = await newQuickJSWASMModuleFromVariant(variant);
@@ -16,12 +19,15 @@ export class Game {
   total;
   player;
   planar: boolean;
+  character: CharacterMotor | null = null;
   triggers: Triggers;
+  rpg: RpgRun | null = null;
   vm;
   deadline = 0;
   constructor(
     public rows,
     code,
+    deterministic = false,
   ) {
     this.planar = rows.some((o) => o.kind === "Camera" && o.camera2d);
     this.total = rows.filter((o) => o.role === "Pickup").length;
@@ -29,6 +35,7 @@ export class Game {
     if (rows.filter((o) => o.role === "Player").length > 1)
       throw Error("Choose one player");
     this.triggers = new Triggers(rows);
+    if (rows.some(o=>o.rpg)||code.length) this.rpg=new RpgRun(this);
     this.physics = new Physics(
       rows.map((o) =>
         o.role === "Player"
@@ -38,10 +45,12 @@ export class Game {
             : o,
       ),
       this.planar,
+      deterministic,
     );
     if (this.player) {
       const b = this.physics.bodies.get(this.player.id);
       if (!b) throw Error("Player needs a root mesh");
+      if(!this.planar && this.player.character3d)this.character=new CharacterMotor(this.player);
       b.material.friction = 0;
       b.fixedRotation = true;
       b.updateMassProperties();
@@ -53,13 +62,28 @@ export class Game {
       this.vm.runtime.setMaxStackSize(256 * 1024);
       this.vm.runtime.setInterruptHandler(() => Date.now() > this.deadline);
       try {
+        // User code runs only inside QuickJS. Data-in / checked JSON-out, no host
+        // callbacks, heap references, network, imports, or filesystem handles.
+        this.evaluate(`const runScript = (() => {
+          const stringify = JSON.stringify, freeze=Object.freeze;
+          return (fn,self,dt,time,keys,data) => {
+            const ops=[];
+            const send=(...args)=>{if(ops.length>=8)throw Error("Game command budget exceeded");ops.push(args);};
+            const game=freeze({...data,damage:n=>send("damage",n),heal:n=>send("heal",n),
+              give:(k,n=1)=>send("give",k,n),take:(k,n=1)=>send("take",k,n),
+              emit:k=>send("emit",k),finish:x=>send("finish",x),
+              spawn:(kind,name,p)=>send("spawn",kind,name,p),remove:id=>send("remove",id)});
+            fn(self,dt,time,keys,game);
+            const json=stringify([self.p,self.r,self.s,ops]);
+            if(typeof json!=="string"||json.length>8192)throw Error("Script output limit exceeded");
+            return json;
+          };
+        })();`);
         for (const entry of code)
           this.evaluate(
-            "function update" +
-              entry.id +
-              "(self,dt,time,keys){" +
-              entry.compiled +
-              "\n;return JSON.stringify([self.p,self.r,self.s])}",
+            "function update" + entry.id +
+            "(self,dt,time,keys,game){\n"+entry.compiled+"\n}",
+            entry.id
           );
       } catch (e) {
         this.close();
@@ -67,13 +91,13 @@ export class Game {
       }
     }
   }
-  evaluate(src) {
+  evaluate(src, id?: number) {
     this.deadline = Date.now() + 25;
     const res = this.vm.evalCode(src);
     if (res.error) {
       const message = this.vm.dump(res.error)?.message;
       res.error.dispose();
-      throw Error("Script: " + (message || "execution interrupted"));
+      throw id?scriptError(id,message||"execution interrupted"):Error("Script: "+String(message||"execution interrupted").slice(0,200));
     }
     const value = this.vm.dump(res.value);
     res.value.dispose();
@@ -94,7 +118,9 @@ export class Game {
       hidden: [...this.hidden],
       player: this.player?.id,
       planar: this.planar,
+      ...(this.character ? {character:this.character.status()}:{}),
       time: this.time,
+      ...(this.rpg?{rpg:this.rpg.status()}:{}),
     };
   }
   step(dt) {
@@ -104,58 +130,54 @@ export class Game {
     if (player) {
       const b = this.physics.bodies.get(player.id),
         key = (k) => Number(this.keys.has(k));
-      const x = key("KeyD") - key("KeyA"),
-        z = this.planar ? 0 : key("KeyS") - key("KeyW"),
-        speed = (player.speed || 4) / Math.max(1, Math.hypot(x, z));
-      b.velocity.x = x * speed;
-      b.velocity.z = z * speed;
-      if (
-        key("Space") &&
-        this.physics.world.contacts.some(
-          (c) =>
-            (c.bi === b && c.ni.y < -0.55) || (c.bj === b && c.ni.y > 0.55),
-        )
-      ) {
-        b.velocity.y = 5;
-        this.keys.delete("Space");
+      const ground=this.physics.world.contacts.some(c=>(c.bi===b && c.ni.y<-.55)||(c.bj===b && c.ni.y>.55));
+      if(this.character) this.character.move(b,this.keys,dt,ground);
+      else {
+        const x = key("KeyD") - key("KeyA"),
+          z = this.planar ? 0 : key("KeyS") - key("KeyW"),
+          speed = (player.speed || 4) / Math.max(1, Math.hypot(x, z));
+        b.velocity.x = x * speed;
+        b.velocity.z = z * speed;
+        if (key("Space") && ground) {
+          b.velocity.y = 5;
+          this.keys.delete("Space");
+        }
       }
     }
     const index = new Map(this.rows.map((o) => [o.id, o]));
     this.physics.step(dt, (row) => Object.assign(index.get(row.id), row));
     const start = Date.now();
-    for (const o of this.rows) {
+    this.rpg?.begin();
+    // Spawned items become tickable on the following frame; removals never
+    // cause an adjacent script to skip its update.
+    for (const o of this.vm ? this.rows.slice() : this.rows) {
+      if (this.rpg?.removed.has(o.id)) continue;
       if (this.hidden.has(o.id)) continue;
       if (o.script) {
         if (Date.now() - start > 100)
-          throw Error("Script frame budget exceeded");
-        const raw = this.evaluate(
-          "update" +
-            o.id +
-            "(" +
-            JSON.stringify({ p: o.p, r: o.r, s: o.s }) +
-            "," +
-            dt +
-            "," +
-            this.time +
-            "," +
-            JSON.stringify([...this.keys]) +
-            ")",
-        );
-        const vectors = JSON.parse(raw);
-        if (
-          !Array.isArray(vectors) ||
-          vectors.length !== 3 ||
-          !vectors.every(
-            (v) =>
-              Array.isArray(v) &&
-              v.length === 3 &&
-              v.every((n) => Number.isFinite(n) && Math.abs(n) < 1e6),
-          )
-        )
-          throw Error("Invalid script transform");
-        [o.p, o.r, o.s] = vectors;
+          throw scriptError(o.id,"Script frame budget exceeded");
+        try {
+          const raw = this.evaluate(
+            "runScript(update" + o.id + "," +
+            JSON.stringify({id:o.id, p:o.p, r:o.r, s:o.s}) + "," +
+            dt + "," + this.time + "," + JSON.stringify([...this.keys]) + "," +
+            JSON.stringify(this.rpg!.scriptData()) + ")", o.id
+          );
+          if (typeof raw!=="string"||raw.length>8192)throw Error("Script output limit exceeded");
+          const packet=JSON.parse(raw);
+          if (!Array.isArray(packet)||packet.length!==4 ||
+            !packet.slice(0,3).every(v=>Array.isArray(v)&&v.length===3&&
+              v.every(n=>Number.isFinite(n)&&Math.abs(n)<1e6)))
+            throw Error("Invalid script transform");
+          this.rpg!.commandBatch(packet[3],o.id);
+          [o.p,o.r,o.s]=packet;
+        } catch(e) {
+          if(e?.scriptId===o.id)throw e;
+          throw scriptError(o.id,e?.message??e);
+        }
       } else if (
         !this.planar &&
+        !o.rpg &&
         o.kind === "Cube" &&
         o.body === "Off" &&
         o !== player
@@ -177,6 +199,7 @@ export class Game {
         }
       }
     }
+    this.rpg?.step(dt);
     const triggerOutcome = this.triggers.step(player, dt);
     this.triggers.resources.open(this.triggers.flags, (id) => {
       this.hidden.add(id);
@@ -194,7 +217,7 @@ export function hud(status, translate = (text: string) => text) {
   return [
     status.player
       ? translate(
-          status.planar ? "A/D · Space to jump" : "WASD · Space to jump",
+          status.planar ? "A/D · Space to jump" : status.character ? "WASD · Shift to run · Drag or arrows to look · V to switch view" : "WASD · Space to jump",
         )
       : "",
     status.total ? status.score + " / " + status.total : "",

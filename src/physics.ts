@@ -1,3 +1,4 @@
+import {attachCollider3d} from "./character-colliders";
 import { tileRects } from "./plane2d";
 import * as C from "cannon-es";
 import { Quaternion, Euler } from "three";
@@ -5,13 +6,13 @@ export class Physics {
   world = new C.World({ gravity: new C.Vec3(0, -9.81, 0), allowSleep: true });
   bodies = new Map();
   hits = [];
-  constructor(rows, planar = false) {
+  constructor(rows, planar = false, private deterministic = false) {
     for (const o of rows) {
       if (o.body === "Off") continue;
       const [x, y, z] = o.s.map((v) => Math.max(0.001, Math.abs(v) / 2));
       const body = new C.Body({
         mass: o.body === "Dynamic" ? o.mass : 0,
-        shape: o.tilemap2d
+        shape: o.tilemap2d || o.collider3d
           ? undefined
           : o.kind === "Sphere"
             ? new C.Sphere(Math.max(x, y, z))
@@ -27,6 +28,7 @@ export class Physics {
           );
         if (!body.shapes.length) continue;
       }
+      if(o.collider3d && !o.tilemap2d)attachCollider3d(body,o);
       body.position.set(o.p[0], o.p[1], planar ? 0 : o.p[2]);
       if (planar) {
         body.linearFactor.set(1, 1, 0);
@@ -53,7 +55,13 @@ export class Physics {
     }
   }
   step(dt, set) {
-    this.world.step(1 / 120, dt, 12);
+    // The accumulator overload can discard a substep on slow hosts based on
+    // performance.now(). Fixed-step playtests must not depend on host load.
+    if (this.deterministic) {
+      if (dt !== 1 / 60) throw Error("Fixed playtest requires 60 Hz ticks");
+      this.world.step(1 / 120);
+      this.world.step(1 / 120);
+    } else this.world.step(1 / 120, dt, 12);
     for (const [id, b] of this.bodies)
       if (b.mass) {
         const q = b.quaternion,

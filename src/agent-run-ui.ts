@@ -10,6 +10,11 @@ registerRussian({
   "Must remain running": "Игра не должна завершиться",
   "Score ≥ {min}": "Очки ≥ {min}",
   "Flag: {flag}": "Флаг: {flag}",
+  "Allow sandboxed scripts for this run":"Разрешить игровые скрипты на этот запуск",
+  "Review generated code before running it in the game sandbox":"Проверьте код перед запуском в игровой песочнице",
+  "Enable sandboxed scripts for this run before requesting code.":"Прежде чем просить код, разрешите игровые скрипты на этот запуск.",
+  "Simulation did not complete. Inspect the classified diagnostic.":"Симуляция прервана. Подробности в отчёте проверки.",
+  "Script changes require review even with Auto. Repairs may rewrite only the proposed script slots.":"Изменения скриптов требуют подтверждения даже в Авто. Исправления могут менять код только в предложенных объектах.",
   "Attempted edits": "Выполненные попытки",
   "Up to two more model requests are allowed within the reviewed scope.":
     "Разрешено до двух дополнительных запросов к модели в указанных пределах.",
@@ -132,6 +137,7 @@ export function setupRunUI(config: () => Record<string, unknown>) {
       live = active.has(phase),
       review = phase === "review",
       locked = !!busy || live || review;
+    get("allowScriptLabel").hidden = !on;
     const panel = get("agent"),
       region = get("agentRun");
     region.hidden = !on;
@@ -247,6 +253,7 @@ export function setupRunUI(config: () => Record<string, unknown>) {
           t(
             "Approved changes are made on a copy. The live scene changes only if the agreed checks pass; one Undo restores it.",
           ),
+          proposal.actions.some(a=>Object.hasOwn(a,"script"))?t("Script changes require review even with Auto. Repairs may rewrite only the proposed script slots."):"",
           t(
             "Up to two more model requests are allowed within the reviewed scope.",
           ),
@@ -392,7 +399,8 @@ export function setupRunUI(config: () => Record<string, unknown>) {
     snap = null;
     esig = "";
     sig = "";
-    await command("autoPlan", { ...config(), prompt, autoApply:get("autoApply").checked===true }, "Sending request");
+    const scriptAuthoring=get("allowScript").checked===true;get("allowScript").checked=false;
+    await command("autoPlan", { ...config(), prompt, scriptAuthoring, autoApply:get("autoApply").checked===true }, "Sending request");
     if (snap?.id && !notice) get("prompt").value = "";
     get("agentThread").scrollTop =
       get("agentRun").offsetTop - get("agentThread").offsetTop;

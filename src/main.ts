@@ -1,3 +1,4 @@
+import {playInputKeys} from "./character3d";
 import {createTurnActivity} from "./turn-activity";
 import {teamRoster,consultTeam,compactTeamScene,adviceRule} from "./team-work";
 import { worldCatalog } from "./semantic-catalog";
@@ -17,7 +18,7 @@ import { evidenceTracker } from "./mcp-evidence";
 import {externalTeam,teamReadOnlyTool} from "./external-team";
 import {verificationPrompt} from "./mcp-verification-prompt";
 import { sessionFile, ensureBridge, installPluginBridge } from "./platform";
-import { queryScene, batch, playtest, editContext } from "./harness";
+import { queryScene, batch, playtest, previewPlaytest, editContext } from "./harness";
 import { loadAsset, library } from "./assets";
 function catalog() {
   return Object.entries(scene.assets).map(([id, { type, name }]) => ({
@@ -110,8 +111,7 @@ const autonomous = createAutonomousAgent({
   unchanged(base) { return base.scene===scene && base.revision===revision && !scene.backup && updates?.state.phase!=="installing"; },
   context(rows,prompt) {
     // No original scripts, textures, models, filesystem paths or asset bytes leave the app.
-    const safe=rows.map(({script,...o})=>o);
-    return editContext(safe,prompt,catalog(),[],false,{...focus.identity(),revision});
+    return editContext(rows,prompt,catalog(),[],false,{...focus.identity(),revision});
   },
   stage(base) { const staged=new Scene(core,base.rows,base.assets);staged.next=base.next;return staged; },
   test:playtest,
@@ -169,14 +169,19 @@ function run(op, a) {
     }
     if (op === "playtest") {
       if (scene.backup) throw Error("Stop live playback before a playtest");
-      return playtest(scene.rows(), a);
+      return previewPlaytest(scene, revision, a, () => { const staged=new Scene(core,scene.rows(),scene.assets);staged.next=scene.next;return staged; });
+    }
+    if (op === "characterLook"){
+      if(!scene.game?.character || ![a?.yaw,a?.pitch].every(Number.isFinite))return {ok:false};
+      const bound=(v:number)=>Math.max(-2*Math.PI,Math.min(2*Math.PI,v));
+      scene.game.character.look(bound(a.yaw),bound(a.pitch));return {ok:true};
     }
     if (op === "input") {
       if (!Array.isArray(a?.keys)) throw Error("Expected keys array");
       if (!scene.game) return { ok: false };
       scene.game.keys = new Set(
         a.keys.filter((k) =>
-          ["KeyW", "KeyA", "KeyS", "KeyD", "Space"].includes(k),
+          playInputKeys.includes(k),
         ),
       );
       return { ok: true };
@@ -244,7 +249,7 @@ async function finaliseSceneReply(event,a,turn,result){
   const message=visibleReply(result.message,turn.secret);
   finishTurn(turn,result.actions.length?"proposed":"answered",message);
   let applied=false;
-  if(a.autoApply===true && result.actions.length && !result.actions.some(x=>["play","stop"].includes(x.op))){
+  if(a.autoApply===true && result.actions.length && !result.actions.some(x=>["play","stop"].includes(x.op) || Object.hasOwn(x,"script"))){
     if(pending?.chatRef!==turn || pending.reviewId!==result.reviewId)throw Error("This review is no longer current.");
     const commit=await editorCall(event,"apply",{reviewId:result.reviewId});
     if(!commit?.ok)throw Error(commit?.error||"Scene changes could not be applied.");applied=true;
@@ -347,6 +352,12 @@ async function editorCall(event, op, a) {
       }
       throw Error("Invalid team action.");
     }
+    if (op === "gameUIInput") {
+      if(!win || event?.sender!==win.webContents || event?.senderFrame!==win.webContents.mainFrame)
+        throw Error("Game UI input requires the editor window.");
+      if (!studio.gameUiInput(a)) return {ok:false};
+      revision++;return {ok:true};
+    }
     if (op === "mcpEvidence") return mcpEvidence.read();
     if(op==="mcpVerificationPrompt") {
       if(!win || event?.sender!==win.webContents || event?.senderFrame!==win.webContents.mainFrame) throw Error("Verification requires the editor window.");
@@ -427,11 +438,14 @@ async function editorCall(event, op, a) {
       return result;
     }
     if (op === "validateScript") {
-      const row = scene.rows().find((o) => o.id === a.id);
+      const rows=scene.rows().map(o=>({...o,script:""})),row=rows.find(o=>o.id===a.id);
       if (!row) throw Error("Select an object");
       if (!a.script) return { ok: true };
+      if (typeof a.script!=="string"||a.script.length>8000)throw Error("Script limit is 8000 characters");
       row.script = a.script;
-      const trial = new Game([row], compile([row]));
+      // Validate on an isolated copy with real player and target IDs, running only
+      // the proposed script. A script may refer to other entities by ID.
+      const trial = new Game(rows, compile(rows));
       try {
         trial.step(0.016);
       } finally {

@@ -336,3 +336,12 @@ test("Auto cannot commit a stale or stopped plan",async()=>{
    assert.equal(x.commits,0);
  }
 });
+test("script authoring needs explicit opt-in and review; repairs cannot widen to previously unscripted objects",async()=>{
+  for(const bad of [{op:"create",kind:"Cube",script:"self.p[1]++"},
+    {op:"set",id:3,script:"self.p[1]++"}]){
+    const x=mock((cfg,kind)=>kind==="plan"?{...first,actions:[{op:"set",id:2,script:"self.p[0]=1"},first.actions[1]]}:{message:"widen",actions:[bad]});
+    const run=x.h.start({...cfg,scriptAuthoring:true,autoApply:true});await at(x.h,"review");
+    assert.equal(x.commits,0);x.h.approve(run);
+    const f=await at(x.h,"failed");assert.match(f.error,/scope/);assert.equal(x.commits,0);
+  }
+});

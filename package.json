@@ -1,6 +1,6 @@
 {
   "name": "tersivo",
-  "version": "0.0.10",
+  "version": "0.0.11",
   "description": "Build worlds. Bring your own AI.",
   "main": "out/main.js",
   "scripts": {
@@ -11,8 +11,8 @@
     "test:game": "node tests/game-test.cjs",
     "pack:linux": "electron-builder --linux AppImage tar.gz --x64 --publish never",
     "test:platform": "node --test tests/platform-test.cjs",
-    "test:core": "node tests/gameplay-test.cjs && node tests/harness-test.cjs && node --test tests/viewport-cache.test.mjs && npm run test:platform && node tests/components-test.cjs && node --test tests/updates.test.cjs tests/mcp-client-test.cjs tools/verify-release.test.cjs && node tools/update-feed-smoke.cjs && npm run test:agent && npm run test:projects && npm run test:plugin && npm run test:spatial && node tests/project-harness-test.cjs && node tools/studio-assets-test.cjs && node --test tests/codex-registration-test.cjs && node --test tests/chat-memory-test.cjs && node tools/world-kit-test.cjs && node --test tests/model-profiles.test.cjs",
-    "test:viewport": "node tests/viewport-test.cjs && node tools/update-ui-smoke.cjs && node tests/components-panel-test.cjs && node tests/auto-ui-test.cjs && node tests/project-browser-test.cjs && node tools/platformer2d-export-test.cjs && node tests/project-review-test.cjs && node tools/studio-graphics-test.cjs && node tools/android-export-test.cjs && node tools/workspace-dock-test.cjs && node tools/agent-chat-test.cjs && node tools/world-kit-browser-test.cjs && node tests/mcp-verification-test.cjs && node tests/model-profiles-ui.cjs",
+    "test:core": "node tests/gameplay-test.cjs && node tests/harness-test.cjs && node --test tests/viewport-cache.test.mjs && npm run test:platform && node tests/components-test.cjs && node --test tests/updates.test.cjs tests/mcp-client-test.cjs tools/verify-release.test.cjs && node tools/update-feed-smoke.cjs && npm run test:agent && npm run test:projects && npm run test:plugin && npm run test:spatial && node tests/project-harness-test.cjs && node tools/studio-assets-test.cjs && node --test tests/codex-registration-test.cjs && node --test tests/chat-memory-test.cjs && node tools/world-kit-test.cjs && node --test tests/model-profiles.test.cjs && node tests/mosslight-post.cjs --core && node tests/character3d-test.cjs && node tests/rpg-runtime-test.cjs && node tests/game-ui.test.cjs",
+    "test:viewport": "node tests/viewport-test.cjs && node tools/update-ui-smoke.cjs && node tests/components-panel-test.cjs && node tests/auto-ui-test.cjs && node tests/project-browser-test.cjs && node tools/platformer2d-export-test.cjs && node tests/project-review-test.cjs && node tools/studio-graphics-test.cjs && node tools/android-export-test.cjs && node tools/workspace-dock-test.cjs && node tools/agent-chat-test.cjs && node tools/world-kit-browser-test.cjs && node tests/mcp-verification-test.cjs && node tests/model-profiles-ui.cjs && node tests/mosslight-post.cjs && node tests/character3d-export.cjs && node tests/game-ui-browser.cjs && node tests/rpg-export-test.cjs",
     "test:agent": "node --test tests/autonomous-agent.test.cjs tests/team-work.test.cjs && node tests/autonomous-native.test.cjs",
     "test:projects": "node tests/project-test.cjs && node tests/platformer2d-test.cjs",
     "test:plugin": "node --test tests/plugin-test.cjs && node tests/file-first-test.cjs",

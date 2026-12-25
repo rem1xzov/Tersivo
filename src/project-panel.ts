@@ -1,3 +1,4 @@
+import {syncGameUI} from "./game-ui-editor";
 import { syncProjectReview } from "./project-review";
 import "./project-panel.css";
 import {
@@ -173,6 +174,7 @@ function options(id: string, items: any[], value: string, empty?: string) {
 export function syncProjectPanel(state: any, entity: number) {
   if (!state.campaign || !document.getElementById("tree")) return;
   if (!panel) mount();
+  syncGameUI(panel,state);
   syncProjectReview(panel,state.projectReview,state.revision,state.playing);
   active = state;
   selected = entity;

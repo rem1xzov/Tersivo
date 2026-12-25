@@ -40,3 +40,11 @@
   color: var(--muted);
   line-height: 1.35;
 }
+
+#character-3d-components fieldset{margin:0;padding:4px 0;border:0;min-width:0}
+#character-3d-components summary{font-weight:600;cursor:pointer;margin:4px 0}
+#character-3d-components fieldset>button{margin:4px 4px 0 0}
+#character-3d-components .collider-part{border-top:1px solid #444;margin:6px 0;padding-top:4px}
+#character-3d-components .collider-axis{display:grid;grid-template-columns:1fr repeat(3,minmax(0,1fr));align-items:center;gap:3px;margin:3px 0}
+#character-3d-components .collider-axis input{width:100%;min-width:0}
+#character-3d-components output{display:block;overflow-wrap:anywhere}

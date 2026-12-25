@@ -144,6 +144,38 @@ async function run() {
       "#add-component",
     ])
       await visible(s);
+    // Create both opt-in 3D components through the actual editor, edit their
+    // controls, then remove them. Plain legacy objects must not show empty panels.
+    await hidden("#character-3d-components");
+    await add("character3d");
+    await visible("#character3d-component");
+    assert.equal(row(2).role,"Player");
+    await page.selectOption('#character3d-component [name="view"]',"first");
+    await page.fill('#character3d-component [name="jumpSpeed"]',"6");
+    await page.click('#character3d-component [type="submit"]');
+    await until(()=>row(2).character3d?.view==="first" && row(2).character3d.jumpSpeed===6);
+    await add("collider3d");
+    await visible("#collider3d-component");
+    await el("#collider3d-component").getByRole("button",{name:"Add shape",exact:true}).click();
+    await el('#collider3d-component [name="size"]').nth(3).fill("2");
+    await page.click('#collider3d-component [type="submit"]');
+    await until(()=>row(2).collider3d?.parts?.[1]?.size[0]===2);
+    await el("#collider3d-component").getByRole("button",{name:"Remove component",exact:true}).click();
+    await hidden("#collider3d-component");
+    await el("#character3d-component").getByRole("button",{name:"Remove component",exact:true}).click();
+    await hidden("#character-3d-components");
+    await page.selectOption("#role","None");
+    await until(()=>row(2).role==="None");
+    await hidden("#rpg-behavior");
+    await add("rpg-quest");
+    await visible("#rpg-behavior form");
+    await el('#rpg-behavior [name="key"]').fill("prism");
+    await el('#rpg-behavior [name="title"]').fill("Return the lamp");
+    await page.click('#rpg-behavior [type="submit"]');
+    await until(()=>row(2).rpg?.key==="prism"&&row(2).rpg?.title==="Return the lamp");
+    await page.click('#rpg-behavior [type="button"]');
+    await hidden("#rpg-behavior");
+    assert(!row(2).rpg);
     const take = process.env.TERSIVO_INSPECTOR_SHOTS;
     if (take) {
       fs.mkdirSync(take, { recursive: true });
