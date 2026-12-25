@@ -8,7 +8,7 @@ module.exports = async function focusedEditor(ipc, tool) {
     const { scene, request } = JSON.parse(
       JSON.parse(b).messages.at(-1).content,
     );
-    const a = {
+    const a = request === "Selected trigger QA" ? {op:"set",id:scene.focus.id,trigger:{when:"enter",radius:2,message:"Welcome",once:true}} : {
       op: "create",
       kind: "Cube",
       name: "Curtain QA",
@@ -75,6 +75,22 @@ module.exports = async function focusedEditor(ipc, tool) {
     assert.equal(after.objects.at(-1).parent, id);
     await tool("undo");
     assert.deepEqual((await tool("state")).objects, before.objects);
+    const triggerObject=(await tool("create",{kind:"Cube",name:"Selected trigger fixture"})).id;
+    const baseline=(await tool("state"));
+    const triggerTarget={...target,objectId:triggerObject,revision:baseline.revision};
+    assert((await ipc("selectionUpdate",triggerTarget)).ok);
+    const trigger=await ipc("ask",{...args,target:triggerTarget,prompt:"Selected trigger QA",autoApply:true});
+    assert(!trigger.error,trigger.error);
+    assert.equal(trigger.applied,false);assert.equal(trigger.requiresReview,true);
+    assert.deepEqual((await tool("state")).objects,baseline.objects);
+    assert((await ipc("apply",{reviewId:trigger.reviewId})).ok);
+    const authored=(await tool("state")).objects;
+    assert.equal(authored.find(o=>o.id===triggerObject).trigger.message,"Welcome");
+    assert.deepEqual(authored.filter(o=>o.id!==triggerObject),before.objects);
+    await tool("undo");
+    assert.deepEqual((await tool("state")).objects,baseline.objects);
+    await tool("undo");
+    assert.deepEqual((await tool("state")).objects,before.objects);
     console.log(
       "PASS editor IPC + MCP: selected stable identity, scoped prompt, bounded child preview, exact review token, approved apply and undo.",
     );

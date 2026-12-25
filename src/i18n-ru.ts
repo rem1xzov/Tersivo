@@ -1,6 +1,8 @@
 // Canonical English UI keys. These labels are never written back into projects,
 // MCP messages, code, or provider requests. Product names and protocol IDs stay intact.
 export const russian: Record<string, string> = {
+  "Restore": "Восстановить",
+  "Undo object edit": "Отменить правку объекта",
   "Expand agent panel": "Развернуть панель агента",
   "Your request": "Ваш запрос",
   "Agent conversation": "Разговор с агентом",
@@ -62,6 +64,15 @@ export const russian: Record<string, string> = {
   "Delete object": "Удалить объект",
   "Scene agent": "Агент сцены",
   "Edit scene": "Редактировать сцену",
+  "Starter template (replace scene)": "Стартовый шаблон (заменить сцену)",
+  "Describe the game, its controls and goal": "Опишите игру, управление и цель",
+  "Describe a starter game to replace the scene": "Опишите шаблон игры для замены сцены",
+  "Generate game only accepts non-destructive scene edits without scripts.": "В этом режиме нельзя удалять объекты, управлять запуском или записывать скрипты.",
+  "Provider returned no usable text.": "Провайдер не вернул пригодный для чтения текст.",
+  "Provider returned invalid response JSON.": "Провайдер вернул ответ в неверном формате JSON.",
+  "Provider context exceeds its size budget.": "Контекст запроса превышает допустимый размер.",
+  "Provider response exceeds its size budget.": "Ответ провайдера превышает допустимый размер.",
+  "Provider exceeded the requested output limit.": "Провайдер превысил лимит токенов ответа.",
   "Generate game": "Создать игру",
   "Retry invalid plan once": "Повторить запрос при ошибке плана",
   "If the plan is invalid, send one more model request with the diagnostic. Uses your provider quota.":

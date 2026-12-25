@@ -144,6 +144,14 @@ async function run() {
       "#add-component",
     ])
       await visible(s);
+    await hidden("#spin-component");
+    await add("spin");await visible("#spin-component");
+    await page.selectOption('#spin-component [name="axis"]',"z");
+    await page.fill('#spin-component [name="speed"]',"-90");
+    await page.click('#spin-component [type="submit"]');
+    await until(()=>row(2).spin?.axis==="z"&&row(2).spin.degreesPerSecond===-90);
+    await page.click('#spin-component [type="button"]');await hidden("#spin-component");
+    assert.equal(row(2).spin,null);
     // Create both opt-in 3D components through the actual editor, edit their
     // controls, then remove them. Plain legacy objects must not show empty panels.
     await hidden("#character-3d-components");

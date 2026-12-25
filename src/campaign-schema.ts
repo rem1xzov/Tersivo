@@ -1,43 +1,11 @@
 import {playInputKeys} from "./character3d";
 import { z } from "zod";
 import {gameUILayout} from "./game-ui";
-import { props } from "./props";
+import { campaignEdits, entityId as num, sceneVec3 as xyz } from "./scene-contract";
 const label = z.string().trim().min(1).max(64),
   id = z.string().regex(/^[A-Za-z0-9_-]{1,48}$/);
 const alias = z.string().regex(/^\$[A-Za-z][A-Za-z0-9_]{0,20}$/);
-const ref = z.union([id, alias]),
-  num = z.number().int().positive().max(100000000);
-const xyz = z.tuple([
-  z.number().min(-1e6).max(1e6),
-  z.number().min(-1e6).max(1e6),
-  z.number().min(-1e6).max(1e6),
-]);
-const { script: _omit, ...safeProps } = props;
-const fields = {
-  ...safeProps,
-  p: xyz.optional(),
-  s: xyz.optional(),
-  r: xyz.optional(),
-};
-const ed = z.discriminatedUnion("op", [
-  z
-    .object({
-      op: z.literal("create"),
-      kind: z.enum([
-        "Cube",
-        "Sphere",
-        "Floor",
-        "Camera",
-        "Light",
-        "Model",
-        "Group",
-      ]),
-      ...fields,
-    })
-    .strict(),
-  z.object({ op: z.literal("set"), id: num, ...fields }).strict(),
-  z.object({ op: z.literal("delete"), id: num }).strict(),
-]);
+const ref = z.union([id, alias]);
 export const campaignAction = z.discriminatedUnion("op", [
   z.object({op:z.literal("setGameUI"),widgets:gameUILayout}).strict(),
   z
@@ -84,7 +52,7 @@ export const campaignAction = z.discriminatedUnion("op", [
       at: xyz.optional(),
     })
     .strict(),
-  z.object({ op: z.literal("editObject"), level: ref, edit: ed }).strict(),
+  z.object({ op: z.literal("editObject"), level: ref, edit: campaignEdits.action }).strict(),
 ]);
 export const graphShape = {
   level: id.optional(),

@@ -1,3 +1,5 @@
+import { canSpin,defaultSpin } from "./spin";
+import { syncSpinPanel } from "./spin-panel";
 import { rpgChoices,syncRpgPanel } from "./rpg-panel";
 import {
   captureSelection,
@@ -50,6 +52,7 @@ export function availableComponents(o: any, rows: any[]): Choice[] {
     root = !o.parent,
     ordinary = !o.role || o.role === "None";
   const hasView = rows.some((r) => r.camera2d);
+  if(!o.spin && canSpin(o,hasView)) add("spin","Spin","Rotate this mesh during play.",{spin:defaultSpin()});
   if(root && !hasView && ["Cube","Sphere","Model"].includes(o.kind) && !o.character3d && !o.tilemap2d && !o.sprite2d && !o.door && !o.trigger && !o.script && !o.feedback && (ordinary || o.role==="Player") && !rows.some(r=>r.id!==o.id && r.role==="Player"))
     add("character3d","Character controller","Follow this player in 3D.",{role:"Player",character3d:{view:"third"}});
   if(root && mesh && !o.tilemap2d && !o.collider3d && (o.role==="Player" || (o.body && o.body!=="Off")))
@@ -241,6 +244,7 @@ export function syncComponentPicker(
 ) {
   if (!host) mount();
   syncRpgPanel(row,playing);
+  syncSpinPanel(row,rows,playing);
   commit = write;
   choices = availableComponents(row, rows);
   host.hidden = !row;

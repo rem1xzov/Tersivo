@@ -130,7 +130,8 @@ $("ask").onclick = async () => {
     const result = await call("ask", {
       ...config(),...chatRef(),runId,autoApply,
       ...(scoped?{target}:{}),
-      design: $("task").value === "game",
+      design: ["game","starter"].includes($("task").value),
+      starterTemplate: $("task").value === "starter",
       repairOnce: $("repairOnce").checked,
       prompt: draft,
     });
@@ -168,6 +169,7 @@ $("ask").onclick = async () => {
       set: "Change",
       delete: "Delete",
       restore: "Restore",
+      restore_edit: "Undo object edit",
       play: "Start playback",
       stop: "Stop playback",
     };
@@ -315,16 +317,17 @@ const refreshTask = () => {
   refreshSelectionMode();
   const scoped = $("task").value === "selected";
   const design = $("task").value === "game";
+  const starter = $("task").value === "starter";
   const auto = $("task").value === "auto";
   $("prompt").placeholder = t(
-    scoped ? "Describe a change to this object" : auto ? "Describe an edit and how to verify it" : design
-      ? "Describe a collection game"
+    scoped ? "Describe a change to this object" : auto ? "Describe an edit and how to verify it" : starter ? "Describe a starter game to replace the scene" : design
+      ? "Describe the game, its controls and goal"
       : "Describe an edit or ask a question",
   );
   $("repairOnce").parentElement.hidden=scoped||auto;
   $("composerMore").hidden=scoped;
   $("sharing").textContent = t(
-    scoped ? "Shares prompt, object and nearby scene metadata" : auto ? "Shares prompt + scene metadata" : design ? "Shares prompt" : "Shares scene + prompt",
+    scoped ? "Shares prompt, object and nearby scene metadata" : auto ? "Shares prompt + scene metadata" : starter ? "Shares prompt" : "Shares scene + prompt",
   );
 };
 

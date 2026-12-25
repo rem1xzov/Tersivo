@@ -205,17 +205,14 @@ export function editContext(
   return {
     ...meta,
     frame: FRAME,
-    worldKit:worldCatalog.map(({key,description,size,id})=> options.compact ? {key,id} : {key,description,size}),
+    worldKit:worldCatalog.map(({key,description,size,id,tags,placement,collider})=> options.compact ? {key,id} : {key,description,size,tags,placement,hasAuthoredCollider:!!collider}),
     objects,
     totalObjects: rows.length,
     omittedObjects: rows.length - objects.length,
     assets: assets
       .slice(0, options.compact?8:16)
-      .map(({ id, type, name }) => ({
-        id,
-        type,
-        name: String(name).slice(0, 80),
-      })),
+      .map((a) => ({id:a.id,type:a.type,name:String(a.name).slice(0,80),
+        ...(a.source && a.type==="Model"? {source:a.source, tags:a.tags?.slice(0,8)??[], nominalSize:a.nominalSize??null,placement:a.placement??"asset-origin",hasAuthoredCollider:!!a.collider}: {})})),
     omittedAssets: Math.max(0, assets.length - (options.compact?8:16)),
     collisions: collisions.slice(-8),
     playing,

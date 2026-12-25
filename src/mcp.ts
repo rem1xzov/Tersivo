@@ -1,14 +1,9 @@
-import {playInputKeys} from "./character3d";
-import { collabDocs,collabShapes } from "./external-team";
-import { projectDocs, projectTools } from "./project-mcp-schema";
-import { props } from "./props";
+import {publicToolNames,publicToolSchema,toolDescriptions} from "./mcp-tools";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { z } from "zod";
 import fs from "node:fs";
 import path from "node:path";
 import { sessionFile } from "./platform";
-import { extraTools, extraDescriptions } from "./harness-schema";
 import { version } from "../package.json";
 import {randomUUID} from "node:crypto";
 // Random per process, not a persistent client/device ID. Never sent off localhost.
@@ -53,65 +48,12 @@ async function editor(op: string, a = {}) {
 server.server.oninitialized = () => {
   void editor("mcp_handshake").catch(() => {});
 };
-const v = z.tuple([z.number(), z.number(), z.number()]).optional();
-const tr = { ...props, p: v, r: v, s: v };
-const describe = {
-  ...collabDocs,
-  ...extraDescriptions,
-  ...projectDocs,
-  state:
-    "Full scene with transforms, script sources, frame, game and errors. Prefer scene_query for compact discovery.",
-  errors: "Read the last ten editor errors.",
-  input:
-    "Hold the listed keys in live Play mode. An empty array releases them.",
-  assets:
-    "List project assets; includeCatalog:true also returns placeable built-in models with keys, descriptions and sizes. Never returns binary data.",
-  collisions: "Read up to 16 recent collider ID pairs from the live game.",
-  play: "Start live gameplay from the active edit scene. Use playtest for isolated assertions.",
-  stop: "Stop live gameplay and restore original edit transforms.",
-  undo: "Revert one edit or an entire successful batch. Only in Edit mode.",
-  redo: "Reapply the most recently undone edit. Only in Edit mode.",
-  create:
-    "Create an entity in Edit mode. p/r/s are local position/degrees YXZ/scale. Model needs an asset ID. Parent is another entity ID. Physical bodies and game roles require suitable root meshes.",
-  set: "Edit fields by ID in Edit mode. p/r/s are local position/degrees YXZ/scale. parent:null detaches. Editable script is a per-frame TypeScript body using self.p/r/s, dt, time, keys on nonphysical objects. game.object(id), distance(id), pressed(key), state, send/broadcast and messages, and checked setPosition/setRotation/setScale support object interactions (see docs/game-scripts.md).",
-  delete:
-    "Delete the entity in Edit mode; children become root objects. Undo is available.",
-};
-for (const [op, inputSchema] of Object.entries({
-  ...collabShapes,
-  ...extraTools,
-  ...projectTools,
-  state: {},
-  errors: {},
-  input: {
-    keys: z.array(z.enum(playInputKeys)).max(playInputKeys.length),
-  },
-  assets: {includeCatalog:z.boolean().optional()},
-  collisions: {},
-  play: {},
-  stop: {},
-  undo: {},
-  redo: {},
-  delete: { id: z.number().int() },
-  create: {
-    kind: z.enum([
-      "Cube",
-      "Sphere",
-      "Floor",
-      "Camera",
-      "Light",
-      "Model",
-      "Group",
-    ]),
-    ...tr,
-  },
-  set: { id: z.number().int(), ...tr },
-})) {
+for (const op of publicToolNames) {
   server.registerTool(
     op,
     {
-      description: describe[op],
-      inputSchema: ["project_file","project_edit","team_brief","team_contribute"].includes(op) ? z.object(inputSchema).strict() : inputSchema,
+      description: toolDescriptions[op],
+      inputSchema: publicToolSchema(op),
     },
     async (a) => {
       let data;

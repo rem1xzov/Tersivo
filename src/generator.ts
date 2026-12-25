@@ -1,4 +1,7 @@
 import { z } from "zod";
+/** General game authoring shares the editor's declarative scene action contract, not its deletion or script permissions. */
+export const gameBrief = `Generate a playable design from the user's brief in the EXISTING scene. Return only {message,actions}. Author real goals, interactions, placement and constraints appropriate to the brief; you are not limited to starter layouts. Use supported components and existing object IDs. Generate mode permits create, set, place and world only. Never delete or replace the scene, play/stop, or write scripts (including empty scripts). Prefer additive changes and do not repurpose unrelated authored objects. Use declarative gameplay components; if the request needs unavailable capabilities, explain what is missing instead of promising them. A collection goal is appropriate only when requested. Do not claim testing or execution.`;
+/** Explicit legacy starter templates for users who choose to replace their scene on review. */
 export const designer = `Design a small playable 3D game. Return ONE JSON object without Markdown. Write the message and objectives in the user's language. For ordinary collection games, collect every pickup to win. Use:
 {"message":"Briefly describe your design and the win condition in the same language as the user.","title":"Short name","layout":"ring","player":"#73dfc5","prize":"#ffba3d","floor":"#445061","count":5,"hazards":2,"speed":4}
 Choose layout ring, zigzag or cross. Colors must be six-digit hex with #. count 2 to 8, hazards 0 to 4, speed 2 to 7.

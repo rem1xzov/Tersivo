@@ -1,3 +1,5 @@
+import { sceneVec3 } from "./scene-contract";
+import { migrateLegacySpin } from "./spin";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { Scene } from "./scene";
@@ -21,6 +23,7 @@ const prefab = z.object({
 });
 const documentV3 = z.object({
   version: z.literal(3),
+  gameplayVersion: z.literal(1).optional(),
   id: z.string().uuid(),
   title: name,
   menu: z.boolean(),
@@ -107,6 +110,11 @@ export class Project {
         )
       )
         throw Error("Invalid project link");
+      if (d.gameplayVersion === undefined) {
+        for (const l of d.levels) l.objects = migrateLegacySpin(l.objects);
+        for (const p of d.prefabs) p.objects = migrateLegacySpin(p.objects);
+        d.gameplayVersion = 1;
+      }
       d.prefabs = d.prefabs.map((p) => validatePrefab(core, p, assets));
       for (const l of d.levels) {
         const s = new Scene(core, l.objects, assets);
@@ -120,9 +128,10 @@ export class Project {
       this.scene = this.build(d.current);
     } else {
       if (input && !Array.isArray(input.objects)) throw Error("Invalid scene");
-      this.scene = new Scene(core, input?.objects, assets);
+      this.scene = new Scene(core, input ? migrateLegacySpin(input.objects) : undefined, assets);
       this.doc = {
         version: 3,
+        gameplayVersion: 1,
         id: randomUUID(),
         title: "Tersivo Game",
         menu: false,
@@ -294,7 +303,7 @@ export class Project {
         const at =
           a.at === undefined
             ? undefined
-            : z.tuple([z.number(), z.number(), z.number()]).parse(a.at);
+            : sceneVec3.parse(a.at);
         const ids = new Map(
           p.objects.map((o, i) => [o.id, this.scene.next + i]),
         );

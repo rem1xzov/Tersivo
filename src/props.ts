@@ -1,3 +1,5 @@
+import { entityId } from "./scene-values";
+import { spinConfig } from "./spin";
 import {terrainProps} from "./world-terrain";
 import {props3d} from "./character3d";
 import { rpgConfig } from "./rpg-config";
@@ -42,6 +44,7 @@ export const trigger = z
   );
 export const props = {
   ...props2d,
+  spin: spinConfig.nullable().optional(),
   ...props3d,
   ...terrainProps,
   rpg: rpgConfig.nullable().optional(),
@@ -53,7 +56,7 @@ export const props = {
   speed: z.number().min(0.1).max(25).optional(),
   script: z.string().max(8000).optional(),
   name: z.string().trim().max(64).optional(),
-  parent: z.number().int().positive().nullable().optional(),
+  parent: entityId.nullable().optional(),
   color: z
     .string()
     .regex(/^#[0-9a-f]{6}$/i)

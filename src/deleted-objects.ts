@@ -1,33 +1,20 @@
-// Memory of committed removals belongs to exactly one live Scene. Nothing here is
-// exported, written to disk, passed to a provider, or accepted from a model.
-import { keyForAsset } from "./semantic-catalog";
-
-type Row = { id: number; name?: string; kind: string; asset?: string; [key: string]: any };
+// Local history for exactly one open Scene. Deletions include within-batch
+// snapshots; edits reuse existing Undo checkpoints instead of keeping a second
+// scene journal. No snapshots are written to disk or sent to a provider.
+import { isDeepStrictEqual } from "node:util";
+import { findHistoryObjects, parseHistoryIntent, type HistoryRow as Row } from "./object-reference";
 const MAX_ROWS = 32, MAX_BYTES = 512 * 1024;
-const normalize = (s: string) => s.normalize("NFKC").toLowerCase().replace(/ё/g,"е");
-const words = (s: string) => normalize(s).match(/[\p{L}\p{N}]+/gu) || [];
-const aliases: Record<string,string[]> = {
-  birch:["birch","берез","tree","дерев"],oak:["oak","дуб","tree","дерев"],pine:["pine","сосн","tree","дерев"],cottage:["cottage","домик","коттедж","дом"],
-  lodge:["lodge","домик","дом"],fence:["fence","изгород","забор"],rock:["rock","камн","камен"],meadow:["meadow","полян"],
-  cube:["cube","куб"],sphere:["sphere","сфер","шар"],camera:["camera","камер"],light:["light","свет"],
-  floor:["floor","пол"],group:["group","групп"],
-};
-const filler = new Set(words("the a an that this my please last previous it deleted removed object model mesh эту этот это ту тот его ее мой мою пожалуйста последний последнюю удаленную удаленный удаленное удаленные удаленного удалённую объект модель модельку обратно назад"));
-const stateTerms = /(?:\b(?:to|position|rotation|scale|color|material|location|undo|settings|version|and|or)\b|(?:^|\s)(?:на|в|к|и|или|цвет|материал|позици\p{L}*|масштаб|поворот|координат\p{L}*|состояни\p{L}*)(?=\s|$))/u;
-function parseIntent(text: string) {
-  const full = normalize(text.trim()).replace(/[.!?]+$/, "");
-  const m = full.match(/^(?:(?:please|пожалуйста)[,\s]+)?(?:(?:верни(?:те)?|восстанови(?:те)?|возврати(?:те)?|restore|undelete|return)\s+(.+)|bring\s+(?:back\s+(.+)|(.+)\s+back)|put\s+(.+)\s+back)$/u);
-  if (!m) return null;
-  let phrase = m.slice(1).find(Boolean)!;
-  // Object retrieval, not "return the door to its previous position" or compound edits.
-  if (stateTerms.test(phrase) || /[;\n]/.test(phrase)) return null;
-  const ids = [...phrase.matchAll(/(?:#|№|\b(?:id|no)\.?\s*[:=]?\s*)\s*(\d{1,9})(?!\d)/gi)].map(x=>Number(x[1]));
-  phrase = phrase.replace(/(?:#|№|\b(?:id|no)\.?\s*[:=]?\s*)\s*\d{1,9}(?!\d)/gi," ");
-  if(!ids.length && /^\d{1,9}$/.test(phrase.trim())){ids.push(Number(phrase.trim()));phrase="";}
-  return {ids, terms:words(phrase).filter(w=>!filler.has(w)), ru:/[а-я]/.test(full)};
+
+export function lastObjectEdit(live:Row, past:readonly Row[][]):Row|undefined {
+  for(let i=past.length-1;i>=0;i--){
+    const old=past[i].find(row=>row.id===live.id);
+    // Don't cross an entity creation, deletion/restore, or project/scene boundary.
+    if(!old)return;
+    if(!isDeepStrictEqual(old,live))return old;
+  }
 }
 
-export class DeletedObjects {
+export class ObjectHistory {
   private entries = new Map<number, { row: Row; size: number }>();
   private bytes = 0;
   private forget(id: number) {
@@ -51,32 +38,25 @@ export class DeletedObjects {
     if(!entry)throw Error("Deleted object is no longer available.");
     return structuredClone(entry.row);
   }
-  plan(text: string) {
-    const want=parseIntent(text); if(!want)return null;
-    const {ids,terms,ru}=want;
-    const rows=[...this.entries.values()].map(e=>e.row).reverse();
-    const matching=(row,terms,ids)=>{
-      if(ids.length && (new Set(ids).size!==1 || row.id!==ids[0]))return false;
-      const key=keyForAsset(row.asset), tokens=words([row.kind,row.name,key?.name,key?.key].filter(Boolean).join(" "));
-      const tags=[...(aliases[normalize(row.kind)]||[]),...(key?aliases[key.key]||[]:[])];
-      // Match all meaningful words rather than accidentally restoring a different object of this kind.
-      return terms.every(t=>tokens.includes(t)||tags.some(tag=>t===tag || (/^[а-я]+$/.test(tag) && t.startsWith(tag) && t.length-tag.length<=3)));
-    };
-    let matches=rows.filter(row=>matching(row,terms,ids));
-    // Bare trailing numbers are often names ("Lamp 2"); prefer the actual name.
-    // Only then interpret "берёзу 10" as an explicit ID qualified by the noun.
-    const last=terms.at(-1);
-    if(!matches.length && !ids.length && last && /^\d{1,9}$/.test(last))
-      matches=rows.filter(row=>matching(row,terms.slice(0,-1),[Number(last)]));
-    if(matches.length!==1) {
+  plan(text:string,live:()=>Row[],past:readonly Row[][],assets:Record<string,any>){
+    const want=parseHistoryIntent(text);
+    if(!want)return null;
+    const {ru,mode}=want;
+    const rows=mode==="edit"?live():[...this.entries.values()].map(e=>e.row).reverse();
+    const matches=findHistoryObjects(rows,want,assets);
+    if(matches.length!==1){
       const list=matches.slice(0,8).map(o=>"#"+o.id+" "+(o.name||o.kind)).join(", ");
       return {message:matches.length
-        ? (ru?"Какой объект вернуть? Укажи номер: ":"Which object should I restore? Specify its ID: ")+list
-        : ru?"В истории удалений открытой сцены такого объекта нет.":"No matching object in this open scene’s recent deletions.",
-        actions:[]};
+        ? (ru?"Укажи номер нужного объекта: ":"Specify the object ID: ")+list
+        : mode==="edit"?(ru?"В открытой сцене такого объекта нет.":"No matching object in this open scene.")
+        :(ru?"В истории удалений открытой сцены такого объекта нет.":"No matching object in this open scene’s recent deletions."), actions:[]};
     }
     const row=matches[0],label=(row.name||row.kind)+" #"+row.id;
-    return {message:ru?"Восстановление исходного объекта: "+label+".":"Restore the original object: "+label+".",
-      actions:[{op:"restore",id:row.id,name:row.name||row.kind}],restoreId:row.id};
+    if(mode==="edit" && !lastObjectEdit(row,past))
+      return {message:ru?"Нет предыдущего изменения объекта: "+label+".":"No earlier edit available for "+label+".",actions:[]};
+    const message=mode==="deleted"?(ru?"Восстановление исходного объекта: ":"Restore the original object: "):
+      (ru?"Отмена последнего изменения объекта: ":"Undo the last edit to: ");
+    return {message:message+label+".",restoreMode:mode,restoreId:row.id,
+      actions:[{op:mode==="edit"?"restore_edit":"restore",id:row.id,name:row.name||row.kind}]};
   }
 }

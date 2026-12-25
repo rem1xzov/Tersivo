@@ -2,9 +2,24 @@ import { checkWav, maxWav } from "./wav";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { props3d } from "./character3d";
+import { keyForAsset } from "./asset-registry";
+import { worldAsset } from "./world-assets";
+const dim = z.number().positive().max(10000);
+// Optional, *declared* metadata in a project's model or glTF asset.extras.tersivo.
+// Ignore unrecognised glTF extras, but reject malformed opted-in metadata.
+const assetMetadata = z
+  .object({
+    tags: z.array(z.string().trim().min(1).max(28)).max(8).optional(),
+    size: z.tuple([dim, dim, dim]).optional(),
+    placement: z.enum(["ground", "asset-origin"]).optional(),
+    collider: props3d.collider3d,
+  })
+  .strict();
 const media = z.object({
   name: z.string().max(255),
   type: z.enum(["Model", "Texture"]),
+  metadata: assetMetadata.optional(),
   data: z
     .string()
     .max(100000000)
@@ -31,7 +46,22 @@ const sound = z
       ctx.addIssue({ code: "custom", message: "Invalid PCM WAV" });
     }
   });
-export const library = z.record(z.string().uuid(), z.union([media, sound]));
+export const library = z
+  .record(z.string().uuid(), z.union([media, sound]))
+  .superRefine((assets, ctx) => {
+    // A reserved catalog ID may not silently supply geometry for a different
+    // subject. Verify when reading a library, not on each provider context query.
+    for (const [id, a] of Object.entries(assets))
+      if (
+        keyForAsset(id) &&
+        (a.type !== "Model" || worldAsset(id).data !== a.data)
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: [id],
+          message: "Reserved catalog ID does not match the bundled model.",
+        });
+  });
 function read(f) {
   if (fs.statSync(f).size > 48 * 1024 * 1024)
     throw Error("Maximum file size is 48 MiB");
@@ -57,6 +87,7 @@ export function loadAsset(f, type) {
   )
     throw Error("Unsupported file type");
   let bytes = read(f);
+  let metadata: z.infer<typeof assetMetadata> | undefined;
   const mime =
     ext === ".png"
       ? "image/png"
@@ -67,6 +98,8 @@ export function loadAsset(f, type) {
           : "model/gltf+json";
   if (ext === ".gltf") {
     const json = JSON.parse(bytes.toString("utf8").replace(/^\uFEFF/, ""));
+    const declared = json.asset?.extras?.tersivo;
+    if (declared !== undefined) metadata = assetMetadata.parse(declared);
     const dir = fs.realpathSync(path.dirname(f));
     let total = bytes.length;
     for (const ref of [...(json.buffers || []), ...(json.images || [])]) {
@@ -100,5 +133,6 @@ export function loadAsset(f, type) {
     name: path.basename(f),
     data: "data:" + mime + ";base64," + bytes.toString("base64"),
     type,
+    ...(metadata ? { metadata } : {}),
   };
 }

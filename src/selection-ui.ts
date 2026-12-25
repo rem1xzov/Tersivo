@@ -39,8 +39,8 @@ registerRussian({
   "Clear selection": "Снять выделение",
   "Choose an object in the scene or hierarchy.":
     "Выберите объект на сцене или в иерархии.",
-  "Only this object and new direct children.":
-    "Только этот объект и его новые дочерние объекты.",
+  "Only this object and listed direct children. Behaviour and asset edits require review.":
+    "Только этот объект и показанные прямые потомки. Изменения логики и ресурсов требуют подтверждения.",
   "Selection changed. Choose the target for this draft.":
     "Выделение изменилось. Подтвердите объект для этого запроса.",
   "Use this object": "Привязать к этому объекту",
@@ -119,7 +119,7 @@ function draw() {
     : mismatch
       ? t("Selection changed. Choose the target for this draft.")
       : scoped && target
-        ? t("Only this object and new direct children.")
+        ? t("Only this object and listed direct children. Behaviour and asset edits require review.")
         : "";
   notice.hidden = !notice.textContent;
   get("selectionContext").dataset.scoped = String(scoped);

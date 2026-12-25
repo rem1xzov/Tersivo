@@ -64,7 +64,7 @@ async function test() {
     const cube = (await tool("state")).objects.find((o) => o.kind === "Cube");
     await page.waitForTimeout(500);
     await page.screenshot({ path: "test-artifacts/before.png" });
-    await tool("set", { id: cube.id, p: [0.75, 0.75, 0] });
+    await tool("set", { id: cube.id, p: [0.75, 0.75, 0], spin: {axis:"y",degreesPerSecond:45} });
     await page.click("#save");
     await page.click("#new");
     assert.equal((await tool("state")).objects[1].p[0], 0);
@@ -107,6 +107,7 @@ async function test() {
     await page.screenshot({ path: "test-artifacts/settings.png" });
     await page.keyboard.press("Escape");
     await testProtocols(page);
+    await require("./generate-game-ipc.cjs")((op,a)=>page.evaluate(([op,a])=>call(op,a),[op,a]));
     await page.click("#libraryTab");
     await require("./features.cjs")(app, page, tool);
     await require("./harness-e2e.cjs")(page, tool);

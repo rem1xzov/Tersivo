@@ -1,6 +1,6 @@
 <img src="assets/logo.svg" width="72" alt="Tersivo logo">
 
-# Tersivo 0.0.12
+# Tersivo 0.0.13
 
 *Build worlds. Bring your own AI.*
 
@@ -12,13 +12,15 @@ A local Windows and Linux scene editor for people and text agents. The TypeScrip
 
 ## Get started
 
+**New in 0.0.13:** common scene edit contracts, a shared MCP registry, provider transport and world transforms; general game planning, local object history, selected-object components and reusable gameplay rules. New cubes stay still unless a Spin component is added; legacy scenes migrate automatically. [Architecture release notes](docs/release-notes.md) · [Scene contract](docs/scene-edit-contract.md) · [Object history](docs/object-history.md) · [Gameplay rules](docs/gameplay-rules.md).
+
 **New in 0.0.12:** generate editable seeded 3D terrain, lake, roads, biomes and collidable catalog models; author NPC patrols, dialogue and chained quests; use a typed script editor with local diagnostics, object snapshots and next-frame messages; and let the local agent plan 2–3 reviewed stages with fixed checkpoint tests and one Undo. Try the editable [Bramblehaven](samples/Bramblehaven.tersivo) village, an authored offline RPG demonstrating these features. [World generation](docs/world-generation.md) · [NPC and quests](docs/npc-navigation.md) · [Script API](docs/game-scripts.md) · [Adaptive agent](docs/autonomous-agent.md) · [Bramblehaven walkthrough](docs/bramblehaven.md). Previous [Mosslight Post](samples/MosslightPost.tersivo), 2D and RPG features remain available.
 
-[Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.12) · [Linux setup](docs/linux.md) · [Release notes](docs/release-notes.md).
+[Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.13) · [Linux setup](docs/linux.md) · [Release notes](docs/release-notes.md).
 
 **Find your way around.** Select an object in **Hierarchy** or the viewport. The **Inspector** shows its basic properties and the components it already uses. Choose **Add Component** to attach/configure optional behavior: a fresh cube does not need a door or trigger editor. Open the editor's **Settings** from the toolbar (or press **Ctrl+,**) to switch English/Русский or check for updates. Model/provider settings are separate. Keyboard focus stays visible without a glowing ring on ordinary mouse clicks.
 
-**Object and project tasks:** select an object and ask your model for a change limited to that object and new children. For example, select a cube named Window, choose the selected-object task and ask for red curtains. Inspect the proposed geometry and apply it; the agent doesn't need a screenshot. For multi-level edits choose the project task and review the proposed levels, links and changes before applying. Try the editable [Windward Station](samples/WindwardStation.tersivo) for the new model kit and effects, or the [RailRunner Android demo](https://github.com/rem1xzov/Tersivo/releases/download/v0.0.12/RailRunner-Android-debug.apk) to play a game on a phone. The demo APK is a game, not a mobile editor.
+**Object and project tasks:** select an object and ask your model for a change limited to that object, its listed direct children and new children. For example, select a cube named Window, choose the selected-object task and ask for red curtains. Inspect the proposed geometry and apply it; the agent doesn't need a screenshot. For multi-level edits choose the project task and review the proposed levels, links and changes before applying. Try the editable [Windward Station](samples/WindwardStation.tersivo) for the new model kit and effects, or the [RailRunner Android demo](https://github.com/rem1xzov/Tersivo/releases/download/v0.0.13/RailRunner-Android-debug.apk) to play a game on a phone. The demo APK is a game, not a mobile editor.
 
 [Selected object & spatial JSON](docs/spatial-harness.md) · [Project agent](docs/project-agent.md) · [Field Kit](docs/STUDIO-KIT.md) · [Android SDK setup](docs/android-games.md).
 
@@ -32,7 +34,7 @@ Open [BatteryVault.tersivo](samples/BatteryVault.tersivo) for a timed level: col
 
 Download the installer from [Releases](https://github.com/rem1xzov/Tersivo/releases). The installer is unsigned. Windows may warn about the unknown publisher. The editor checks this repository for stable updates. On Windows, **Update and restart** downloads, verifies, installs and relaunches in one click on a saved, stopped project. If you resume work, installation waits for a new confirmation. Linux shows the new version and opens the official release for manual installation. Offline editing does not require an account.
 
-New starts a floor, cube, camera and directional light. Select an entity in Hierarchy, edit XYZ fields and press Enter. Drag in the viewport to orbit, right drag to pan and scroll to zoom. Save writes one JSON .tersivo project, including its levels, prefabs and embedded assets. Open loads it. Keep a backup before saving older projects in this version. Save before closing the window. Play uses the last scene camera or an opted-in character controller. Legacy nonphysical cubes retain preview rotation. Stop restores edit transforms and all run-local changes.
+New starts a floor, cube, camera and directional light. Select an entity in Hierarchy, edit XYZ fields and press Enter. Drag in the viewport to orbit, right drag to pan and scroll to zoom. Save writes one JSON .tersivo project, including its levels, prefabs and embedded assets. Open loads it. Keep a backup before saving older projects in this version. Save before closing the window. Play uses the last scene camera or an opted-in character controller. New meshes stay still until you add Spin. Imported legacy cubes that used to rotate keep their preview rotation. Stop restores edit transforms and all run-local changes.
 
 Select a mesh in the viewport. W, E and R switch between translation, rotation and scaling. F focuses the selection. Delete removes an object. Ctrl+Z and Ctrl+Y navigate up to 40 edits. Ctrl+S saves.
 
@@ -64,14 +66,14 @@ Open [Gallery.tersivo](https://github.com/rem1xzov/Tersivo/releases/download/v0.
 - Select a mesh. Scroll in Inspector for color, roughness, metallic factor and PNG/JPEG textures. A model retains its original materials until you override them. Overrides apply across the imported mesh hierarchy. Textures require UVs.
 - Add a Group and choose it as Parent on each child. Transforms become local. Deleting a parent moves its children to the scene root with unchanged local values. IDs persist in saved files. Up to 64 ancestor levels are supported.
 - Light supports directional, ambient and point lighting with adjustable color and intensity. Directional shadows aim at the origin. A hemisphere fill is always present.
-- Set Physics to Static or Dynamic on a root mesh. Floor defaults to Static. Adjust mass and bounce. cannon-es runs at 120 Hz during Play with gravity of 9.81 units/s². Spheres use their largest radius. Other bodies use centered unit boxes scaled by the object transform, including imported models. Opt-in compound box, sphere and capsule colliders allow manually shaped obstacles and openings. No automatic triangle-mesh colliders, nested rigid bodies or continuous collision detection. Fast objects can tunnel. Cubes with physics off retain preview spin.
+- Set Physics to Static or Dynamic on a root mesh. Floor defaults to Static. Adjust mass and bounce. cannon-es runs at 120 Hz during Play with gravity of 9.81 units/s². Spheres use their largest radius. Other bodies use centered unit boxes scaled by the object transform, including imported models. Opt-in compound box, sphere and capsule colliders allow manually shaped obstacles and openings. No automatic triangle-mesh colliders, nested rigid bodies or continuous collision detection. Fast objects can tunnel. Use the optional Spin component for rotation on a nonphysical mesh.
 - The editor reads earlier project files. Use a copy when upgrading. Older versions do not preserve embedded resources.
 
 ## Scene agent
 
 In addition to the autonomous mode above, two manual modes are available:
 
-**Edit scene** sends your request and a bounded scene summary to the endpoint you chose. **Generate game** sends the game brief, not a full scene dump. Existing chats can add bounded matching prior turns; a new chat starts without them. Ask for a collection game (ring, cross or zigzag) or an ordered checkpoint quest, such as “touch the key, then the switch, then the exit.” The second format supports 2–6 named checkpoints and produces editable triggers rather than a fixed script. Neither format generates arbitrary games. Review the actions before replacing your scene; a single Undo restores the previous scene. See the [agent guide](HARNESS.md) for what is sent and how the optional retry works.
+**Generate game** now sends the brief and a compact summary of the existing scene. Your model proposes up to 25 declarative edits using the same scene tools as the editor: it can build a goal, NPC dialogue, a quest or a timed challenge without fitting the idea to a collection layout. It cannot delete or replace the scene, write scripts, or run the game. Results are constrained by engine capabilities and model quality; validation is not a playthrough. Edits use normal Review/Auto and Undo. For the original ring, cross, zigzag and ordered route generators, select **Starter template (replace scene)** instead; replacing the scene always requires review even with Auto enabled. A single Undo restores the previous scene. See the [agent guide](HARNESS.md) for what the selected provider receives.
 
 ![Waiting for a local model](docs/screenshots/waiting.png) ![Qwen reply](docs/screenshots/answer.png)
 
@@ -130,6 +132,7 @@ See [the harness guide](HARNESS.md) for the additional `scene_query`, `apply_bat
 | play / stop | {} starts or restores the preview |
 | delete | {"id":2} removes one entity |
 | undo / redo | {} restores an edit snapshot |
+| history_query | {"revision":17,"prompt":"restore #12"} previews a local history candidate without modifying the scene |
 | assets | {} returns resource names, UUIDs and types |
 | input | {"keys":["KeyD","Space"]} holds keys in Play. Send an empty array to release. |
 | collisions | {} returns up to 16 recent contact ID pairs during Play |
@@ -156,7 +159,7 @@ Run the existing `npm run build`, `npm start`, `npm run test:core` and `npm run 
 ## Architecture and limits
 
 - src/scene.ts owns a World backed by a C++ Registry and native Transform components. Editor IDs, names and Euler angles remain in TypeScript. src/main.ts shares that world between Electron IPC and a loopback service. src/view.ts renders snapshots. src/mcp.ts adapts stdio requests to the running editor via a random bearer token under the current user profile. Only connect trusted clients running as your user.
-- A project has up to 24 levels, 2,000 objects per level and 10,000 objects overall. There is one active edit scene. Large projects are not automatically high-performance; use filtered, paginated queries for text clients. Side-view 2D uses sprites, atlas animation and a platformer collision grid. Camera scale and directional light rotation have no effect. The preview rotates cubes. Save before closing.
+- A project has up to 24 levels, 2,000 objects per level and 10,000 objects overall. There is one active edit scene. Large projects are not automatically high-performance; use filtered, paginated queries for text clients. Side-view 2D uses sprites, atlas animation and a platformer collision grid. Camera scale and directional light rotation have no effect. Spin is a 3D component and pauses in 2D. Save before closing.
 - Current limits include unsigned desktop installers, approximate colliders, no full mesh-aware spatial reasoning for imported models, and no general DCC or mobile editor.
 
 ## Origin and licenses

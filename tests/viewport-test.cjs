@@ -267,7 +267,7 @@ const { chromium } = require("playwright");
     await page.selectOption("#task", "game");
     assert.equal(
       await page.locator("#prompt").getAttribute("placeholder"),
-      "Опишите игру со сбором предметов",
+      "Опишите игру, управление и цель",
     );
     await page.fill("#prompt", "Open");
     await page.click("#ask");

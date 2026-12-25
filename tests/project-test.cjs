@@ -49,6 +49,8 @@ if (require.main === module)
     const p = new Project(core, sample());
     const original = p.scene.rows();
     try {
+      await require("./scene-contract.test.cjs").exercise(Project,core,tmp);
+      require("./gameplay-architecture.cjs").projects(Project,core);
       require("./deleted-objects.cjs").exercise(Project,core);
       assert.equal(p.info().start, "east");
       const prefab = p.edit({ op: "prefabSave", entityId: 5, name: "Beacon" });

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { batchShape, editAction, playtestShape } from "./harness-schema";
 import { hasExtraGoal } from "./playtest-spec";
-import { checkSemanticProxies, expandPlaces } from "./semantic-catalog";
+import { checkSemanticProxies, describePlanGeometry, expandPlaces } from "./semantic-catalog";
 import { LIMITS } from "./autonomous-provider";
 
 // Stages partition exact proposed edits (including deterministic macro expansion).
@@ -69,7 +69,7 @@ export function parseProposal(raw: any, request: string) {
     throw Error("The combined checkpoint and final tests exceed 240 frames.");
   checkSemanticProxies(expanded, request);
   return {
-    message: p.message,
+    message: describePlanGeometry(p.message,expanded,request),
     actions: expanded,
     test: p.test,
     ...(staged ? { stages } : {}),

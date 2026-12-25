@@ -45,6 +45,7 @@ function tick(g, key, n) {
 }
 async function run() {
   await initialize();
+  require("./gameplay-architecture.cjs").simulate(Game,compile);
   const design = {
     layout: "route",
     title: "Quest",

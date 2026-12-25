@@ -4,6 +4,8 @@ import {ScriptScope,scriptPrelude} from "./script-api";
 import variant from "@jitl/quickjs-singlefile-cjs-release-sync";
 import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
 import { Physics } from "./physics";
+import { GameplayRules, contactRules, finishRule } from "./gameplay-rules";
+import { stepSpin } from "./spin";
 import { Triggers } from "./triggers";
 const scriptError=(id:number,message:unknown)=>Object.assign(new Error("Script #"+id+": "+String(message).slice(0,200)),{scriptId:id});
 let engine;
@@ -22,6 +24,7 @@ export class Game {
   planar: boolean;
   character: CharacterMotor | null = null;
   triggers: Triggers;
+  private rules: GameplayRules;
   rpg: RpgRun | null = null;
   vm;
   private scripts:ScriptScope|null=null;
@@ -38,8 +41,9 @@ export class Game {
     this.player = rows.find((o) => o.role === "Player");
     if (rows.filter((o) => o.role === "Player").length > 1)
       throw Error("Choose one player");
-    this.triggers = new Triggers(rows);
-    if (rows.some(o=>o.rpg)||code.length) this.rpg=new RpgRun(this);
+    this.rules = new GameplayRules(rows,this);
+    this.triggers = new Triggers(rows,this.rules);
+    if (rows.some(o=>o.rpg)||code.length) this.rpg=new RpgRun(this,this.rules);
     this.physics = new Physics(
       rows.map((o) =>
         o.role === "Player"
@@ -177,16 +181,9 @@ export class Game {
           if(e?.scriptId===o.id)throw e;
           throw scriptError(o.id,e?.message??e);
         }
-      } else if (
-        !o.script &&
-        !this.planar &&
-        !o.rpg &&
-        o.kind === "Cube" &&
-        o.body === "Off" &&
-        o !== player
-      )
-        o.r[1] = (o.r[1] + dt * 45) % 360;
-      if (player && ["Pickup", "Hazard"].includes(o.role)) {
+      } else if (o.spin) stepSpin(o,dt,this.planar);
+      const roleRule = o.role === "Pickup" ? contactRules.Pickup : o.role === "Hazard" ? contactRules.Hazard : undefined;
+      if (player && roleRule) {
         const d = Math.hypot(...o.p.map((n, i) => n - player.p[i]));
         if (
           d <=
@@ -194,11 +191,7 @@ export class Game {
             Math.max(...player.s.map(Math.abs))) *
             0.5
         ) {
-          if (o.role === "Hazard") this.result = "Game over";
-          else {
-            this.hidden.add(o.id);
-            this.score++;
-          }
+          this.rules.dispatch("contact",o.id,roleRule);
         }
       }
     }
@@ -209,11 +202,8 @@ export class Game {
       this.physics.remove(id);
     });
     // Loss (including the existing fall/hazard rules) wins any same-tick tie.
-    if (player?.p[1] < -6 || triggerOutcome === "lose")
-      this.result = "Game over";
-    if (!this.result && triggerOutcome === "win") this.result = "You win";
-    if (!this.result && this.total && this.score === this.total)
-      this.result = "You win";
+    if (player?.p[1] < -6 || triggerOutcome === "lose") this.rules.dispatch("end",player?.id ?? 0,finishRule("lose"));
+    else if (this.total && this.score === this.total) this.rules.dispatch("end",player?.id ?? 0,finishRule("win"));
   }
 }
 export function hud(status, translate = (text: string) => text) {

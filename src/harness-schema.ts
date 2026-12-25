@@ -2,28 +2,8 @@ import { extraExpectations, playKeys } from "./playtest-spec";
 import { placeAction, worldAction } from "./semantic-catalog";
 import { z } from "zod";
 import { props } from "./props";
-const kind = z.enum([
-  "Floor",
-  "Cube",
-  "Sphere",
-  "Light",
-  "Camera",
-  "Model",
-  "Group",
-]);
-const id = z.number().int().positive();
-const xyz = z.tuple([z.number(), z.number(), z.number()]);
-const fields = {
-  ...props,
-  p: xyz.optional(),
-  r: xyz.optional(),
-  s: xyz.optional(),
-};
-export const editAction = z.discriminatedUnion("op", [
-  z.object({ op: z.literal("create"), kind, ...fields }).strict(),
-  z.object({ op: z.literal("set"), id, ...fields }).strict(),
-  z.object({ op: z.literal("delete"), id }).strict(),
-]);
+import { sceneEdits, entityId as id, sceneKind as kind } from "./scene-contract";
+export const editAction = sceneEdits.action;
 export const queryShape = {
   projectId: z.string().uuid().optional(),
   sceneId: z

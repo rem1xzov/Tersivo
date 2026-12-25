@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8" /><meta
   http-equiv="Content-Security-Policy"
   content="default-src 'self';img-src 'self' data: blob:;media-src 'self' data:;connect-src 'self' data: blob:;style-src 'self' 'unsafe-inline'"
-/><title>Tersivo 0.0.12</title>
+/><title>Tersivo 0.0.13</title>
 <link rel="stylesheet" href="out/view.css" />
 <header id="workspaceHeader">
   <div class="menu-line">
@@ -191,7 +191,7 @@
         <textarea id="prompt" rows="1" dir="auto" aria-label="Message" placeholder="Describe an edit or ask a question"></textarea>
         <div class="agent-footer">
           <div class="agent-options">
-            <select id="task" aria-label="Agent mode"><option value="edit">Edit scene</option><option value="selected">Selected object</option><option value="game">Generate game</option><option value="auto">Auto · build and test</option></select>
+            <select id="task" aria-label="Agent mode"><option value="edit">Edit scene</option><option value="selected">Selected object</option><option value="game">Generate game</option><option value="starter">Starter template (replace scene)</option><option value="auto">Auto · build and test</option></select>
             <label class="auto-switch" title="Apply validated scene edits without asking for confirmation"><input id="autoApply" type="checkbox" role="switch" aria-label="Auto apply"><span>Auto</span></label>
             <details id="composerMore"><summary aria-label="More agent options" title="More agent options">···</summary><div class="composer-popover"><label id="allowScriptLabel" hidden title="Review generated code before running it in the game sandbox"><input type="checkbox" id="allowScript"/> Allow sandboxed scripts for this run</label><label title="If the plan is invalid, send one more model request with the diagnostic. Uses your provider quota."><input type="checkbox" id="repairOnce"> Retry invalid plan once</label></div></details>
           </div>

@@ -35,4 +35,4 @@ Zones sample the player's center after simulation steps. Starting inside counts 
 
 `node tests/gameplay-test.cjs` checks this sample, overlapping and repeated rules, reset, invalid data and compatibility with older collection games.
 
-**Generate game** can also design a checkpoint route: ask “Make a game where I touch a key, a switch and finally the exit, in that order.” The model supplies 2–6 named, colored positions and objective text. The editor validates spacing, then builds ordinary, editable scene triggers. This is a second supported generation format, not a promise of arbitrary game generation.
+**Starter template (replace scene)** can design a checkpoint route: ask “Make a game where I touch a key, a switch and finally the exit, in that order.” The model supplies 2–6 named, colored positions and objective text. The editor validates spacing, then builds ordinary, editable scene triggers. This legacy replacement always needs review. For new games in an existing scene choose **Generate game**, which plans ordinary scene components instead of a fixed layout.

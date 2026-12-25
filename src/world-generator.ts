@@ -1,3 +1,4 @@
+import { spawnChoices, type CatalogAsset } from "./asset-registry";
 import { z } from "zod";
 import {
   basin,
@@ -18,7 +19,7 @@ export const worldAction = terrainSchema
   .strict();
 // Models are referenced by stable catalog IDs. Every tree/building is a regular
 // editable root mesh. No imported binary data or executable payload in a plan.
-export function expandWorld(raw: unknown, catalog: readonly any[]) {
+export function expandWorld(raw: unknown, catalog: readonly CatalogAsset[]) {
   const { op, trees, p, ...terrain } = worldAction.parse(raw),
     grid = terrainGrid(terrain),
     half = terrain.size / 2;
@@ -36,45 +37,43 @@ export function expandWorld(raw: unknown, catalog: readonly any[]) {
       terrain,
     },
   ];
+  const building = spawnChoices(catalog, "building", terrain.biome),
+    vegetation = spawnChoices(catalog, "tree", terrain.biome);
   const model = (
-    key: string,
-    name: string,
+    item: CatalogAsset,
+    index: number,
     x: number,
     z: number,
     yaw: number,
     scale: number,
-    box: number[],
-    offset: number[],
   ) => {
-    const asset = catalog.find((c) => c.key === key)?.id;
-    if (!asset) throw Error("Missing bundled world model: " + key);
+    if (!item.collider)
+      throw Error(
+        "Generated exterior requires an authored collider: " + item.key,
+      );
     const y = terrainHeight(terrain, x, z, grid)!;
     out.push({
       op: "create",
       kind: "Model",
-      name,
-      asset,
+      name: item.key[0].toUpperCase() + item.key.slice(1) + " " + (index + 1),
+      asset: item.id,
       body: "Static",
       bounce: 0,
       p: [p[0] + x, p[1] + y, p[2] + z],
       r: [0, yaw, 0],
       s: [scale, scale, scale],
-      collider3d: { parts: [{ shape: "box", size: box, offset }] },
+      collider3d: structuredClone(item.collider),
     });
   };
   const village = sites(terrain);
   for (const [i, s] of village.entries()) {
-    const key = terrainHash(terrain.seed, i, 790) < 0.42 ? "lodge" : "cottage";
-    // Exterior-only footprint blocker. Does not advertise enterable rooms.
     model(
-      key,
-      (key === "lodge" ? "Lodge " : "Cottage ") + (i + 1),
+      building(terrainHash(terrain.seed, i, 790)),
+      i,
       s.x,
       s.z,
       s.yaw,
       0.92,
-      key === "lodge" ? [2.15, 2.1, 1.9] : [2.15, 1.7, 1.65],
-      key === "lodge" ? [0, 1.05, 0] : [0, 0.85, 0],
     );
   }
   const candidates: any[] = [];
@@ -125,33 +124,11 @@ export function expandWorld(raw: unknown, catalog: readonly any[]) {
     if (placed.some((q) => Math.hypot(c.x - q.x, c.z - q.z) < 1.76)) continue;
     const i = placed.length,
       v = terrainHash(terrain.seed + 7, i, 27),
-      key =
-        terrain.biome === "boreal"
-          ? v < 0.7
-            ? "pine"
-            : "birch"
-          : terrain.biome === "arid"
-            ? v < 0.82
-              ? "oak"
-              : "pine"
-            : v < 0.52
-              ? "oak"
-              : v < 0.8
-                ? "birch"
-                : "pine";
+      item = vegetation(v);
     const scale =
       (terrain.biome === "arid" ? 0.63 : 0.78) +
       terrainHash(terrain.seed + 3, i, 82) * 0.36;
-    model(
-      key,
-      { oak: "Oak", pine: "Pine", birch: "Birch" }[key] + " " + (i + 1),
-      c.x,
-      c.z,
-      Math.round(v * 360),
-      scale,
-      [0.27, 1.85, 0.27],
-      [0, 0.925, 0],
-    );
+    model(item, i, c.x, c.z, Math.round(v * 360), scale);
     placed.push(c);
   }
   if (placed.length !== trees)

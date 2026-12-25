@@ -1,8 +1,8 @@
 import {graphShape,proposalShape,testToolShape} from "./campaign-schema";
 import { z } from "zod";
+import { entityId, sceneVec3 } from "./scene-contract";
 const label = z.string().trim().min(1).max(64),
-  ref = z.string().min(1).max(80),
-  entity = z.number().int().positive();
+  ref = z.string().min(1).max(80);
 export const projectEditShape = {
   op: z.enum([
     "addScene",
@@ -19,8 +19,8 @@ export const projectEditShape = {
   name: label.optional(),
   mode: z.enum(["2d", "3d"]).optional(),
   to: ref.nullable().optional(),
-  entityId: entity.optional(),
-  at: z.tuple([z.number(), z.number(), z.number()]).optional(),
+  entityId: entityId.optional(),
+  at: sceneVec3.optional(),
   enabled: z.boolean().optional(),
   title: label.optional(),
   asset: ref.nullable().optional(),

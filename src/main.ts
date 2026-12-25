@@ -2,13 +2,14 @@ import {checkScriptDraft} from "./script-check-client";
 import {playInputKeys} from "./character3d";
 import {createTurnActivity} from "./turn-activity";
 import {teamRoster,consultTeam,compactTeamScene,adviceRule} from "./team-work";
-import { worldCatalog } from "./semantic-catalog";
+import { worldCatalog,projectAssetDescriptors } from "./asset-registry";
+import {publicToolSchema} from "./mcp-tools";
 import { selectedAgent } from "./selection-agent";
 import { campaignController } from "./campaign-api";
 import {studioAsset} from "./studio-kit";
 import { chatStore,visibleReply } from "./chat-memory";
 import { createAutonomousAgent,idleAgentStatus } from "./autonomous-agent";
-import { requestPlan } from "./autonomous-provider";
+import { requestPlan, InvalidPlanResponse } from "./autonomous-provider";
 import {saveProjectDocument} from "./project-io";
 import { Project } from "./project";
 import { platformerTemplate } from "./platformer2d";
@@ -22,11 +23,7 @@ import { sessionFile, ensureBridge, installPluginBridge } from "./platform";
 import { queryScene, batch, playtest, previewPlaytest, editContext } from "./harness";
 import { loadAsset, library } from "./assets";
 function catalog() {
-  return Object.entries(scene.assets).map(([id, { type, name }]) => ({
-    id,
-    type,
-    name,
-  }));
+  return projectAssetDescriptors(scene.assets);
 }
 import { createUpdates } from "./updates.cjs";
 import { app, BrowserWindow, ipcMain, dialog, shell, clipboard } from "electron";
@@ -88,6 +85,7 @@ function leaveChat(){discardManual();if(autoTurn){const st=autonomous.status();i
 function syncReviewed(){if(manualTurn?.review && (!pending||pending.version!==revision))discardManual();
  if(projectTurn?.proposalId){const status=campaigns.status(projectTurn.proposalId).status;if(status!=="awaiting_user"){finishTurn(projectTurn,status==="committed"?"applied":status==="test_failed"||status==="failed"?"failed":"dismissed");projectTurn=null;}}}
 const focus = selectedAgent({
+  catalog,
   current(){ const d=studio.doc;return {scene,projectId:d.id,sceneId:studio.info().preview??d.current,revision}; },
   set(args){return run('set',args);},
 });
@@ -162,6 +160,12 @@ function run(op, a) {
       scene=studio.active;revision++;return {ok:true};
     }
     if (op === "scene_query") return queryScene(scene.rows(), revision, a, focus.identity());
+    if (op === "history_query") {
+      const q=publicToolSchema(op).parse(a);
+      if(q.revision!==revision||scene.backup)throw Error("Read scene_query again in Edit mode.");
+      const plan=scene.historyPlan(q.prompt);
+      return {revision,...focus.identity(),candidate:plan?{message:plan.message,actions:plan.actions,requiresReview:!!plan.requireReview}:null,applied:false};
+    }
     if (op === "apply_batch") {
       const result = batch(scene, revision, a);
       revision++;
@@ -250,7 +254,7 @@ async function finaliseSceneReply(event,a,turn,result){
   const message=visibleReply(result.message,turn.secret);
   finishTurn(turn,result.actions.length?"proposed":"answered",message);
   let applied=false;
-  if(a.autoApply===true && result.actions.length && !result.actions.some(x=>["play","stop"].includes(x.op) || Object.hasOwn(x,"script"))){
+  if(a.autoApply===true && !result.requiresReview && !result.replace && pending?.historyNeedsReview!==true && result.actions.length && !result.actions.some(x=>["play","stop"].includes(x.op) || Object.hasOwn(x,"script"))){
     if(pending?.chatRef!==turn || pending.reviewId!==result.reviewId)throw Error("This review is no longer current.");
     const commit=await editorCall(event,"apply",{reviewId:result.reviewId});
     if(!commit?.ok)throw Error(commit?.error||"Scene changes could not be applied.");applied=true;
@@ -486,14 +490,14 @@ async function editorCall(event, op, a) {
       const snapshot = scene.rows();
       // Intercept explicit object recovery only in whole-scene edit mode. Neither raw
       // snapshots nor script bodies leave the app; model output cannot create restore IDs.
-      const recovered=!a.target && !a.design ? scene.deletedPlan(a.prompt) : null;
+      const recovered=!a.target && !a.design ? scene.historyPlan(a.prompt) : null;
       if(recovered){
-        const {restoreId,message,actions}=recovered;
+        const {restoreId,restoreMode,message,actions}=recovered;
         turnLog.add(thisTurn,'restore_object');
         if(restoreId!==undefined)turnLog.add(thisTurn,'plan_check');
         if(scene.backup)throw Error("Stop playback before editing.");
         const reviewId=randomUUID();
-        if(restoreId!==undefined){thisTurn.review=true;pending={restoreId,actions,version,chatRef:thisTurn,reviewId,requireReviewId:true};}
+        if(restoreId!==undefined){thisTurn.review=true;pending={restoreId,restoreMode,historyNeedsReview:recovered.requireReview,actions,version,chatRef:thisTurn,reviewId,requireReviewId:true};}
         else manualTurn=null;
         return await finaliseSceneReply(event,a,thisTurn,{actions,message,reviewId,replace:false});
       }
@@ -508,10 +512,10 @@ async function editorCall(event, op, a) {
         turnLog.add(thisTurn,'plan_check');
         if(result.actions.length){const preview=new Scene(core,snapshot,scene.assets);try{preview.next=scene.next;preview.batch(result.actions);}finally{preview.close();}}
         if(result.actions.length){thisTurn.review=true;pending={...result,version,chatRef:thisTurn};}else manualTurn=null;
-        return await finaliseSceneReply(event,a,thisTurn,{message:result.message,actions:result.actions,reviewId:result.reviewId,target:result.target});
+        return await finaliseSceneReply(event,a,thisTurn,{message:result.message,actions:result.actions,reviewId:result.reviewId,target:result.target,requiresReview:result.requiresReview});
       }
       // The dry-run validates edits on a disposable scene. Never execute scripts or play before approval.
-      const context = a.design
+      const context = a.design && a.starterTemplate===true
         ? null
         : editContext(
             snapshot,
@@ -561,10 +565,7 @@ async function editorCall(event, op, a) {
             askId !== request ||
             attempt !== 0 ||
             !a.repairOnce ||
-            (!result &&
-              !String(e.message).startsWith(
-                "Model returned an invalid scene plan",
-              ))
+            (!result && !(e instanceof InvalidPlanResponse))
           )
             throw e;
           feedback = {
@@ -596,7 +597,10 @@ async function editorCall(event, op, a) {
       }
       if(scene.backup)throw Error("Stop playback before editing.");
       if(thisTurn?.abort.signal.aborted)throw Error("Request stopped.");
-      if(plan.restoreId!==undefined)scene.restoreDeleted(plan.restoreId);
+      if(plan.restoreId!==undefined){
+        if(plan.restoreMode==="edit")scene.restorePreviousEdit(plan.restoreId);
+        else scene.restoreDeleted(plan.restoreId);
+      }
       else scene.batch(plan.actions, plan.replace);
       turnLog.add(thisTurn,'apply_edits');
       finishTurn(thisTurn,"applied");manualTurn=null;
@@ -743,13 +747,17 @@ else
             mcpEvidence.observe(peer,undefined,origin);
             return res.end(JSON.stringify({ok:true}));
           }
-          // Never dispatch an editor-only IPC name from an externally supplied team request.
+          // Verify against the same registry advertised by the stdio bridge.
+          // Editor-only IPC operations must never be reached via the local HTTP port.
+          const parsed = publicToolSchema(op).safeParse(a ?? {});
+          if(!parsed.success) return res.end(JSON.stringify({error:"Invalid MCP tool input."}));
+          const checked=parsed.data;
           let result;
           if(op==="team_brief" || op==="team_contribute"){
-            try{result=collaborators.remote(op,a,peerSession,peer);}catch(e){result={error:e instanceof Error?e.message:"External team request failed."};}
+            try{result=collaborators.remote(op,checked,peerSession,peer);}catch(e){result={error:e instanceof Error?e.message:"External team request failed."};}
           } else if((collaborators.active()||nativeAgentBusy())&&!teamReadOnlyTool(op)){
             result={error:"External edits are paused while a team is active."};
-          } else result=op==="project_file"?requestFile(a):op==="project_edit"&&a?.op!=="switchScene"?run("external_project_edit",a):run(op,a);
+          } else result=op==="project_file"?requestFile(checked):op==="project_edit"&&checked?.op!=="switchScene"?run("external_project_edit",checked):run(op,checked);
           // Count completed editor reads separately from attempts, self-checks
           // and client-side tools/list. Do not retain request or result contents.
           if(typeof op==="string")mcpEvidence.observe(peer,op,{...origin,ok:!result?.error&&result?.ok!==false,

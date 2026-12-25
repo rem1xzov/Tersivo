@@ -22,7 +22,7 @@ async function demo() {
     await page.fill("#url", "http://127.0.0.1:18849/v1/chat/completions");
     await page.fill("#model", "Qwen2.5-1.5B");
     await page.click("#connect");
-    await page.selectOption("#task", "game");
+    await page.selectOption("#task", "starter");
     await page.fill(
       "#prompt",
       process.env.REQUEST ||

@@ -1,3 +1,4 @@
+import { syncNodeTransform } from "./world-transform";
 import {bindCharacterLook} from "./character-look";
 import {positionCharacterCamera} from "./character3d";
 import { initLocale, t, diagnostic } from "./i18n";
@@ -148,9 +149,7 @@ async function start() {
           let n = nodes.get(o.id);
           if(!n){n=makeNode(o);n.userData.editorId=o.id;nodes.set(o.id,n);world.add(n);}
           n.visible = !game.hidden.has(o.id);
-          n.position.fromArray(o.p);
-          n.rotation.set(...o.r.map(T.MathUtils.degToRad), "YXZ");
-          n.scale.fromArray(o.s);
+          syncNodeTransform(n, o);
           if(o.kind==="Model") stepModel(n,game.time,game.character && o.id===game.player.id?game.character.motion:undefined);
           if (o.sprite2d) stepSprite(n, o.sprite2d, game.time);
         }

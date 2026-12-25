@@ -1,31 +1,8 @@
+import {publicToolNames} from "./mcp-tools";
 import {randomUUID} from "node:crypto";
 // Memory-only observations. MCP clientInfo.name is self-reported, not an identity proof.
 export const SELF_NAME = "tersivo-editor-self-check";
-export const TOOL_NAMES = [
-  "state",
-  "errors",
-  "input",
-  "assets",
-  "collisions",
-  "play",
-  "stop",
-  "undo",
-  "redo",
-  "create",
-  "set",
-  "delete",
-  "scene_query",
-  "apply_batch",
-  "team_brief",
-  "team_contribute",
-  "project_graph",
-  "project_propose",
-  "campaign_playtest",
-  "project_state",
-  "project_edit",
-  "project_file",
-  "playtest",
-];
+export const TOOL_NAMES = publicToolNames;
 const FRESH_MS = 5 * 60_000;
 const registrationCodes = new Set(["registered", "existing", "repaired"]);
 const clients = ["codex", "claude", "opencode"];

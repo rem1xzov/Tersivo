@@ -1,5 +1,6 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 exports.exercise=function(Project,core){
+  require("./object-history.cjs").exerciseHistory(Project,core);
   const sample=JSON.parse(fs.readFileSync(path.join(__dirname,"../samples/WillowCrossing.tersivo")));
   const p=new Project(core,sample), scene=p.active, rows=()=>scene.rows(), get=id=>rows().find(o=>o.id===id);
   try{
@@ -53,6 +54,11 @@ exports.editorCheck=async function(ipc,tool){
   const base=await tool("state"),add=await tool("apply_batch",{revision:base.revision,actions:[{op:"place",key:"birch",name:"Restoration test birch",p:[4,0,-2],yaw:33,size:1.75}]});
   const id=add.results[0].id,original=(await tool("state")).objects.find(o=>o.id===id);
   await tool("delete",{id});
+  const revision=(await tool("state")).revision;
+  const queried=await tool("history_query",{revision,prompt:"верни эту березу"});
+  assert.equal(queried.applied,false);assert.equal(queried.candidate.actions[0].id,id);
+  assert(!JSON.stringify(queried).includes(original.asset));
+  assert(!(await tool("state")).objects.some(o=>o.id===id));
   const response=await ipc("ask",{...cfg,prompt:"верни эту березу"});
   assert(!response.error,JSON.stringify(response));assert.equal(response.actions[0].op,"restore");
   assert(response.events.some(e=>e.op==="restore_object"));assert(!response.events.some(e=>e.op==="model_request"));
@@ -63,4 +69,29 @@ exports.editorCheck=async function(ipc,tool){
   assert.deepEqual((await tool("state")).objects.find(o=>o.id===id),original);
   for(let i=0;i<3;i++)await tool("undo");
   assert.deepEqual((await tool("state")).objects,base.objects);
+  const created=await tool("create",{kind:"Cube",name:"Красная машина",p:[1,2,3]});
+  const car=created.id;
+  const snapshot=(await tool("state")).objects.find(o=>o.id===car);
+  const edit={id:car,p:[7,8,9],name:"Красная машина"};
+  await tool("set",edit);
+  const prompt="отмени последнее изменение красной машины";
+  const review=await ipc("ask",{...cfg,prompt});
+  assert.equal(review.actions[0].op,"restore_edit");assert(!JSON.stringify(review).includes("model_request"));
+  await tool("set",{id:car,p:[9,9,9]});
+  const stale=await ipc("apply",{reviewId:review.reviewId});assert(stale.error);
+  assert.deepEqual((await tool("state")).objects.find(o=>o.id===car).p,[9,9,9]);
+  const fresh=await ipc("ask",{...cfg,prompt,autoApply:true});
+  assert.equal(fresh.applied,true,JSON.stringify(fresh));
+  assert.deepEqual((await tool("state")).objects.find(o=>o.id===car).p,edit.p);
+  await tool("set",{id:car,script:"// local_history_private_source"});
+  await tool("set",{id:car,script:""});
+  const script=await ipc("ask",{...cfg,prompt,autoApply:true});
+  assert.equal(script.applied,false);assert(script.reviewId);
+  assert(!JSON.stringify(script).includes("local_history_private_source"));
+  assert.equal((await tool("state")).objects.find(o=>o.id===car).script,"");
+  assert((await ipc("apply",{reviewId:script.reviewId})).ok);
+  assert.equal((await tool("state")).objects.find(o=>o.id===car).script,"// local_history_private_source");
+  for(let i=0;i<7;i++)await tool("undo");
+  assert.deepEqual((await tool("state")).objects,base.objects);
+  assert.deepEqual(snapshot.p,[1,2,3]);
 };

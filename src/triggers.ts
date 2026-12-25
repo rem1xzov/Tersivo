@@ -1,4 +1,5 @@
-import { Resources, type Meter, type Clock } from "./components";
+import { type Meter, type Clock } from "./components";
+import { GameplayRules, outcomeOf, type Rule as RuntimeRule } from "./gameplay-rules";
 // States belong to one Game instance, not to the editable scene or project file.
 type Rule = {
   when: "enter" | "leave";
@@ -20,30 +21,36 @@ type Zone = {
   kind: string;
 };
 export class Triggers {
-  flags = new Set<string>();
-  objective = "";
+  get flags() { return this.rules.flags; }
+  get objective() { return this.rules.objective; }
+  get resources() { return this.rules.resources; }
   private inside = new Set<number>();
   private spent = new Set<number>();
-  resources: Resources;
   private zones: Zone[];
-  constructor(rows: any[]) {
-    this.resources = new Resources(rows);
+  private compiled = new Map<number, RuntimeRule>();
+  constructor(rows: any[], readonly rules = new GameplayRules(rows,{result:"",hidden:new Set()})) {
     this.zones = rows.filter((o) => o.trigger).sort((a, b) => a.id - b.id);
-    for (const z of this.zones)
+    for (const z of this.zones) {
       if (
         z.parent ||
         z.role === "Player" ||
         !["Cube", "Sphere", "Floor", "Model"].includes(z.kind)
       )
         throw Error("A gameplay trigger needs a non-player root mesh");
+      const t = z.trigger, effects: RuntimeRule["effects"] = [];
+      if (t.clock) effects.push({op:"clock",value:t.clock});
+      if (t.set) effects.push({op:"flag",value:t.set});
+      if (t.message) effects.push({op:"objective",value:t.message});
+      if (t.finish) effects.push({op:"finish",value:t.finish});
+      this.compiled.set(z.id,{on:t.when,require:t.require,meter:t.meter,effects});
+    }
   }
   step(player?: { p: number[] }, dt = 0) {
-    if (this.resources.begin(dt)) return "lose";
+    if (this.rules.beginZones(dt)) return "lose";
     if (!player || !this.zones.length) return;
     let outcome: Rule["finish"];
     // Read flags from the start of the tick. Coincident triggers therefore
     // cannot satisfy each other's requirements depending on scene/file order.
-    const add: string[] = [];
     for (const z of this.zones) {
       if (this.spent.has(z.id)) continue;
       const t = z.trigger;
@@ -55,20 +62,12 @@ export class Triggers {
       if (now === before) continue;
       if (now) this.inside.add(z.id);
       else this.inside.delete(z.id);
-      if (
-        t.when !== (now ? "enter" : "leave") ||
-        (t.require && !this.flags.has(t.require)) ||
-        !this.resources.use(t.meter)
-      )
-        continue;
-      this.resources.start(t.clock);
+      const receipt = this.rules.dispatch(now ? "enter" : "leave", z.id, this.compiled.get(z.id)!);
+      if (!receipt.ok) continue;
       if (t.once !== false) this.spent.add(z.id);
-      if (t.set) add.push(t.set);
-      if (t.message) this.objective = t.message;
-      if (t.finish && outcome !== "lose") outcome = t.finish;
+      outcome = outcomeOf(outcome,receipt.outcome);
     }
-    this.resources.finish();
-    for (const flag of add) this.flags.add(flag);
+    this.rules.commitZones();
     return outcome;
   }
 }

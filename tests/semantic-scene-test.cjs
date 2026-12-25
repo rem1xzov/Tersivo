@@ -15,7 +15,7 @@ async function main() {
       stdin: {
         resolveDir: require("node:path").resolve(__dirname, "../src"),
         loader: "ts",
-        contents: `export * from './semantic-scene';export * from './selection-agent';export {editContext} from './harness';export {Scene} from './scene';`,
+        contents: `export * from './semantic-scene';export * from './selection-agent';export { checkSelectionActions, listedSelectionAssets } from './selection-policy';export { ScriptScope } from './script-api';export { syncNodeTransform, worldTransforms } from './world-transform';export {editContext} from './harness';export {Scene} from './scene';`,
       },
       external: ["koffi"],
       alias: { esengine: core + "/sdk/dist/index.js" },
@@ -34,7 +34,7 @@ async function main() {
       semanticPage,
       focusContext,
       editContext,
-      selectedAgent,
+      selectedAgent, ScriptScope, syncNodeTransform, worldTransforms, checkSelectionActions, listedSelectionAssets,
       Scene,
     } = require(temp + "/runtime.cjs");
     const T = await import("three");
@@ -107,6 +107,24 @@ async function main() {
     });
     ref.updateMatrixWorld(true);
     const f = (v) => v.toArray().map((n) => Number(n.toFixed(3)));
+    // Check render (editor/export), script frame, and semantic query against an independent Three graph.
+    const tree = r.slice(0, 3).map(() => new T.Object3D());
+    tree[0].add(tree[1]); tree[1].add(tree[2]);
+    tree.forEach((node, i) => syncNodeTransform(node, r[i])); tree[0].updateMatrixWorld(true);
+    const frame = hidden => new ScriptScope({rows: r, hidden: new Set(hidden), keys: new Set()}).begin().objects;
+    const kWorld = f(knob.getWorldPosition(new T.Vector3()));
+    assert.deepEqual(f(tree[2].getWorldPosition(new T.Vector3())), kWorld);
+    assert.deepEqual(frame([]).find(o => o[0] === 3).slice(-3).map(x => +x.toFixed(3)), kWorld);
+    assert.deepEqual(selected.objects[1].world, kWorld);
+    assert.deepEqual(frame([1]).filter(x => x[0] <= 3), [], "hidden ancestors suppress descendant script queries");
+    const chain = Array.from({length: 66}, (_, i) => row(i+1, { parent: i || null }));
+    for (const order of [chain, [...chain].reverse()]) {
+      const matrix = worldTransforms(new Map(order.map(o => [o.id,o])));
+      for (const o of order) assert.equal(!!matrix(o.id), o.id<=65, "64 parent links max in either traversal order");
+    }
+    const cycle = [row(1, {parent:2}), row(2,{parent:1}), row(3,{parent:77})];
+    const invalid = worldTransforms(new Map(cycle.map(o => [o.id,o])));
+    cycle.forEach(o => assert.equal(invalid(o.id),null,"broken ancestors fail closed"));
     const bb = new T.Box3().setFromObject(win, true);
     const o = selected.objects[0];
     assert.deepEqual(o.world, f(win.getWorldPosition(new T.Vector3())));
@@ -192,6 +210,19 @@ async function main() {
     const bytes = Buffer.byteLength(text),
       raw = Buffer.byteLength(JSON.stringify(big));
     assert(bytes < 4000 && bytes < raw / 40);
+    const bounded = focusContext([row(1, {}), ...Array.from({length:10}, (_,i) => row(i+2,{
+      parent:1,rpg:{type:"npc",dialogue:["a".repeat(200),"b".repeat(200),"c".repeat(200)]},
+    }))],revision,id,1);
+    bounded.assets = {entries:[]};
+    assert.equal(bounded.children.length,8);assert.equal(bounded.omittedChildren,2);
+    assert.deepEqual(bounded.children[0].components.omitted,["rpg"]);
+    assert(!JSON.stringify(bounded).includes("a".repeat(200)));
+    assert.throws(()=>checkSelectionActions([{op:"set",id:2,rpg:null}],bounded), /outside the selected/);
+    assert.throws(()=>checkSelectionActions([{op:"set",id:11,name:"guessed child"}],bounded), /outside the selected/);
+    const owned = Object.fromEntries(Array.from({length:20},(_,i)=>[`asset${i}`,{type:"Model"}]));
+    const names = Object.keys(owned).map(id=>({id,type:"Model",name:"C:\\name\\item.glb"}));
+    const listed=listedSelectionAssets([...names,{id:"not-owned",type:"Model",name:"external"}],owned);
+    assert.equal(listed.entries.length,16);assert.equal(listed.omitted,4);assert.equal(listed.entries[0].name,"item.glb");
     const plain = editContext(big, "Перекрась #350", [], [], false, id);
     if (process.env.TERSIVO_TOKEN_FIXTURE) {
       fs.mkdirSync(process.env.TERSIVO_TOKEN_FIXTURE, { recursive: true });
@@ -208,6 +239,7 @@ async function main() {
     assert.equal(plain.objects[0].id, 350);
     assert(!JSON.stringify(plain).includes("SECRET"));
     const sel = selectedAgent({
+      catalog: () => [{ id:modelId, type:"Model", name:"some/local/path/Vase.glb" }],
       current: () => ({ scene, revision, ...id }),
       set: (a) => {
         scene.run("set", a);
@@ -258,16 +290,46 @@ async function main() {
     assert(!JSON.stringify(input[0]).includes("not consulted"));
     assert.equal(scene.items.size, r.length);
     assert.equal(plan.actions[0].parent, 2);
+    assert.equal(plan.requiresReview,false);
+    assert.deepEqual(input[0].scene.assets.entries,[{id:modelId,type:"Model",name:"Vase.glb"}]);
+    assert(!JSON.stringify(input[0]).includes("some/local"));
     sel.fence(target, plan.stamp);
     scene.batch(plan.actions);
     assert.equal(scene.rows().at(-1).parent, 2);
     scene.run("undo");
     const good = reply;
+    // Explicit, matching-scope review may edit a visible direct child and add a real project model.
+    reply = {message:"Fit the handle",actions:[
+      {op:"set",id:3,name:"Brass handle"},
+      {op:"create",kind:"Model",parent:2,asset:modelId,p:[0,1,0]},
+    ]};
+    let reviewed=await ask();
+    assert(reviewed.requiresReview);
+    sel.fence(target,reviewed.stamp);
+    scene.batch(reviewed.actions);
+    assert.equal(rows().find(o=>o.id===3).name,"Brass handle");
+    assert.equal(rows().at(-1).asset,modelId);assert.equal(rows().at(-1).parent,2);
+    assert.equal(rows().find(o=>o.id===4).name,"Lamp");
+    scene.run("undo");
+    // Root mesh gameplay: validate and commit a trigger through the real Scene, without touching neighbours.
+    const rootTarget={...target,objectId:5};sel.update(rootTarget);
+    const unchanged=rows().filter(o=>o.id!==5);
+    reply = {message:"Show a welcome message once",actions:[{op:"set",id:5,trigger:{when:"enter",radius:2,message:"Welcome",once:true}}]};
+    reviewed=await sel.ask({...cfg,target:rootTarget},()=>null);
+    assert(reviewed.requiresReview);assert.equal(rows().find(o=>o.id===5).trigger,undefined);
+    sel.fence(rootTarget,reviewed.stamp);scene.batch(reviewed.actions);
+    assert.equal(rows().find(o=>o.id===5).trigger.message,"Welcome");
+    assert.deepEqual(rows().filter(o=>o.id!==5),unchanged);
+    scene.run("undo");sel.update(target);
     for (const actions of [
       [{ op: "set", id: 4, name: "Wrong" }],
       [{ op: "create", kind: "Cube" }],
       [{ op: "set", id: 2, script: "x" }],
       [{ op: "delete", id: 2 }],
+      [{ op:"set",id:3,parent:4 }], [{ op:"set",id:3,script:"self.p[0]++" }],
+      [{ op:"create",kind:"Cube",parent:3 }], [{ op:"set",id:2,asset:modelId }],
+      [{ op:"create",kind:"Model",parent:2,asset:"a8af7518-c427-46f8-b5ef-ee7e88b02560" }],
+      [{ op:"set",id:2,texture:modelId }],
     ]) {
       reply = { message: "invalid", actions };
       await assert.rejects(ask, /outside the selected/);

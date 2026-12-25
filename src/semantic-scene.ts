@@ -1,11 +1,12 @@
 import {terrainBounds,terrainEvidence,terrainHeight} from "./world-terrain";
 import { keyForAsset } from "./semantic-catalog";
-import { Box3, Euler, Matrix4, Quaternion, Vector3 } from "three";
+import { Box3, Vector3 } from "three";
+import { describeComponents } from "./selection-policy";
+import { worldTransforms } from "./world-transform";
 import { z } from "zod";
 import { queryShape } from "./harness-schema";
 
-const rad = Math.PI / 180,
-  eps = 1e-8;
+const eps = 1e-8;
 const round = (n: number) => {
   if (!Number.isFinite(n))
     throw Error("World transform is outside numeric range");
@@ -26,27 +27,17 @@ export type Identity = {
 /** A short-lived index over editor registry snapshots. Never opens assets or sends them to a model. */
 function index(rows: any[]) {
   const byId = new Map<number, any>(rows.map((o) => [o.id, o])),
-    matrices = new Map<number, Matrix4>(),
+    resolveMatrix = worldTransforms(byId),
     boxes = new Map<number, Box3 | null>();
   function obj(id: number) {
     const o = byId.get(id);
     if (!o) throw Error("Unknown entity " + id);
     return o;
   }
-  function matrix(id: number): Matrix4 {
-    if (matrices.has(id)) return matrices.get(id)!;
-    const o = obj(id),
-      m = new Matrix4().compose(
-        vec(o.p),
-        new Quaternion().setFromEuler(
-          new Euler(o.r[0] * rad, o.r[1] * rad, o.r[2] * rad, "YXZ"),
-        ),
-        vec(o.s),
-      );
-    if (o.parent) m.premultiply(matrix(o.parent));
-    if (m.elements.some((v) => !Number.isFinite(v)))
-      throw Error("World transform is outside numeric range");
-    matrices.set(id, m);
+  function matrix(id: number) {
+    obj(id);
+    const m = resolveMatrix(id);
+    if (!m) throw Error("World transform is outside numeric range");
     return m;
   }
   const position = (id: number) =>
@@ -105,8 +96,9 @@ function index(rows: any[]) {
     };
   }
   function hasAncestor(o, id) {
-    let p = o.parent;
+    let p = o.parent, depth = 0;
     while (p) {
+      if (++depth > 64) throw Error("Invalid parent or cycle");
       if (p === id) return true;
       p = obj(p).parent;
     }
@@ -228,6 +220,7 @@ export function semanticPage(
       ...(o.script?{hasScript:true}:{}),
       world: arr(world),
       ...(o.trigger ? { trigger: o.trigger.when } : {}),
+      ...(o.spin ? { spin: o.spin } : {}),
       ...(o.character3d?{controller:o.character3d.view}:{}),
       ...(o.collider3d?{colliderParts:o.collider3d.parts.length}:{}),
       ...(o.door ? { doorFlag: o.door.flag } : {}),
@@ -273,12 +266,14 @@ export function focusContext(rows, revision, identity: Identity, id: number) {
       ...(row.color ? { color: row.color } : {}),
       body: row.body ?? "Off",
       hasScript: !!row.script,
+      components: describeComponents(row),
     },
     neighbors: near.objects,
     omittedNeighbors: near.total - near.objects.length,
     children: children
       .slice(0, 8)
-      .map((o) => ({ id: o.id, name: o.name, kind: o.kind })),
+      .map((o) => ({ id: o.id, name: o.name, kind: o.kind,
+        components: describeComponents(o) })),
     omittedChildren: Math.max(0, children.length - 8),
   };
 }

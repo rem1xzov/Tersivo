@@ -1,4 +1,4 @@
-import { Euler, Matrix4, Quaternion, Vector3 } from "three";
+import { worldTransforms } from "./world-transform";
 
 export const SCRIPT_STATE_LIMIT=2048;
 export const SCRIPT_MESSAGES_LIMIT=64;
@@ -26,17 +26,9 @@ export class ScriptScope {
     this.rows=new Map(rows.map(o=>[o.id,o]));
     this.inbox=this.nextInbox;this.nextInbox=new Map();this.delivered=0;this.commandCount=0;
     const pressed=[...keys].filter(k=>!this.priorKeys.has(k));this.priorKeys=new Set(keys);
-    const matrices=new Map<number,Matrix4|null>();
-    const world=(o:any,depth=0):Matrix4|null=>{
-      if(matrices.has(o.id))return matrices.get(o.id)!;
-      if(depth>64||hidden.has(o.id)){matrices.set(o.id,null);return null;}
-      const m=new Matrix4().compose(new Vector3(...o.p),new Quaternion().setFromEuler(new Euler(...o.r.map(v=>v*Math.PI/180),"YXZ")),new Vector3(...o.s));
-      if(o.parent){const parent=this.rows.get(o.parent),p=parent?world(parent,depth+1):null;if(!p){matrices.set(o.id,null);return null;}m.premultiply(p);}
-      if(!m.elements.every(Number.isFinite)){matrices.set(o.id,null);return null;}
-      matrices.set(o.id,m);return m;
-    };
-    const objects=rows.flatMap(o=>{const m=world(o);return m?[[o.id,o.name??o.kind,o.kind,o.parent??null,o.role??"None",...o.p,...o.r,...o.s,m.elements[12],m.elements[13],m.elements[14]]]:[];});
-    this.owners=rows.filter(o=>o.script&&world(o)).map(o=>o.id);
+    const world=worldTransforms(this.rows,hidden);
+    const objects=rows.flatMap(o=>{const m=world(o.id);return m?[[o.id,o.name??o.kind,o.kind,o.parent??null,o.role??"None",...o.p,...o.r,...o.s,m.elements[12],m.elements[13],m.elements[14]]]:[];});
+    this.owners=rows.filter(o=>o.script&&world(o.id)).map(o=>o.id);
     // Drop dead per-object storage, e.g. after another script removes a target.
     for(const id of this.state.keys())if(!this.rows.has(id))this.state.delete(id);
     return {objects,pressed};

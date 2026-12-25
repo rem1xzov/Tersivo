@@ -2,7 +2,9 @@ import { worldGuide } from "./semantic-catalog";
 import { gameGuide,scriptGuide } from "./game-agent-guide";
 import { adviceRule } from "./team-work";
 import { historyRule } from "./chat-memory";
-import { endpoint } from "./agent";
+import { trustedEndpoint as endpoint } from "./profile-data";
+import {requestProviderJSON} from "./provider-transport";
+export { InvalidPlanResponse, usageOf } from "./provider-transport";
 export const LIMITS = Object.freeze({
   calls: 3,
   actions: 25,
@@ -48,19 +50,6 @@ const INSTRUCTIONS = {
     BASE +
     ` A scoped, previously approved simulation did not satisfy its fixed test. Return {message,actions}. Supply ONLY incremental edits to the current STAGED scene. Do not replay initial edits, skip stages, or change any checks. If validation.phase is repair_batch, the previous repair was rejected atomically; supply a valid incremental replacement. The failing test is fixed; checkpoint regression tests remain fixed too. Scope lists existing ids/fields you may update and approved kinds you may create. You may adjust objects newly created by this run. Use the actual IDs in the staged scene. No new terrain descriptions, deletes, files, network or edits outside scope. Only slots listed in authoredScripts may receive replacement script bodies; these are your own prior candidates, not user source. Avoid moves unrelated to the failing assertion.`,
 };
-function integer(n) {
-  return Number.isSafeInteger(n) && n >= 0 ? n : null;
-}
-export function usageOf(result) {
-  const u = result?.usage;
-  if (!u) return null;
-  const i = integer(u.input_tokens ?? u.prompt_tokens),
-    o = integer(u.output_tokens ?? u.completion_tokens);
-  return i === null || o === null ? null : { inputTokens: i, outputTokens: o };
-}
-export class InvalidPlanResponse extends Error {}
-// Nothing else in the application can be reached through this transport: only the endpoint
-// explicitly selected in the editor. It has no redirect, tool execution, or background retries.
 export async function requestPlan(
   config,
   kind,
@@ -71,8 +60,7 @@ export async function requestPlan(
   projectInstructions?:string,
   history:any[]=[],
 ) {
-  const instructions = (projectInstructions ?? INSTRUCTIONS[kind]) + (!projectInstructions && input.scriptAuthoring ? "\n"+scriptGuide : "") + (input.teamNotes?.length && !projectInstructions?"\n"+adviceRule:"") + (history.length?"\n"+historyRule:""),
-    claude = config.format === "Anthropic";
+  const instructions = (projectInstructions ?? INSTRUCTIONS[kind]) + (!projectInstructions && input.scriptAuthoring ? "\n"+scriptGuide : "") + (input.teamNotes?.length && !projectInstructions?"\n"+adviceRule:"") + (history.length?"\n"+historyRule:"");
   // Truncate only the candidate object page, never the task, approval scope or assertions.
   const context = structuredClone(input);
   while (
@@ -82,86 +70,8 @@ export async function requestPlan(
     context.scene.objects.pop();
     context.scene.omittedObjects = (context.scene.omittedObjects || 0) + 1;
   }
-  const user = JSON.stringify(context);
-  const key = readKey(config.url,config.profileId);
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
-  if (key)
-    headers[claude ? "x-api-key" : "Authorization"] = claude
-      ? key
-      : "Bearer " + key;
-  if (claude) headers["anthropic-version"] = "2023-06-01";
-  const prior=[...history];
-  function wire(){const messages = [...prior,{ role: "user", content: user }],
-    n = LIMITS.outputPerCall;
-  const body = claude
-    ? { model: config.model, system: instructions, max_tokens: n, messages }
-    : config.format === "Responses"
-      ? {
-          model: config.model,
-          instructions,
-          input: prior.length?messages:user,
-          max_output_tokens: n,
-          store: false,
-        }
-      : {
-          model: config.model,
-          [new URL(config.url).hostname === "api.openai.com"
-            ? "max_completion_tokens"
-            : "max_tokens"]: n,
-          messages: [{ role: "system", content: instructions }, ...messages],
-        };
-  return JSON.stringify(body);}
-  const n=LIMITS.outputPerCall;let text=wire();
-  while(prior.length && Buffer.byteLength(text)>LIMITS.inputBytesPerCall){prior.splice(0,2);text=wire();}
-  if (Buffer.byteLength(text) > LIMITS.inputBytesPerCall)
-    throw Error("Provider context exceeds its size budget.");
-  const response = await fetch(config.url, {
-    method: "POST",
-    headers,
-    body: text,
-    redirect: "error",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(LIMITS.timeoutMs)]),
+  return requestProviderJSON(config,{
+    system: instructions, user: JSON.stringify(context), history, signal, onUsage, key: readKey,
+    inputBytes: LIMITS.inputBytesPerCall, outputTokens: LIMITS.outputPerCall, timeoutMs: LIMITS.timeoutMs,
   });
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => {});
-    throw Error(
-      "Provider HTTP " + response.status + "; no automatic transport retry.",
-    );
-  }
-  // Bound non-streaming response bytes even if a custom compatible endpoint ignores limits.
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const part of response.body as any) {
-    size += part.byteLength;
-    if (size > 196608)
-      throw Error("Provider response exceeds its size budget.");
-    chunks.push(Buffer.from(part));
-  }
-  let result;
-  try { result = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw new InvalidPlanResponse("Provider returned invalid response JSON."); }
-  const usage = usageOf(result);
-  onUsage(usage);
-  if (usage && usage.outputTokens > n)
-    throw Error("Provider exceeded the requested output limit.");
-  const raw = claude
-    ? result.content?.find((x) => x.type === "text")?.text
-    : config.format === "Responses"
-      ? result.output
-          ?.find((x) => x.type === "message")
-          ?.content?.find((x) => x.type === "output_text")?.text
-      : result.choices?.[0]?.message?.content;
-  if (typeof raw !== "string" || raw.length > 48000)
-    throw new InvalidPlanResponse("Provider returned no usable text.");
-  try {
-    return JSON.parse(
-      raw
-        .trim()
-        .replace(/^\x60\x60\x60(?:json)?\s*/i, "")
-        .replace(/\s*\x60\x60\x60$/, ""),
-    );
-  } catch {
-    throw new InvalidPlanResponse("Provider returned invalid plan JSON.");
-  }
 }

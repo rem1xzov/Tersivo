@@ -1,28 +1,18 @@
 import {validateTerrain} from "./world-terrain";
 import {validateCharacter3D} from "./character3d";
 import { validateRpg } from "./rpg-config";
-import { DeletedObjects } from "./deleted-objects";
+import { ObjectHistory, lastObjectEdit } from "./deleted-objects";
 import {attachWorldAssets} from "./world-assets";
 import { validate2D } from "./plane2d";
 import { validateDoor } from "./components";
-import { props, withSceneDefaults } from "./props";
+import { withSceneDefaults } from "./props";
+import { sceneRow as schema, sceneEdits, entityId } from "./scene-contract";
+import { validateSpin } from "./spin";
 import { Game } from "./simulation";
 import { compile } from "./compile";
 import { World, Transform } from "esengine";
 import { Euler, Quaternion } from "three";
 import { z } from "zod";
-const kind = z.enum([
-  "Floor",
-  "Cube",
-  "Sphere",
-  "Camera",
-  "Light",
-  "Model",
-  "Group",
-]);
-const number = z.number().min(-1e6).max(1e6);
-const vec = z.tuple([number, number, number]);
-const schema = z.object({ ...props, kind, p: vec, r: vec, s: vec });
 const base = { kind: "Cube", p: [0, 0, 0], r: [0, 0, 0], s: [1, 1, 1] };
 const xyz = ([x, y, z]) => ({ x, y, z });
 const array = ({ x, y, z }) => [x, y, z];
@@ -36,7 +26,7 @@ export class Scene {
   registry;
   items = new Map();
   next = 1;
-  private deleted = new DeletedObjects();
+  private history = new ObjectHistory();
   backup = null;
   frame = 0;
   past = [];
@@ -55,7 +45,7 @@ export class Scene {
     const data = z
       .array(
         schema.extend({
-          id: z.number().int().positive().max(100000000).optional(),
+          id: entityId.optional(),
         }),
       )
       .max(2000)
@@ -84,6 +74,7 @@ export class Scene {
     if(o.feedback && (o.parent || !["Cube","Sphere","Floor","Model"].includes(o.kind))) throw Error("Event effects need a root mesh");
     if(o.feedback?.event==="collect" && o.role!=="Pickup") throw Error("Set the Pickup role to use collection effects.");
     validateDoor(o);
+    validateSpin(o);
     if (
       o.trigger &&
       (o.parent ||
@@ -115,7 +106,9 @@ export class Scene {
       parent = items.get(parent).parent;
     }
   }
-  add(row, id = this.next++, loading = false) {
+  add(row, id?: number, loading = false) {
+    const allocating = id === undefined;
+    id = entityId.parse(id ?? this.next);
     if (this.items.size >= 2000) throw Error("Scene full");
     const data = schema.parse(withSceneDefaults(row));
     if (!loading) this.validate(id, data);
@@ -123,6 +116,7 @@ export class Scene {
     this.world.insert(entity, Transform);
     this.items.set(id, { entity, kind: data.kind });
     this.set({ id, ...data }, true);
+    if (allocating) this.next = id + 1;
     return id;
   }
   rows() {
@@ -205,7 +199,7 @@ export class Scene {
       if (!from.length) throw Error("No changes to " + op);
       to.push(before);
       this.restore(from.pop());
-      this.deleted.collect(before.filter(o=>!this.items.has(o.id)),this.items);
+      this.history.collect(before.filter(o=>!this.items.has(o.id)),this.items);
       return;
     }
     const oldAssets=this.assets;
@@ -214,16 +208,47 @@ export class Scene {
       const id=this.mutate(op,a); this.record(before);return id;
     } catch(e){this.assets=oldAssets;throw e;}
   }
-  deletedPlan(prompt: string) {
-    const plan=this.deleted.plan(prompt);
-    if(plan?.restoreId!==undefined)this.checkRestore(plan.restoreId);
+  historyPlan(prompt: string) {
+    const plan=this.history.plan(prompt,()=>this.rows(),this.past,this.assets);
+    if(plan?.restoreId!==undefined){
+      const row=plan.restoreMode==="edit"?this.checkPreviousEdit(plan.restoreId):this.checkRestore(plan.restoreId);
+      // Local historical scripts are never model-generated, but reintroducing
+      // or changing one still requires review, just like a regular script edit.
+      const current=this.items.get(plan.restoreId)?.script ?? "";
+      return {...plan,requireReview:(row.script??"")!==current};
+    }
     return plan;
+  }
+  // Existing integrations used this method for object recovery.
+  deletedPlan(prompt: string) { return this.historyPlan(prompt); }
+  private checkPreviousEdit(id:number) {
+    if(this.backup)throw Error("Stop playback first");
+    const item=this.items.get(id);
+    if(!item)throw Error("Unknown entity");
+    const prior=lastObjectEdit(this.toRow(id,item),this.past);
+    if(!prior)throw Error("Previous object edit is no longer available.");
+    // A previous parent may now be missing or cause a cycle, an asset may no
+    // longer exist, and singleton components can conflict with other objects.
+    const proposed=new Map(this.items);
+    proposed.set(id,prior);
+    for(const [key,value] of proposed)this.validate(key,value,proposed);
+    return prior;
+  }
+  restorePreviousEdit(id:number){
+    const row=this.checkPreviousEdit(id),before=this.rows(),item=this.items.get(id);
+    try{
+      // Keep native entity & object order. Remove properties introduced by the
+      // reverted edit rather than accidentally merging them into the snapshot.
+      for(const key of Object.keys(item))if(key!=="entity" && !(key in row))delete item[key];
+      this.set(row,true);
+      this.record(before);
+    }catch(error){this.restore(before);throw error;}
   }
   private checkRestore(id: number) {
     if (this.backup) throw Error("Stop playback first");
     if (this.items.has(id)) throw Error("Object already exists.");
     if (this.items.size>=2000) throw Error("Scene full");
-    const row=this.deleted.get(id); this.validate(id,row); return row;
+    const row=this.history.get(id); this.validate(id,row); return row;
   }
   restoreDeleted(id: number) {
     const row=this.checkRestore(id), before=this.rows(), next=this.next;
@@ -236,7 +261,7 @@ export class Scene {
     }
   }
   record(before, removed = before.filter(o=>!this.items.has(o.id))) {
-    this.deleted.collect(removed,this.items);
+    this.history.collect(removed,this.items);
     this.past.push(before);
     if (this.past.length > 40) this.past.shift();
     this.future = [];
@@ -267,9 +292,10 @@ export class Scene {
   }
   private mutate(op, a) {
     let id;
-    if (op === "create") id = this.add({ ...base, p: [0, 0.5, 0], ...a });
-    else if (op === "set") this.set(a);
+    if (op === "create") id = this.add({ ...base, p: [0, 0.5, 0], ...sceneEdits.inputs.create.parse(a) });
+    else if (op === "set") this.set(sceneEdits.inputs.set.parse(a));
     else if (op === "delete") {
+      a = sceneEdits.inputs.delete.parse(a);
       if (!this.items.has(a.id)) throw Error("Unknown entity");
       this.world.despawn(this.items.get(a.id).entity);
       this.items.delete(a.id);

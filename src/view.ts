@@ -1,3 +1,4 @@
+import { syncNodeTransform } from "./world-transform";
 import {mountWorldUI,syncWorldUI} from "./world-panel";
 import { setupScriptEditor } from "./script-editor";
 import "./script-editor.css";
@@ -452,9 +453,7 @@ function refresh() {
   for (const o of objects) {
     const n = nodes.get(o.id) || game;
     n.visible = !hidden.has(o.id);
-    n.position.fromArray(o.p);
-    n.rotation.set(...o.r.map(T.MathUtils.degToRad), "YXZ");
-    n.scale.fromArray(o.s);
+    syncNodeTransform(n, o);
     if (o.kind==="Model") stepModel(n,playing?(status?.time??state.frame/60):0,playing && status?.character?.id===o.id?status.character.motion:undefined);
     if (o.sprite2d)
       stepSprite(

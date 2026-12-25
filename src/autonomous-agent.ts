@@ -1,3 +1,4 @@
+import {checkSemanticProxies} from "./semantic-catalog";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { parseProposal, repair, framesOf } from "./autonomous-plan";
@@ -476,6 +477,7 @@ export function createAutonomousAgent(io) {
           const next = parsed.data.actions;
           e = entry(next);
           try {
+            checkSemanticProxies(next,r.cfg.prompt);
             await apply(next, e, true);
           } catch (error) {
             fence(r);
