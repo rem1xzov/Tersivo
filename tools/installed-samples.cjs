@@ -44,13 +44,18 @@ module.exports = async function checkInstalledSamples(app, page, tool) {
     if (name === "MosslightPost") {
       // Play a shipped, authored RPG through the actual editor; no model fixture,
       // direct simulation clock, or mutations to the project/session.
-      await page.waitForFunction(async () => {
-        const { game } = await window.call("state");
-        return game?.rpg?.maxHp === 5 && game.rpg.hp < game.rpg.maxHp;
-      }, null, {timeout: 30000});
-      const observed = await tool("state");
-      assert.equal(observed.game.rpg.maxHp, 5);
-      assert(observed.game.rpg.hp < 5);
+      // Await each real stdio MCP reply explicitly: the renderer's async wait
+      // returned before the live enemy had reached the player on native CI.
+      const deadline = Date.now() + 45000;
+      let observed;
+      do {
+        observed = await tool("state");
+        if (observed.game?.rpg?.maxHp === 5 && observed.game.rpg.hp < 5) break;
+        assert(observed.playing, "RPG unexpectedly stopped: " + JSON.stringify(observed.errors));
+        await new Promise(resolve => setTimeout(resolve, 150));
+      } while (Date.now() < deadline);
+      assert.equal(observed.game?.rpg?.maxHp, 5);
+      assert(observed.game.rpg.hp < 5, "Enemy never damaged the player during live Play: " + JSON.stringify(observed.game.rpg));
       const vitals = page.locator('.game-widgets [data-id="vitals"] progress');
       await vitals.waitFor({state:"visible", timeout:10000});
       await page.waitForFunction(() => {
