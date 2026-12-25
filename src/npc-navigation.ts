@@ -68,9 +68,12 @@ export class Navigator {
     for(const o of rows){
       // Floor/terrain is support. Walls, tree trunks, compound collider parts
       // etc. are obstacle footprints when horizontally overlapping NPC's height.
-      if(o.kind==="Floor"||o.body!=="Static")continue;
+      if(o.kind==="Floor")continue;
       const b=physics?.bodies?.get(o.id);
-      if(!b)continue;
+      // The runtime makes Player bodies dynamic even when the authored mesh
+      // previously had body:Static. Use the actual simulation body type, not
+      // stale authored metadata, or the player's own collider blocks dialogue.
+      if(!b||b.type!==C.Body.STATIC)continue;
       for(let i=0;i<b.shapes.length;i++){
         this.count++;
         if(this.count>512)break;

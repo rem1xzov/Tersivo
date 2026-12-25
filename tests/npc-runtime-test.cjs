@@ -11,7 +11,9 @@ const assert=require("node:assert/strict"),fs=require("node:fs");
   const p=id=>active().game.rows.find(o=>o.id===id).p;
   try {
     scene().run("set",{id:1,s:[22,.2,16]});
-    scene().run("set",{id:2,p:[4,.52,0],s:[1,1,1],role:"Player",rpg:{type:"player",maxHp:20}});
+    // The installed editor can convert an existing static mesh into a Player.
+    // Runtime Physics makes it dynamic, so it must not block its own interaction.
+    scene().run("set",{id:2,p:[4,.52,0],s:[1,1,1],body:"Static",role:"Player",rpg:{type:"player",maxHp:20}});
     const wall=put("Cube",{name:"Wall",p:[0,1.3,0],s:[.55,3,4],body:"Static"});
     const enemy=put("Cube",{name:"Seeking bandit",p:[-3,.5,0],s:[.7,1,.7],rpg:{type:"enemy",speed:2,hp:3,damage:1,radius:1,navigate:true}});
     const patrol=put("Sphere",{name:"Patrol",p:[-3,.5,-5],s:[.6,.6,.6],rpg:{type:"enemy",aggro:0,speed:2,radius:.35,patrol:[[-3,-5],[-3,5]],hp:1,damage:1}});
