@@ -196,10 +196,25 @@ async function run() {
             touchPoints: [finger(left, 1), finger(jump, 2)],
           });
           assert.equal(await page.locator("#touch-pad [data-down]").count(), 2);
+          // CDP can acknowledge touchCancel before Blink dispatches pointercancel.
+          // Synchronize on both real pointer events, independent of button state.
+          await page.evaluate(() => {
+            const pad = document.querySelector("#touch-pad");
+            const pointers = new Set();
+            function cancelled(e) {
+              pointers.add(e.pointerId);
+              if (pointers.size === 2) {
+                pad.removeEventListener("pointercancel", cancelled);
+                pad.dataset.cancelledBoth = "true";
+              }
+            }
+            pad.addEventListener("pointercancel", cancelled);
+          });
           await cdp.send("Input.dispatchTouchEvent", {
             type: "touchCancel",
             touchPoints: [],
           });
+          await page.locator('#touch-pad[data-cancelled-both="true"]').waitFor({state:"attached",timeout:3000});
           assert.equal(await page.locator("#touch-pad [data-down]").count(), 0);
           await page.locator("#touch-restart").tap();
           if (process.env.TERSIVO_ANDROID_SCREENSHOT)
