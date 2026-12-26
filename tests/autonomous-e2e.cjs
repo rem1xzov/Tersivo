@@ -38,7 +38,13 @@ exports.scenario = async function (call) {
       input = JSON.parse(body.messages.at(-1).content);
     reqs.push(input);
     let value = first;
-    if (reqs.length >= 5) {
+    if (reqs.length >= 9) {
+      const expect={result:"win",minScore:1};
+      const steps=[{keys:[],frames:30,expect:{result:"running"}}];
+      if(reqs.length===9) steps.push({keys:["KeyA"],frames:30,expect},{keys:[],frames:30,expect});
+      else steps.push({moveTo:{p:[-2,0.5,0],tolerance:0.5},frames:60,expect});
+      value={...first,actions:[first.actions[0],{...first.actions[1],p:[-2,0.5,0]}],test:{steps,expect}};
+    } else if (reqs.length >= 5) {
       const pickup={...first.actions[1],p:[2,0.75,0]};
       if(reqs.length===5) pickup.trigger={when:"enter",radius:1,finish:"win"};
       const steps=reqs.length===7?[{keys:["KeyW"],frames:40},{keys:["KeyD"],frames:50}]:first.test.steps;
@@ -141,6 +147,23 @@ exports.scenario = async function (call) {
       assert.deepEqual((await call("state")).objects,initial.objects);
       console.log("PASS reviewed gameplay correction",code);
     }
+    for(const waypoint of [false,true]){
+      const run=await call("autoPlan",{...cfg,autoApply:waypoint,prompt:"Collect the beacon on the left after waiting."});
+      const review=await wait("review");
+      assert.equal(review.proposal.test.steps.length,2);
+      assert.deepEqual(review.proposal.test.steps[1].expect,{result:"win",minScore:1});
+      await call("autoApprove",{id:run.id,revision:run.revision});
+      const result=await wait(waypoint?"failed":"done");
+      assert.equal(result.usage.calls,1);
+      assert.equal(result.report.score,1);
+      if(waypoint){
+        assert.equal(result.report.checks["step2.reached"],false);
+        assert.equal(result.history[0].validation.code,"terminal_before_waypoint");
+        assert.equal(result.committed,false);
+      } else await call("undo");
+      assert.deepEqual((await call("state")).objects,initial.objects);
+    }
+    console.log("PASS duplicate terminal checkpoint and strict unreachable waypoint, one request each");
   } finally {
     await new Promise((r) => server.close(r));
   }

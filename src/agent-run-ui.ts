@@ -3,6 +3,9 @@ import { diagnostic, onLanguageChange, registerRussian, t } from "./i18n";
 import "./agent-run.css";
 
 registerRussian({
+  "The final result contradicts a terminal checkpoint. Use separate playtests.":"Итог противоречит контрольной точке завершения игры. Раздели сценарии.",
+  "A required step follows a terminal checkpoint. Use separate playtests.":"После завершения игры остался шаг. Раздели сценарии.",
+  "The expected ending occurred before the waypoint. The path check failed. Use movement keys for a contact goal or specify a reachable waypoint.":"Игра завершилась с ожидаемым исходом до достижения точки. Маршрут не пройден. Для контакта используй клавиши движения или укажи достижимую точку.",
   "Change only route keys and frames within the original duration.": "Можно изменить только клавиши и число кадров в пределах исходной длительности.",
   "Corrected route still fails.": "Исправленный маршрут не прошёл проверку.",
   "Repair would finish before role contact.": "Исправление завершило бы игру до контакта с объектом.",

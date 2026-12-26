@@ -1,3 +1,4 @@
+import { prepareTerminalTest } from "./terminal-test";
 import { checkCollection, earlyFinish, routeCandidate } from "./plan-gameplay";
 import {repairContext} from "./scene-delta";
 import { repairTargets, focusedReport } from "./repair-evidence";
@@ -158,7 +159,7 @@ export function createAutonomousAgent(io) {
   }
   async function plan(r) {
     try {
-      let rejectedPlan, p, scope, probe, fixedTests, route;
+      let rejectedPlan, p, scope, probe, fixedTests, route, waypointWarning;
       const testsOf = plan => ({
         final: plan.test,
         checkpoints: plan.stages?.map(stage => stage.test ?? null) ?? [],
@@ -210,6 +211,16 @@ export function createAutonomousAgent(io) {
         };
         try {
           p = parseProposal(data, r.cfg.prompt, r.base.rows, r.base.next);
+          // Validate the original frame budget first. Never normalize a pinned retry.
+          if (!fixedTests && !route) {
+            try {
+              prepareTerminalTest(p.test);
+              for (const stage of p.stages ?? []) if (stage.test) prepareTerminalTest(stage.test);
+            } catch (error) {
+              validation.code = "terminal_conflict";
+              throw error;
+            }
+          }
           if (fixedTests && JSON.stringify(testsOf(p)) !== JSON.stringify(fixedTests))
             throw Error("Keep fixed tests and checkpoint positions unchanged.");
           if (route && (p.stages || JSON.stringify(p.actions) !== JSON.stringify(route.actions) ||
@@ -245,6 +256,12 @@ export function createAutonomousAgent(io) {
             validation.code = "early_finish";
             throw Error("Finish zone on #" + conflict + " activates before role contact. Remove duplicate finish or use a separate intentional zone.");
           }
+          if (!p.stages && !candidate.some(o => o.script) &&
+              p.test.steps.some(s => s.moveTo && ["win","lose"].includes(s.expect?.result ?? p.test.expect?.result))) {
+            r.previewFrames = (r.previewFrames ?? 0) + framesOf(p.test);
+            waypointWarning = io.test(candidate,p.test).testIssue;
+            fence(r);
+          }
           if (!fixedTests && (route || routeCandidate(p,candidate))) {
             r.previewFrames = (r.previewFrames ?? 0) + framesOf(p.test);
             const preview = io.test(candidate,p.test);
@@ -259,7 +276,7 @@ export function createAutonomousAgent(io) {
           break;
         } catch (e) {
           fence(r);
-          if (state.usage.calls >= LIMITS.calls || (route && validation.code !== "failed_route")) throw e;
+          if (validation.code === "terminal_conflict" || state.usage.calls >= LIMITS.calls || (route && validation.code !== "failed_route")) throw e;
           rejectedPlan = { ...validation, detail: safeError(e,data),
             ...(e instanceof z.ZodError ? {fields:proposalIssues(e.issues,data)} : {}) };
           note(
@@ -274,7 +291,7 @@ export function createAutonomousAgent(io) {
       }
       fence(r);
       state.proposal = { ...p, scope };
-      if (r.autoApply && !route && !fixedTests && !p.actions.some(hasScript)) {
+      if (r.autoApply && !waypointWarning && !route && !fixedTests && !p.actions.some(hasScript)) {
         note(
           r,
           "applying",
@@ -283,7 +300,7 @@ export function createAutonomousAgent(io) {
         await execute(r);
         return;
       }
-      note(r, "review", route || fixedTests
+      note(r, "review", waypointWarning ? waypointWarning.message : route || fixedTests
         ? "Review the corrected movement plan and its fixed tests before applying."
         : "Review exact edits, test and permitted repairs.");
       r.reviewTimer = setTimeout(() => {
@@ -421,6 +438,11 @@ export function createAutonomousAgent(io) {
                 .filter(([, v]) => v === false)
                 .map(([k]) => k),
             };
+            if (report.testIssue) {
+              e.validation = {...e.validation,...report.testIssue};
+              e.diagnostic = report.testIssue.message;
+              throw Error(e.diagnostic);
+            }
             return target;
           }
           if (multi)

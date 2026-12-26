@@ -523,3 +523,35 @@ test("route correction cannot expand edits, change expectations or extend time",
     assert.equal(x.commits,0);
   }
 });
+
+test("terminal tails cannot hide stronger score, ordered input, segment events or waypoints",async()=>{
+  const end={result:"win",minScore:1};
+  for(const extra of [
+    {keys:[],expect:{...end,minScore:2}},
+    {keys:["KeyD"],expect:end},
+    {keys:[],expect:{event:"unlock"}},
+    {moveTo:{p:[0,0,0],tolerance:0.25},expect:end},
+    {keys:[],expect:{result:"lose"}},
+  ]){
+    const x=mock(()=>({...first,test:{steps:[{keys:["KeyD"],frames:20,expect:end},{frames:10,...extra}],expect:end}}));
+    x.h.start({...cfg,autoApply:true});
+    assert.match((await at(x.h,"failed")).error,/terminal checkpoint/);
+    assert.equal(x.calls.length,1);
+    assert.equal(x.commits,0);
+  }
+});
+test("Anthropic and Responses normalize only identical idle loss assertions before review",async t=>{
+  const expect={result:"lose"};
+  const plan={...first,test:{steps:[{keys:["KeyD"],frames:40,expect},{keys:[],frames:5,expect}],expect}};
+  const text=JSON.stringify(plan);
+  t.mock.method(globalThis,"fetch",async(_,o)=>Response.json(JSON.parse(o.body).messages?
+    {content:[{type:"text",text}],stop_reason:"end_turn"}:
+    {status:"completed",output:[{type:"message",content:[{type:"output_text",text}]}]}));
+  for(const format of ["Anthropic","Responses"]){
+    const x=mock((c,k,input,signal,count)=>requestPlan(c,k,input,signal,count,()=>undefined));
+    x.h.start({...cfg,format});
+    const review=await at(x.h,"review");
+    assert.deepEqual(review.proposal.test,{steps:plan.test.steps.slice(0,1),expect});
+    x.h.stop(review);
+  }
+});

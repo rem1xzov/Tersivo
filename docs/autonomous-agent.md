@@ -87,3 +87,11 @@ A newly introduced unconditional enter zone ending in the role's own outcome bef
 A win in a pickup scene without scripts, RPG components or alternative win triggers also checks collectedAll. This supplements the provider assertions. It does not prove coverage of other routes or the entire request.
 
 For a single-stage win test containing several different single WASD inputs, without scripts, waypoints or intermediate assertions, the planner can try the route locally before approval. On failure it may request one corrected sequence within the original frame count. Expanded actions and final expectations must match. Both previews count against the simulation budget. The corrected proposal requires Review even in Auto. Already fixed tests are excluded. The three-call limit includes this request. A failed route may also reflect bad geometry, in which case a fresh task may be necessary.
+
+## Terminal tests in 0.0.25
+
+Win and loss stop playback. After checking the original frame budget, the planner can fold an idle suffix only when each step repeats the exact terminal checkpoint (result and optional minScore). The original checkpoint and final assertions still run. Other suffixes and contradictory final results fail before approval. Start a separate test for another outcome. This normalization does not apply to approved runs or direct MCP tests.
+
+A contact goal can end play outside a moveTo tolerance. Use keys to test contact, or choose a reachable point when position matters. The simulator still records a failed arrival. If that is the only failed check and the outcome matches, report.testIssue carries terminal_before_waypoint, step, remaining distance and tolerance. Auto pauses for Review when a single-stage script-free preview detects this conflict. Approving replays the strict test, with no waiver. If the conflict persists the run stops without repairing or committing. Other failures including wrong score, timeouts and collisions do not get this exemption from normal diagnostics. Preview frames count toward the existing simulation budget.
+
+The native HTTP fixtures cover one successful folded checkpoint and one strict rejected waypoint. These are deterministic tests, not live model measurements.

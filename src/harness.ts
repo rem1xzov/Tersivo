@@ -1,3 +1,4 @@
+import { terminalIssue } from "./terminal-test";
 import { tileSummary } from "./tilemap";
 import {timelineSummary} from "./timeline";
 import { resolveLayout } from "./layout";
@@ -114,7 +115,7 @@ export function playtest(rows, request) {
     Object.assign(checks, extra.checks);
     const result = extra.outcome,
       flags: string[] = (s as any).flags || [];
-    return {
+    const report = {
       complete: true,
       trace,
       ...observation(game, s),
@@ -133,6 +134,8 @@ export function playtest(rows, request) {
         ? Object.values(checks).every(Boolean)
         : null,
     };
+    const testIssue = terminalIssue(a,report);
+    return testIssue ? {...report,testIssue} : report;
   } catch (e) {
     return testDiagnostic(e, "step", frames);
   } finally {
