@@ -32,7 +32,7 @@ async function exercise(Project, core, tmp) {
     stdin: {
       resolveDir: src,
       contents:
-        'export {agent} from "./agent";export {projectPlanSchema} from "./campaign-schema";export {batch,previewPlaytest,queryScene} from "./harness";export {initialize} from "./simulation";export {saveProjectDocument} from "./project-io";',
+        'export {worldTransforms} from "./world-transform";export {agent} from "./agent";export {projectPlanSchema} from "./campaign-schema";export {batch,previewPlaytest,queryScene} from "./harness";export {initialize} from "./simulation";export {saveProjectDocument} from "./project-io";',
     },
     outfile: api,
   });
@@ -246,6 +246,39 @@ async function exercise(Project, core, tmp) {
     scene.run("undo");
     assert.deepEqual(scene.rows(), before);
 
+    // Exercise actual MCP tool schemas, scratch allocation and atomic rollback.
+    const ids = [5,3,-1].map(x => direct({op:"create",kind:"Cube",p:[x,1,1]}));
+    const rigid = direct({op:"create",kind:"Cube",body:"Static"});
+    const action = {op:"layout",mode:"group",ids,name:"Assembly"};
+    const args = {revision,actions:[action]};
+    const snap = scene.rows(), nextId = scene.next, history = scene.past.length;
+    const invalidGroup = await bridge({op:"apply_batch",revision,actions:[{...action,ids:[ids[0],rigid]}]});
+    assert(invalidGroup.isError);
+    assert.deepEqual(scene.rows(),snap);
+    assert.equal(scene.next,nextId);
+    assert.equal(scene.past.length,history);
+    const preview = await bridge({op:"playtest",steps:[{keys:[],frames:1}],preview:args});
+    assert(!preview.isError,preview.content[0].text);
+    assert.deepEqual(scene.rows(),snap);
+    const response = await bridge({op:"apply_batch",...args});
+    assert(!response.isError,response.content[0].text);
+    assert.equal(JSON.parse(response.content[0].text).results[0].id,nextId);
+    assert.equal(scene.rows().find(r=>r.id===ids[2]).p[0],-6);
+    assert((await bridge({op:"apply_batch",...args})).isError);
+    scene.run("undo");
+    assert.deepEqual(scene.rows(),snap);
+    const outer = direct({op:"create",kind:"Group",p:[2,3,1],r:[15,45,0],s:[-2,1,3]});
+    for (const child of ids) direct({op:"set",id:child,parent:outer});
+    const leaf = direct({op:"create",kind:"Sphere",parent:ids[2],p:[1,2,3]});
+    const matrices = () => {
+      const get = require(api).worldTransforms(new Map(scene.rows().map(r => [r.id,r])));
+      return [...ids,leaf].map(id => get(id).elements);
+    };
+    const originalWorld = matrices();
+    batch(scene,revision,{revision,actions:[action]});
+    assert.equal(scene.items.get(leaf).parent,ids[2]);
+    matrices().forEach((m,i) => m.forEach((v,k) => assert(Math.abs(v-originalWorld[i][k]) < 1e-8)));
+    console.log("PASS MCP group preview, rollback, stale guard, Undo and nested world transforms");
     const row = scene.rows()[0],
       invalid = project.serialize();
     invalid.levels[0].objects = [{ ...row, s: [1, 1, 1_000_001] }];

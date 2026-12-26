@@ -981,3 +981,6 @@ body:has(#expandAgent[aria-pressed="true"]) #agent {
   background: #254760;
   box-shadow: inset 3px 0 #83caff;
 }
+#arrange > div { margin-bottom: 4px; }
+#arrange input { flex: 1 1 54px; min-width: 48px; width: 0; font-size: 11px; padding: 3px 5px; }
+#arrange #groupOrigins { color: var(--accent); }

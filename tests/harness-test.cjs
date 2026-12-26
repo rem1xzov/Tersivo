@@ -121,6 +121,14 @@ async function main() {
       assert.throws(() => layoutRequest({...layout, ids}));
     assert.throws(() => layoutRequest(layout, layout), /alone/);
     assert.throws(() => layoutRequest({...layout, script:"bad"}));
+    assert.deepEqual(layoutRequest({...layout,mode:"step",amount:-2}).results, [
+      {op:"set",id:3,p:[6,3,3]}, {op:"set",id:2,p:[4,2,2]},
+    ]);
+    assert.deepEqual(layoutRequest({...layout,mode:"shift",amount:-2}).results.map(a=>a.p[0]),[6,-2,0]);
+    for (const amount of [0,Infinity,NaN,1e6])
+      assert.throws(()=>layoutRequest({...layout,mode:"shift",amount}));
+    assert.throws(()=>layoutRequest({...layout,mode:"group"}));
+    assert.throws(()=>layoutRequest({op:"layout",mode:"group",ids:Array.from({length:25},(_,i)=>i+1)}));
     assert.deepEqual(siblings[1].p, [2,2,2]);
     const large = Array.from({ length: 2000 }, (_, i) =>
       row(i + 1, { script: "x".repeat(2000) }),

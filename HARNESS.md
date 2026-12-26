@@ -51,3 +51,23 @@ Align copies the first origin's local x, y or z coordinate. Distribute needs
 the outer coordinates. Only changed positions become set actions. A no-op is
 rejected without history. Preview budgets count all picked IDs. Autonomous plans
 can use layout alone in their first stage, before normal review and scope checks.
+
+### Signed distances and grouping (0.0.16)
+
+Each example is the sole action in a separate revision-checked batch. Read
+scene_query again before the next edit. Axis coordinates are parent-local.
+
+```json
+{"op":"layout","mode":"step","axis":"x","amount":-2,"ids":[4,8,6]}
+{"op":"layout","mode":"shift","axis":"y","amount":0.5,"ids":[4,8,6]}
+{"op":"layout","mode":"group","ids":[4,8,6],"name":"Lanterns"}
+```
+
+Step preserves the first coordinate and follows ID list order. Shift adds
+the same nonzero distance to every target. Group creates an identity-oriented
+Group at the first origin and reparents siblings with adjusted local positions.
+Its first result is the new group ID. Group costs one create plus one set per
+sibling, so pick 2–24. Existing IDs, descendants and components remain intact.
+Root-only components reject the batch. Local-coordinate scripts may need edits.
+Autonomous proposals expand these operations into reviewed create/set actions
+using the captured scene allocator. They remain unavailable to repair plans.

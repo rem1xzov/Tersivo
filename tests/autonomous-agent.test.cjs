@@ -419,3 +419,27 @@ test("layout expands to reviewed position fields and respects the revision fence
   assert.match((await at(x.h, "failed")).error, /scene changed/i);
   assert.equal(x.commits, 0);
 });
+
+test("group review binds parent IDs to the captured allocator, including gaps", async () => {
+  const x = mock(async () => ({
+    ...first, actions: [{op:"layout", mode:"group", ids:[2,3], name:"Pair"}],
+  }), {
+    capture: () => ({revision:0, next:19, rows:[
+      {id:2,kind:"Cube",p:[1,1,0]},
+      {id:3,kind:"Cube",p:[2,2,1]},
+    ]}),
+  });
+  const start = x.h.start(cfg);
+  const {proposal} = await at(x.h,"review");
+  assert.deepEqual(proposal.actions, [
+    {op:"create",kind:"Group",name:"Pair",parent:null,p:[1,1,0]},
+    {op:"set",id:2,parent:19,p:[0,0,0]},
+    {op:"set",id:3,parent:19,p:[1,1,1]},
+  ]);
+  assert.deepEqual(proposal.scope.createKinds,["Group"]);
+  assert.equal(x.commits,0);
+  x.edit();
+  x.h.approve(start);
+  assert.match((await at(x.h,"failed")).error,/scene changed/i);
+  assert.equal(x.commits,0);
+});

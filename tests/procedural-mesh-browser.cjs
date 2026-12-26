@@ -251,6 +251,31 @@ async function painted(page, locator) {
     await ed.locator("#arrange select").selectOption("X");
     await clickEdit("#spaceOrigins");
     assert.deepEqual(positions(), [[-3,1,-1],[0,1,-1],[3,1,-1]]);
+    await ed.locator("#layoutAmount").fill("2");
+    await clickEdit("#stepOrigins");
+    assert.deepEqual(positions(), [[-3,1,-1],[-1,1,-1],[1,1,-1]]);
+    await ed.locator("#layoutAmount").fill("1");
+    await clickEdit("#shiftOrigins");
+    assert.deepEqual(positions(), [[-2,1,-1],[0,1,-1],[2,1,-1]]);
+    const beforeGroup = s.rows();
+    await ed.locator("#layoutName").fill("Маяки");
+    await clickEdit("#groupOrigins");
+    const group = s.rows().find(row => row.name === "Маяки");
+    assert.equal(group.kind, "Group");
+    assert.deepEqual(group.p, [-2,1,-1]);
+    assert.deepEqual(positions(), [[0,0,0],[2,0,0],[4,0,0]]);
+    await clickEdit("#undo");
+    assert.deepEqual(s.rows(), beforeGroup);
+    await clickEdit("#redo");
+    for (const marker of markers) assert.equal(s.items.get(marker).parent, group.id);
+    const savedGroup = project.edit({op:"prefabSave",entityId:group.id,name:"Marker row"});
+    const cloned = project.edit({op:"prefabPlace",id:savedGroup.id,at:[-2,1,-3]});
+    assert.equal(s.rows().filter(row => row.parent === cloned.id).length, 3);
+    s.run("undo");
+    const reopened = new Project(core,project.serialize());
+    try {
+      for (const marker of markers) assert.equal(reopened.scene.items.get(marker).parent,group.id);
+    } finally { reopened.close(); }
     if (process.env.TERSIVO_RECIPE_SHOTS) {
       fs.mkdirSync(process.env.TERSIVO_RECIPE_SHOTS, { recursive: true });
       await ed.screenshot({
@@ -283,6 +308,9 @@ async function painted(page, locator) {
     assert.deepEqual(await game.evaluate(ids =>
       JSON.parse(document.querySelector("#data").textContent).levels[0].rows
         .filter(row => ids.includes(row.id)).map(row => row.p), markers), positions());
+    const exported = await game.evaluate(() => JSON.parse(document.querySelector("#data").textContent).levels[0].rows);
+    for (const marker of markers) assert.equal(exported.find(r => r.id === marker).parent,group.id);
+    assert.deepEqual(exported.find(r => r.id === group.id).p,group.p);
     const exportPixels = await painted(game, "canvas");
     if (process.env.TERSIVO_RECIPE_SHOTS)
       await game.screenshot({

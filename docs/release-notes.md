@@ -1,9 +1,13 @@
-# Tersivo 0.0.15 — Arrange scene objects
+# Tersivo 0.0.16 — Build a row and reuse it
 
-- Open **Hierarchy → Arrange siblings** to pick 2–25 objects under one parent. Pick the anchor first. Choose local X, Y or Z and **Align** to match that coordinate, or **Distribute** to space three or more origins evenly between the two extremes. Object sizes do not affect spacing.
-- Each operation has one Undo. The inspector and object chat keep their separate single target. Close the panel to resume normal selection. The controls work offline in English and Russian.
-- MCP batches, playtest previews and autonomous proposals can request the same operation with compact JSON. Review sees ordinary position edits. Projects and exports use the existing transform format.
+1. Open **Hierarchy → Arrange siblings**. Pick objects in the order you want them, starting with the anchor.
+2. Choose a local axis and a signed distance. **Set spacing** starts at the anchor and places the rest at equal intervals. **Shift** moves the whole selection by the same amount.
+3. Name the selection and click **Group picks**. Close the panel, select the new group and save it as a prefab for reuse.
 
-[Русский старт](start-ru.md) · [MCP guide](../HARNESS.md) · [Previous release](release-0.0.14.md)
+Grouping keeps object IDs, components and child trees. The new pivot is the first picked origin. Coordinates are relative to the new parent, so scripts reading local positions will see new values. Physics bodies and other root-only components cannot be grouped. Grouping accepts 2–24 siblings, spacing and shifting accept 2–25. Each operation is one Undo.
 
-Desktop installers are unsigned. The Android download is a sample game. Keep a backup of your project before upgrading.
+The same operations work in MCP batches, isolated previews and first-stage autonomous proposals. Existing projects use their original scene format. No online service is required for manual edits.
+
+[Русский старт](start-ru.md) · [MCP guide](../HARNESS.md) · [Previous release](release-0.0.15.md)
+
+Desktop installers are unsigned. The Android APK is a sample game. Keep a backup before upgrading.

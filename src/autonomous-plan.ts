@@ -48,7 +48,7 @@ export const repair = z
     actions: z.array(repairAction).min(1).max(LIMITS.actions),
   })
   .strict();
-export function parseProposal(raw: any, request: string, rows = []) {
+export function parseProposal(raw: any, request: string, rows = [], nextId?: number) {
   const p = plan.parse(raw),
     staged = "stages" in p ? p.stages : undefined,
     stages = (staged ?? [{ label: "Build", actions: p.actions }]).map((s, index) => ({
@@ -56,7 +56,7 @@ export function parseProposal(raw: any, request: string, rows = []) {
       actions: resolveLayout(() => {
         if (index) throw Error("Layout must be in the first proposal stage.");
         return rows;
-      }, expandPlaces(s.actions)).map((a) => repairAction.parse(a)),
+      }, expandPlaces(s.actions), nextId).map((a) => repairAction.parse(a)),
     })),
     expanded = stages.flatMap((s) => s.actions),
     frames =
