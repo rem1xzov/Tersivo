@@ -15,6 +15,9 @@ async function test() {
     ...(process.env.TERSIVO_EXE
       ? { executablePath: process.env.TERSIVO_EXE, args: [] }
       : { args: ["."] }),
+    ...(process.platform==="linux" && process.env.TERSIVO_SMOKE_SWIFTSHADER==="1" ? {
+      args:["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader",...(process.env.TERSIVO_EXE?[]:["."])]
+    }:{}),
     timeout: 18000,
   });
   const client = new Client({ name: "test", version: "1" });
@@ -26,6 +29,12 @@ async function test() {
       const updates = await page.evaluate(() => window.call("updater","status"));
       assert.equal(updates.mode, process.platform === "win32" ? "native" : "manual");
     }
+    const prefs=await app.evaluate(({BrowserWindow})=>{
+      const {sandbox,contextIsolation,nodeIntegration,webSecurity,webviewTag}=BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences();
+      return {sandbox,contextIsolation,nodeIntegration,webSecurity,webviewTag};
+    });
+    assert.deepEqual(prefs,{sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,webviewTag:false});
+    assert.deepEqual(await page.evaluate(()=>window.call("unknownFixtureOperation")), {error:"Editor request denied."});
     await require("./native-locale-test.cjs")(app, page);
     await app.evaluate(({ dialog }, f) => {
       dialog.showSaveDialogSync = () => f;
@@ -189,6 +198,9 @@ async function testProtocols(page) {
     }
   } finally {
     server.close();
-    assert.equal((await ipc("key", { url, key: null })).saved, false);
+    const removed=await ipc("key",{url,key:null});
+    assert.equal(removed.saved,false,removed.error);
+    assert.equal((await ipc("key",{url})).saved,false);
+    console.log("PASS synthetic credential deletion and independent readback");
   }
 }

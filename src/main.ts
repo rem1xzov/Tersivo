@@ -255,7 +255,13 @@ const requestFile = createFileRequests({
     return result?.error ? "failed" : result===true || result?.entry ? "done" : "cancelled";
   },
 });
-ipcMain.handle("call", (event,op,a)=>editorCall(event,op,a));
+import {allowsEditorCall,windowPolicy} from "./editor-ipc";
+const editorFile=path.join(__dirname,"../index.html");
+const editorUrl=pathToFileURL(editorFile).href;
+ipcMain.handle("call", (event,op,a)=>{
+ if(!allowsEditorCall(event,win?.webContents,editorUrl,op))return {error:"Editor request denied."};
+ return editorCall(event,op,a);
+});
 // Single commit gate for explicit review and opt-in per-turn Auto. No file,
  // project, plugin, shell or play/stop permission is inferred from this switch.
 async function finaliseSceneReply(event,a,turn,result){
@@ -736,11 +742,11 @@ else
       minWidth: 940,
       minHeight: 600,
       autoHideMenuBar: true,
-      webPreferences: { preload: path.join(__dirname, "../preload.js") },
+      webPreferences: { ...windowPolicy, preload: path.join(__dirname, "../preload.js") },
     });
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.on("will-navigate", (e) => e.preventDefault());
-    win.loadFile(path.join(__dirname, "../index.html"));
+    win.loadFile(editorFile);
     win.on("closed", () => app.quit());
     let last = performance.now();
     setInterval(() => {

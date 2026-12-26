@@ -35,6 +35,10 @@ async function verify(version, previous, dir) {
   const expected = hash.digest("base64");
   assert.equal(one(/^sha512: (.+)$/gm, "top-level digest"), expected);
   assert.equal(one(/^    sha512: (.+)$/gm, "file digest"), expected);
+  // Accept only the single-file NSIS feed emitted for this channel.
+  const canonical = [`version: ${version}`,"files:",`  - url: ${asset}`,`    sha512: ${expected}`,`    size: ${fs.statSync(file).size}`,`path: ${asset}`,`sha512: ${expected}`].join("\n");
+  const payload=feed.replace(/\nreleaseDate: '\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z'\n?$/, "\n");
+  assert.equal(payload.replace(/\n$/, ""), canonical, "unexpected update feed fields");
   return true;
 }
 module.exports = { newer, verify };

@@ -18,6 +18,9 @@ test("verify exact NSIS artifact, size and digest rather than publishing a broke
   fs.writeFileSync(path.join(dir,name),body); fs.writeFileSync(path.join(dir,name+".blockmap"),"fixture");
   fs.writeFileSync(path.join(dir,"latest.yml"),feed);
   assert(await verify(version,"v0.0.5",dir));
+  fs.writeFileSync(path.join(dir,"latest.yml"),feed+"extra: fixture\n");
+  await assert.rejects(verify(version,"v0.0.5",dir),/unexpected update feed fields/);
+  fs.writeFileSync(path.join(dir,"latest.yml"),feed);
   fs.writeFileSync(path.join(dir,name),body.toUpperCase()); await assert.rejects(verify(version,"v0.0.5",dir));
   fs.writeFileSync(path.join(dir,name),body);
   fs.writeFileSync(path.join(dir,"latest.yml"),feed.replace("url: "+name,"url: other.exe")); await assert.rejects(verify(version,"v0.0.5",dir));

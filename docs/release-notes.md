@@ -1,10 +1,9 @@
-# Tersivo 0.0.21 — Resource checks and project isolation
+# Tersivo 0.0.22 — Desktop security and release verification
 
-- Open **Project levels → Asset usage** to inspect level and prefab references. The report clears after edits.
-- Library validation and export now identify the affected level or prefab, object number when present, field, UUID and expected resource type. Export checks every level before starting trial playback.
-- Opening a different copy of a project refreshes GPU nodes and cached resources even when UUIDs match. Level changes within one open document can still reuse assets.
-- MCP project_graph supports paged dependency queries and an optional revision guard. The project planner gets a bounded sample without media payloads.
+- Electron 43.10.1 with explicit sandbox, context isolation, web security and disabled Node integration in the editor. The main process checks the active window, frame, document URL and operation before dispatch.
+- OS key storage remains in place. Desktop tests now verify deletion with a separate read and check effective window settings.
+- Updated dependency lock, pinned CI actions and stricter validation of the existing Windows update feed. Only declared files and their checked SHA256SUMS manifest are published.
 
-[Audit and limits](https://github.com/rem1xzov/Tersivo/blob/v0.0.21/docs/audit-0.0.21.md) · [Русский старт](https://github.com/rem1xzov/Tersivo/blob/v0.0.21/docs/start-ru.md)
+No project migration or update-channel change. No new code-signing certificate. Windows and Linux are desktop packages. Android is the RailRunner sample game.
 
-Use SHA256SUMS to check desktop downloads. The Android debug APK is a sample game.
+[Verification and limitations](https://github.com/rem1xzov/Tersivo/blob/v0.0.22/docs/hardening-0.0.22.md) · [Русский старт](https://github.com/rem1xzov/Tersivo/blob/v0.0.22/docs/start-ru.md)
