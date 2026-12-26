@@ -54,6 +54,7 @@ async function test() {
     const initial = await tool("state");
     assert.equal(initial.native, true);
     assert.equal(initial.count, 4);
+    await require("./mesh-route-contract.cjs")(tool);
     const sphere = await tool("create", { kind: "Sphere", p: [1, 2, 3] });
     assert.equal((await tool("state")).count, 5);
     await tool("delete", { id: sphere.id });

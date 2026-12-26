@@ -32,11 +32,21 @@ async function exercise(Project, core, tmp) {
     stdin: {
       resolveDir: src,
       contents:
-        'export {agent} from "./agent";export {projectPlanSchema} from "./campaign-schema";export {batch} from "./harness";',
+        'export {agent} from "./agent";export {projectPlanSchema} from "./campaign-schema";export {batch,previewPlaytest,queryScene} from "./harness";export {initialize} from "./simulation";export {saveProjectDocument} from "./project-io";',
     },
     outfile: api,
   });
-  const { agent, projectPlanSchema, batch } = require(api);
+  const {
+    agent,
+    projectPlanSchema,
+    batch,
+    previewPlaytest,
+    queryScene,
+    initialize,
+    saveProjectDocument,
+  } = require(api);
+  await initialize();
+  let revision = 0;
   const project = new Project(core);
   const scene = project.scene;
   const calls = [];
@@ -68,7 +78,35 @@ async function exercise(Project, core, tmp) {
       if (op === "mcp_handshake") return res.end("{}");
       calls.push(op);
       try {
-        res.end(JSON.stringify({ id: scene.run(op, a) }));
+        let answer;
+        if (op === "state")
+          answer = {
+            objects: scene.rows(),
+            revision,
+            assets: scene.assets,
+            undo: !!scene.past.length,
+            redo: !!scene.future.length,
+          };
+        else if (op === "scene_query")
+          answer = queryScene(scene.rows(), revision, a);
+        else if (op === "playtest")
+          answer = previewPlaytest(scene, revision, a, () => {
+            const copy = new scene.constructor(
+              core,
+              scene.rows(),
+              scene.assets,
+            );
+            copy.next = scene.next;
+            return copy;
+          });
+        else if (op === "apply_batch") {
+          answer = batch(scene, revision, a);
+          revision++;
+        } else {
+          answer = { id: scene.run(op, a) };
+          revision++;
+        }
+        res.end(JSON.stringify(answer));
       } catch (e) {
         res.end(JSON.stringify({ error: e.message }));
       }
@@ -98,6 +136,35 @@ async function exercise(Project, core, tmp) {
       assert(t, op);
       assert.equal(t.inputSchema.additionalProperties, false);
     }
+    for (const [name, key] of [
+      ["scene_query", "diagnostics"],
+      ["playtest", "preview"],
+      ["create", "mesh"],
+    ])
+      assert(
+        list.find((t) => t.name === name)?.inputSchema.properties[key],
+        name + " must advertise " + key,
+      );
+    await require("./mesh-route-contract.cjs")(
+      async (name, args = {}) => {
+        const response = await client.callTool({ name, arguments: args });
+        assert(!response.isError, response.content[0].text);
+        return JSON.parse(response.content[0].text);
+      },
+      async (expected) => {
+        const saved = path.join(dir, "Passage.tersivo");
+        saveProjectDocument(saved, project.serialize());
+        const reopened = new Project(
+          core,
+          JSON.parse(fs.readFileSync(saved, "utf8")),
+        );
+        try {
+          assert.deepEqual(reopened.scene.rows(), expected);
+        } finally {
+          reopened.close();
+        }
+      },
+    );
     const model = async (edit) => {
       reply = edit;
       return agent(

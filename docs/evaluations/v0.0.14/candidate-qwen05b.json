@@ -1,0 +1,162 @@
+{
+  "schema": 1,
+  "kind": "local-model",
+  "sourceRevision": "ac0cf8f766d6418eadf7335255141455873fb6b1",
+  "model": "local-qwen",
+  "format": "Chat",
+  "results": [
+    {
+      "id": "focused-edit",
+      "phase": "failed",
+      "committed": false,
+      "providerCalls": 2,
+      "requestBytes": [
+        6185,
+        6305
+      ],
+      "providerUsage": {
+        "measuredCalls": 2,
+        "input": 3365,
+        "output": 1955
+      },
+      "wallMs": 39005,
+      "diagnostic": "Model proposed no actions. Invalid JSON",
+      "checks": {
+        "onlyPosition": true
+      },
+      "play": [
+        {
+          "name": "named marker at target",
+          "passed": false,
+          "frames": 1,
+          "checks": {
+            "objectAt": false
+          },
+          "result": "running",
+          "score": 0
+        }
+      ],
+      "passed": false,
+      "unchanged": true
+    },
+    {
+      "id": "two-outcomes",
+      "phase": "failed",
+      "committed": false,
+      "providerCalls": 3,
+      "requestBytes": [
+        6225,
+        7089,
+        6830
+      ],
+      "providerUsage": {
+        "measuredCalls": 3,
+        "input": 5332,
+        "output": 3125
+      },
+      "wallMs": 55176,
+      "diagnostic": "Provider returned invalid plan JSON.",
+      "checks": {
+        "player": false,
+        "onePickup": false,
+        "oneHazard": false,
+        "environmentPreserved": true
+      },
+      "play": [
+        {
+          "name": "idle is safe",
+          "passed": true,
+          "frames": 60,
+          "checks": {
+            "result": true
+          },
+          "result": "running",
+          "score": 0
+        },
+        {
+          "name": "left wins",
+          "passed": false,
+          "frames": 60,
+          "checks": {
+            "result": false,
+            "minScore": false
+          },
+          "result": "running",
+          "score": 0
+        },
+        {
+          "name": "right loses",
+          "passed": false,
+          "frames": 60,
+          "checks": {
+            "result": false
+          },
+          "result": "running",
+          "score": 0
+        }
+      ],
+      "passed": false,
+      "unchanged": true
+    },
+    {
+      "id": "ordered-checkpoints",
+      "phase": "failed",
+      "committed": false,
+      "providerCalls": 2,
+      "requestBytes": [
+        6275,
+        6395
+      ],
+      "providerUsage": {
+        "measuredCalls": 2,
+        "input": 3377,
+        "output": 1844
+      },
+      "wallMs": 33179,
+      "diagnostic": "Model proposed no actions. Failed to make the existing Courier cube the player. The scene is incomplete and does not contain the necessary assets.",
+      "checks": {
+        "player": false,
+        "twoDistinctZones": false,
+        "environmentPreserved": true
+      },
+      "play": [
+        {
+          "name": "wrong order does not win",
+          "passed": true,
+          "frames": 60,
+          "checks": {
+            "result": true
+          },
+          "result": "running",
+          "score": 0
+        },
+        {
+          "name": "right reaches checkpoint only",
+          "passed": false,
+          "frames": 60,
+          "checks": {
+            "result": true,
+            "flag": false
+          },
+          "result": "running",
+          "score": 0
+        },
+        {
+          "name": "right then forward wins",
+          "passed": false,
+          "frames": 120,
+          "checks": {
+            "result": false,
+            "flag": false
+          },
+          "result": "running",
+          "score": 0
+        }
+      ],
+      "passed": false,
+      "unchanged": true
+    }
+  ],
+  "passed": 0,
+  "total": 3
+}

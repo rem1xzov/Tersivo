@@ -69,3 +69,23 @@ test('Manual and autonomous share byte limits, JSON diagnostics, cancellation, u
    const ac=new AbortController(),pending=ask({},ac.signal);await arrived;ac.abort();await assert.rejects(pending,e=>e.name==='AbortError');
  }
 });
+test('Explicit token-limit or incomplete output is never accepted even when visible text parses as a full plan',async t=>{
+ let fmt, stopped;
+ const {url,packets}=await fixture(t,res=>{
+   const text=JSON.stringify(design);
+   const full=fmt==='Chat'?{choices:[{message:{content:text},finish_reason:stopped?'length':'stop'}]}:
+    fmt==='Anthropic'?{content:[{type:'text',text}],stop_reason:stopped?'max_tokens':'end_turn'}:
+     {status:stopped?'incomplete':'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text}]}]};
+   res.end(JSON.stringify({...full,usage:{input_tokens:42,output_tokens:42}}));
+ });
+ for(fmt of ['Chat','Anthropic','Responses']){
+   const c={...cfg,url,format:fmt};const invoke=[
+     ()=>agent(c,scene,undefined,[],undefined,key),
+     ()=>requestPlan(c,'plan',{request:c.prompt,scene},new AbortController().signal,()=>{},key)
+   ];
+   for(const ask of invoke){
+     stopped=true;let n=packets.length;await assert.rejects(ask,/did not finish the plan/);assert.equal(packets.length,n+1);
+     stopped=false;assert.deepEqual((await ask()).actions,design.actions);
+   }
+ }
+});

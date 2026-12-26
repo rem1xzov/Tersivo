@@ -26,8 +26,7 @@ export const placeAction = z
       .optional(),
   })
   .strict();
-export const worldGuide =
-  'Use scene.worldKit or project model UUIDs from scene.assets for real models. Catalog sizes are approximate placement hints, never measured bounds; imported origins/bounds/colliders can be unknown. An arbitrary label on a Cube or Sphere is not evidence of detailed geometry. For deliberate proxies name each "Blockout: <subject>" (RU: "Блокаут: <объект>") and describe it as a blockout. Groups alone never imply modeled detail. Action {"op":"place","key":"cottage","name":"Домик","p":[0,0,0],"tag":"home"}; p is the asset origin (bundled kits use ground point, +Z front; imported models use authored origin and may face any direction), Y up, yaw degrees and size uniform optional. Place each independent item at its own position: {"op":"place","key":"oak","name":"Сад","relativeTo":"home","p":[-2.6,0,-1],"size":0.8,"repeat":{"count":3,"step":[0,-1.7]}} (relativeTo refers to an earlier place tag; step=[dx,dz]). Choose your own composition, not this exact example: leave entrances visible, vary species/size/yaw, respect floor footprint and existing objects. A meadow is optional visual terrain, not a physical floor. Do not claim unavailable assets. If an exact model is unavailable, suggest a real alternative or explicitly describe a blockout before using primitives. Primitive constructions with modeled parts remain fine. For a complete landscape use {"op":"world","seed":42,"size":24,"biome":"temperate","relief":1.5,"water":true,"roads":true,"trees":10,"buildings":2}. size 16..48 step4, biome temperate/boreal/arid, relief 0..4, trees 0..18, buildings 0..3, optional p center. One static triangular terrain per 3D level; roads on flat central Z=0, lakes are visual water above physical recessed ground, exterior buildings and trees have blockers. World expands to a terrain row plus separate model rows: all expanded edits still max25. Delete or move any existing overlapping floor/geometry explicitly; do not generate over an existing terrain or use in a 2D level. Place a camera/player using flat main road at center or query terrain height for other coordinates. A world is exterior scenery + collision, not a playable game by itself.';
+export const worldGuide = `Place assets via {"op":"place","key":catalogKeyOrProjectModelUUID,"p":[x,y,z]}, optional name, tag, relativeTo (earlier tag), size, yaw degrees, repeat:{count:2..12,step:[dx,dz]}. Shipped pivots at ground (+Z front); imported origin/facing can be unknown. Catalog sizes are approximate, not measured collision. Use real models, procedural geometry, or explicitly label simple proxies "Blockout: <subject>" / "Блокаут: <объект>". Groups/names alone never imply detail. World: {"op":"world","seed":<int>,"size":<16..48 step4>,"biome":"temperate"|"boreal"|"arid","relief":<0..4>,"water":bool,"roads":bool,"trees":<0..18>,"buildings":<0..3>,"p"?:[x,y,z]}. One static 3D terrain; no overlapping floors; road at central Z=0, lakes above recessed physical ground. Expands to separate ordinary edits and counts toward 25; add gameplay separately.`;
 export function expandPlaces(actions: any[]) {
   const anchors = new Map<string, number[]>(),
     out: any[] = [];
@@ -94,8 +93,17 @@ const marked = (name: string) =>
   /^(?:blockout|greybox|graybox|placeholder|блокаут|заглушка)\s*[:·—-]\s*\S/iu.test(
     name,
   );
-const primitive = (a: any) =>
-  a?.op === "create" && ["Cube", "Sphere"].includes(a.kind);
+// A source made of a single generated box is still just a box, regardless of
+// the enclosing kind or the name the model gives it.
+function primitive(a:any):"Cube"|"Sphere"|undefined {
+  if(a?.op!=="create")return;
+  if(a.kind==="Cube" || a.kind==="Sphere")return a.kind;
+  if(a.kind==="Model" && a.mesh?.parts?.length===1) {
+    const k=a.mesh.parts[0].shape;
+    if(k==="box")return "Cube";
+    if(k==="sphere")return "Sphere";
+  }
+}
 export function checkSemanticProxies(actions: any[], _request?: string) {
   for (const a of actions) {
     if (!primitive(a) || !a.name || marked(a.name) || a.sprite2d || a.tilemap2d)
@@ -134,10 +142,16 @@ export function describePlanGeometry(
   const rows = actions.filter(
     (a) => primitive(a) && !a.sprite2d && !a.tilemap2d,
   );
+  const ru = /[а-яё]/iu.test(request);
+  const modeled = actions.filter(a=>a.op==="create" && a.kind==="Model" && a.mesh?.parts && !primitive(a));
+  if(modeled.length) {
+    const parts=modeled.reduce((n,a)=>n+a.mesh.parts.length,0);
+    message += "\n\n" + (ru?"Процедурные модели: ":"Procedural models: ") + modeled.length +
+      (ru?", деталей: ":", parts: ") + parts + ".";
+  }
   if (!rows.length) return message;
-  const ru = /[а-яё]/iu.test(request),
-    counts = new Map<string, number>();
-  for (const a of rows) counts.set(a.kind, (counts.get(a.kind) ?? 0) + 1);
+  const counts = new Map<string, number>();
+  for (const a of rows) counts.set(primitive(a)!, (counts.get(primitive(a)!) ?? 0) + 1);
   const names = rows
     .slice(0, 3)
     .map((a) => String(a.name || a.kind).slice(0, 40))

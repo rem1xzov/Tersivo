@@ -32,6 +32,17 @@ function requestBody(format: Format, url: string, model: string, o: Options, pri
   }
 }
 
+// A provider can stop mid-plan even when its visible prefix parses as JSON.
+// Do not salvage or apply any such prefix. Missing finish metadata remains
+// supported by compatible providers; explicit limits/failure are never success.
+function incomplete(format: Format, data:any) {
+  switch(format) {
+    case "Chat": return ["length","max_tokens","content_filter"].includes(data?.choices?.[0]?.finish_reason);
+    case "Anthropic": return ["max_tokens","model_context_window_exceeded","refusal"].includes(data?.stop_reason);
+    case "Responses": return ["incomplete","failed","cancelled","in_progress","queued"].includes(data?.status)
+      || (Array.isArray(data?.output) && data.output.some(item=>item?.type==="message" && item?.status==="incomplete"));
+  }
+}
 function visibleText(format: Format, data: any) {
   function textParts(parts: unknown, type: string) {
     return Array.isArray(parts) ? parts.flatMap(part => part?.type===type && typeof part.text==="string" ? [part.text] : []).join("") : "";
@@ -93,6 +104,7 @@ export async function requestProviderJSON(config: Config, options: Options) {
   options.onUsage?.(usage);
   const reportedOutput=data?.usage?.output_tokens ?? data?.usage?.completion_tokens;
   if(Number.isSafeInteger(reportedOutput) && reportedOutput>options.outputTokens) throw Error("Provider exceeded the requested output limit.");
+  if(incomplete(config.format,data)) throw new InvalidPlanResponse("Provider did not finish the plan response.");
   const text=visibleText(config.format,data);
   if(!text || text.length>48000) throw new InvalidPlanResponse("Provider returned no usable text.");
   try {

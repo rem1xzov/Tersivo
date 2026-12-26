@@ -809,6 +809,11 @@ function renderLibrary() {
       const r = await edit("create", { kind });
       if (r.id) selectId(r.id);
     });
+  tile(t("Procedural mesh"),Boxes,async()=>{
+    const r=await edit("create",{kind:"Model",name:t("Procedural mesh"),
+      mesh:{parts:[{shape:"lathe",profile:[[0,-.5],[.5,0],[0,.5]],segments:8}]}});
+    if(r.id)selectId(r.id);
+  },"models").id="createProceduralMesh";
   addKitButton($("library"),state.playing,async (key)=>{const r=await edit("studioAsset",{key});if(r?.id)selectId(r.id);return r;});
   const gallery=$("studioKitOpen");$("library").insertBefore(gallery,$("library").children[1]||null);
   for (const a of state.assets) {

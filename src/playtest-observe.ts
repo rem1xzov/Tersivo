@@ -42,9 +42,34 @@ export function observation(game: any, s: any) {
             hp: r.hp,
             maxHp: r.maxHp,
             defeatedCount: r.defeatedCount,
-            ...(Array.isArray(r.completedQuests)?{completedQuests:r.completedQuests.filter(word).slice(0,16),completedQuestCount:r.completedQuestCount}:{}),
-            ...(r.dialogue?{dialogue:{id:r.dialogue.id,index:r.dialogue.index,total:r.dialogue.total}}:{}),
-            ...(Array.isArray(r.npc)?{npc:r.npc.slice(0,8).map(n=>({id:n.id,mode:n.mode,p:vector(n.p),reachable:n.reachable})),npcTotal:r.npc.length}:{}),
+            ...(Array.isArray(r.completedQuests)
+              ? {
+                  completedQuests: r.completedQuests.filter(word).slice(0, 16),
+                  completedQuestCount: r.completedQuestCount,
+                }
+              : {}),
+            ...(r.dialogue
+              ? {
+                  dialogue: {
+                    id: r.dialogue.id,
+                    index: r.dialogue.index,
+                    total: r.dialogue.total,
+                  },
+                }
+              : {}),
+            ...(Array.isArray(r.npc)
+              ? {
+                  npc: r.npc
+                    .slice(0, 8)
+                    .map((n) => ({
+                      id: n.id,
+                      mode: n.mode,
+                      p: vector(n.p),
+                      reachable: n.reachable,
+                    })),
+                  npcTotal: r.npc.length,
+                }
+              : {}),
             inventory: Object.fromEntries(
               Object.entries(r.inventory || {})
                 .filter(([k, v]) => word(k) && Number.isFinite(v))
@@ -89,8 +114,16 @@ export function evaluateExtras(
   if (expect?.defeatedAtLeast !== undefined)
     checks.defeatedAtLeast = !!r && r.defeatedCount >= expect.defeatedAtLeast;
   if (expect?.event) checks.event = seen.has(expect.event);
-  if(expect?.completedQuest)checks.completedQuest=Boolean(r?.completedQuests?.includes(expect.completedQuest));
-  if(expect?.dialogue)checks.dialogue=Boolean(r?.dialogue&&r.dialogue.id===expect.dialogue.id&&r.dialogue.index===expect.dialogue.index);
+  if (expect?.completedQuest)
+    checks.completedQuest = Boolean(
+      r?.completedQuests?.includes(expect.completedQuest),
+    );
+  if (expect?.dialogue)
+    checks.dialogue = Boolean(
+      r?.dialogue &&
+      r.dialogue.id === expect.dialogue.id &&
+      r.dialogue.index === expect.dialogue.index,
+    );
   if (expect?.objectAt) {
     const q = expect.objectAt,
       matches = game.rows.filter(
@@ -106,4 +139,51 @@ export function evaluateExtras(
       : { matches: matches.length };
   }
   return { checks, details };
+}
+
+// Same observer for a particular input step and the final state. Events are
+// supplied by the caller so a checkpoint cannot inherit an event from before it.
+export function checkPlayback(
+  expect: import("./playtest-spec").PlayExpectation | undefined,
+  s: any,
+  game: any,
+  events: Set<string>,
+) {
+  const { checks, details } = evaluateExtras(expect, s, game, events);
+  const outcome =
+    s.result === "You win"
+      ? "win"
+      : s.result === "Game over"
+        ? "lose"
+        : "running";
+  if (expect?.result !== undefined) checks.result = expect.result === outcome;
+  if (expect?.minScore !== undefined)
+    checks.minScore = s.score >= expect.minScore;
+  if (expect?.flag !== undefined)
+    checks.flag = (s.flags ?? []).includes(expect.flag);
+  if (expect?.meter) {
+    const { key, value } = expect.meter;
+    checks.meter = Object.hasOwn(s.meters, key) && s.meters[key] === value;
+  }
+  if (expect?.playerAt) {
+    const measure = measurePlayer(game.player, expect.playerAt);
+    checks.playerAt = measure.reached;
+    details.playerAt = {
+      distance: measure.distance === null ? null : rounded(measure.distance),
+    };
+  }
+  return { checks, details, outcome };
+}
+export function measurePlayer(
+  player: { p: number[] } | null | undefined,
+  target: { p: number[]; tolerance: number },
+) {
+  const d = player
+    ? Math.hypot(...player.p.map((n, i) => n - target.p[i]))
+    : NaN;
+  const distance = Number.isFinite(d) ? d : null;
+  return {
+    distance,
+    reached: distance !== null && distance <= target.tolerance,
+  };
 }

@@ -49,6 +49,7 @@ if (require.main === module)
     const p = new Project(core, sample());
     const original = p.scene.rows();
     try {
+      await require("./procedural-mesh.test.cjs").main();
       await require("./scene-contract.test.cjs").exercise(Project,core,tmp);
       require("./gameplay-architecture.cjs").projects(Project,core);
       require("./deleted-objects.cjs").exercise(Project,core);

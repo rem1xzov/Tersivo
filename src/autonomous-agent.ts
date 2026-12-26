@@ -1,3 +1,5 @@
+import { repairTargets, focusedReport } from "./repair-evidence";
+import { proposalIssues } from "./proposal-diagnostic";
 import {checkSemanticProxies} from "./semantic-catalog";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
@@ -8,14 +10,10 @@ import {
   LIMITS,
 } from "./autonomous-provider";
 const stepAside = () => new Promise<void>((r) => setImmediate(r));
-const safeError = (e) =>
+const safeError = (e, input?:unknown) =>
   e instanceof z.ZodError
-    ? "Invalid proposal: " +
-      e.issues
-        .slice(0, 2)
-        .map((i) => (i.path.join(".") || "plan") + " " + i.message)
-        .join("; ")
-        .slice(0, 220)
+    ? ("Invalid proposal: " + proposalIssues(e.issues,input)
+        .map(i=>i.path+" "+i.detail).join("; ")).slice(0,240)
     : String(e?.message || "Agent operation failed.").slice(0, 260);
 function scopeFor(actions, starting) {
   const edits = new Map<number, Set<string>>(),
@@ -212,7 +210,8 @@ export function createAutonomousAgent(io) {
         } catch (e) {
           fence(r);
           if (state.usage.calls >= LIMITS.calls) throw e;
-          rejectedPlan = { ...validation, detail: safeError(e) };
+          rejectedPlan = { ...validation, detail: safeError(e,data),
+            ...(e instanceof z.ZodError ? {fields:proposalIssues(e.issues,data)} : {}) };
           note(
             r,
             "planning",
@@ -399,27 +398,10 @@ export function createAutonomousAgent(io) {
           const approved = scopeFor(reached, r.origin),
             report = e.report ?? state.report,
             currentRows = stage.rows(),
-            expectation = failed.test.expect ?? {},
-            targetIds = currentRows
-              .filter(
-                (o) =>
-                  (expectation.objectAt?.name !== undefined &&
-                    o.name === expectation.objectAt.name) ||
-                  (expectation.completedQuest !== undefined &&
-                    o.rpg?.chain?.id === expectation.completedQuest) ||
-                  (expectation.item !== undefined &&
-                    o.rpg?.key === expectation.item.key),
-              )
-              .map((o) => o.id),
             ids = [
               ...new Set(
                 [
-                  report?.diagnostic?.objectId,
-                  expectation.objectAt?.id,
-                  expectation.dialogue?.id,
-                  ...targetIds,
-                  report?.player?.id,
-                  ...(report?.rpg?.events?.map((e) => e.id) ?? []),
+                  ...repairTargets(currentRows,failed.test,report),
                   ...authored.keys(),
                   ...approved.editable.map((x) => x.id),
                   ...[...created].reverse(),
@@ -456,7 +438,7 @@ export function createAutonomousAgent(io) {
                       .map((x) => ({ stage: x.stage, test: x.test })),
                   }
                 : {}),
-              report: report ?? null,
+              report: focusedReport(report) ?? null,
               diagnostic: e.diagnostic,
               validation: e.validation,
               remainingActions: LIMITS.actions - state.actionsUsed - reserved,
@@ -470,8 +452,8 @@ export function createAutonomousAgent(io) {
           }
           const parsed = repair.safeParse(value);
           if (!parsed.success) {
-            e.diagnostic = safeError(parsed.error);
-            e.validation = { phase: "repair_schema", code: "invalid_proposal" };
+            e.diagnostic = safeError(parsed.error,value);
+            e.validation = { phase: "repair_schema", code: "invalid_proposal", fields:proposalIssues(parsed.error.issues,value) };
             continue;
           }
           const next = parsed.data.actions;

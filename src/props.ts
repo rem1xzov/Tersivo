@@ -1,3 +1,4 @@
+import { meshSchema } from "./mesh-recipe";
 import { entityId } from "./scene-values";
 import { spinConfig } from "./spin";
 import {terrainProps} from "./world-terrain";
@@ -44,6 +45,7 @@ export const trigger = z
   );
 export const props = {
   ...props2d,
+  mesh: meshSchema.nullable().optional(),
   spin: spinConfig.nullable().optional(),
   ...props3d,
   ...terrainProps,

@@ -32,12 +32,13 @@ export class GameplayRules {
   readonly resources: Resources;
   readonly maxHp: number;
   hp: number;
-  constructor(rows: any[], private state: RunState) {
+  constructor(rows: any[], private state: RunState, private readonly observeEvent?: (type:string) => void) {
     this.resources = new Resources(rows);
     this.maxHp = rows.find(o => o.role === "Player")?.rpg?.maxHp ?? 100;
     this.hp = this.maxHp;
   }
   record(type: string, id: number, detail?: string) {
+    this.observeEvent?.(type);
     this.events.push({seq: ++this.sequence, type, id, ...(detail ? {detail} : {})});
     if (this.events.length > 32) this.events.shift();
   }

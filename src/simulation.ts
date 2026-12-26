@@ -35,26 +35,17 @@ export class Game {
     public rows,
     code,
     deterministic = false,
+    observeEvent?: (type:string) => void,
   ) {
     this.planar = rows.some((o) => o.kind === "Camera" && o.camera2d);
     this.total = rows.filter((o) => o.role === "Pickup").length;
     this.player = rows.find((o) => o.role === "Player");
     if (rows.filter((o) => o.role === "Player").length > 1)
       throw Error("Choose one player");
-    this.rules = new GameplayRules(rows,this);
+    this.rules = new GameplayRules(rows,this,observeEvent);
     this.triggers = new Triggers(rows,this.rules);
     if (rows.some(o=>o.rpg)||code.length) this.rpg=new RpgRun(this,this.rules);
-    this.physics = new Physics(
-      rows.map((o) =>
-        o.role === "Player"
-          ? { ...o, body: "Dynamic" }
-          : ["Pickup", "Hazard"].includes(o.role)
-            ? { ...o, body: "Off" }
-            : o,
-      ),
-      this.planar,
-      deterministic,
-    );
+    this.physics = new Physics(rows, this.planar, deterministic);
     if (this.player) {
       const b = this.physics.bodies.get(this.player.id);
       if (!b) throw Error("Player needs a root mesh");

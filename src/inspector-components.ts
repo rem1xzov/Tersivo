@@ -1,3 +1,5 @@
+import {syncMeshPanel} from "./mesh-panel";
+import {enclosingBoxCollider} from "./mesh-recipe";
 import { canSpin,defaultSpin } from "./spin";
 import { syncSpinPanel } from "./spin-panel";
 import { rpgChoices,syncRpgPanel } from "./rpg-panel";
@@ -139,6 +141,15 @@ export function availableComponents(o: any, rows: any[]): Choice[] {
       );
   }
   c.push(...rpgChoices(o,rows));
+  if(o.mesh && !o.collider3d) {
+    // All inspector actions which enable physics use the same visible, editable
+    // starting proxy. Agent commands must supply their own collider explicitly.
+    const box=enclosingBoxCollider(o.mesh);
+    return c.flatMap(choice=>{
+      if(!["Static","Dynamic"].includes(choice.patch.body as string) && choice.patch.role!=="Player") return [choice];
+      return box?[{...choice,hint:"Add and edit an enclosing box, not a triangle collider.",patch:{...choice.patch,collider3d:box}}]:[];
+    });
+  }
   return c;
 }
 let host: HTMLElement,
@@ -245,6 +256,7 @@ export function syncComponentPicker(
   if (!host) mount();
   syncRpgPanel(row,playing);
   syncSpinPanel(row,rows,playing);
+  syncMeshPanel(row,playing);
   commit = write;
   choices = availableComponents(row, rows);
   host.hidden = !row;

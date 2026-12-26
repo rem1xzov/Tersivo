@@ -1,3 +1,4 @@
+import {checkRecipeBudget,validateRecipeSource} from "./mesh-recipe";
 import {validateTerrain} from "./world-terrain";
 import {validateCharacter3D} from "./character3d";
 import { validateRpg } from "./rpg-config";
@@ -13,6 +14,9 @@ import { compile } from "./compile";
 import { World, Transform } from "esengine";
 import { Euler, Quaternion } from "three";
 import { z } from "zod";
+// Native play synchronizes transforms every frame. Reuse an already validated
+// immutable recipe on unrelated edits rather than traversing every mesh part.
+const withoutMesh=schema.omit({mesh:true});
 const base = { kind: "Cube", p: [0, 0, 0], r: [0, 0, 0], s: [1, 1, 1] };
 const xyz = ([x, y, z]) => ({ x, y, z });
 const array = ({ x, y, z }) => [x, y, z];
@@ -53,6 +57,7 @@ export class Scene {
       .map((o, i) => ({ ...o, id: o.id ?? i + 1 }));
     const byId = new Map(data.map((o) => [o.id, o]));
     if (byId.size !== data.length) throw Error("Duplicate id");
+    checkRecipeBudget(byId);
     for (const o of data) this.validate(o.id, o, byId);
     this.next = Math.max(0, ...byId.keys()) + 1;
     this.registry = new module.Registry();
@@ -64,6 +69,7 @@ export class Scene {
     this.registry.delete();
   }
   validate(id, o, items = this.items) {
+    validateRecipeSource(o);
     validate2D(id, o, items);
     validateTerrain(id,o,items);
     validateCharacter3D(o);
@@ -82,7 +88,7 @@ export class Scene {
         !["Cube", "Sphere", "Floor", "Model"].includes(o.kind))
     )
       throw Error("A gameplay trigger needs a non-player root mesh");
-    if (o.kind === "Model" && this.assets[o.asset]?.type !== "Model")
+    if (o.kind === "Model" && !o.mesh && this.assets[o.asset]?.type !== "Model")
       throw Error("Missing model asset");
     if (o.texture && this.assets[o.texture]?.type !== "Texture")
       throw Error("Missing texture");
@@ -111,7 +117,10 @@ export class Scene {
     id = entityId.parse(id ?? this.next);
     if (this.items.size >= 2000) throw Error("Scene full");
     const data = schema.parse(withSceneDefaults(row));
-    if (!loading) this.validate(id, data);
+    if (!loading) {
+      this.validate(id, data);
+      if(data.mesh)checkRecipeBudget(this.items,id,data.mesh);
+    }
     const entity = this.world.spawn(data.kind);
     this.world.insert(entity, Transform);
     this.items.set(id, { entity, kind: data.kind });
@@ -130,16 +139,19 @@ export class Scene {
     const meta = this.items.get(id);
     if (!meta) throw Error("Unknown entity");
     const t = this.world.get(meta.entity, Transform);
-    const row = schema.parse({
+    const candidate = {
       ...meta,
       ...patch,
       kind: meta.kind,
       p: p ?? array(t.position),
       r: r ?? meta.r,
       s: s ?? array(t.scale),
-    });
+    };
+    const row = meta.mesh && !Object.hasOwn(patch,"mesh")
+      ? {...withoutMesh.parse(candidate), mesh:meta.mesh} : schema.parse(candidate);
     if (!loading) {
       this.validate(id, row);
+      if(patch.mesh)checkRecipeBudget(this.items,id,row.mesh);
       if (row.parent !== meta.parent) {
         const proposed = new Map(this.items);
         proposed.set(id, row);
@@ -231,6 +243,7 @@ export class Scene {
     // longer exist, and singleton components can conflict with other objects.
     const proposed=new Map(this.items);
     proposed.set(id,prior);
+    if(prior.mesh)checkRecipeBudget(proposed);
     for(const [key,value] of proposed)this.validate(key,value,proposed);
     return prior;
   }
@@ -248,7 +261,9 @@ export class Scene {
     if (this.backup) throw Error("Stop playback first");
     if (this.items.has(id)) throw Error("Object already exists.");
     if (this.items.size>=2000) throw Error("Scene full");
-    const row=this.history.get(id); this.validate(id,row); return row;
+    const row=this.history.get(id); this.validate(id,row);
+    if(row.mesh)checkRecipeBudget(this.items,id,row.mesh);
+    return row;
   }
   restoreDeleted(id: number) {
     const row=this.checkRestore(id), before=this.rows(), next=this.next;

@@ -4,6 +4,7 @@ function visualKey(o) {
   return JSON.stringify([
     o.kind,
     o.asset,
+    o.mesh,
     o.texture,
     o.color,
     o.roughness,

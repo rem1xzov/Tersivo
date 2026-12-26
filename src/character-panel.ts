@@ -181,7 +181,7 @@ export function syncCharacterInspector(
       ["distance", "Follow distance", 4, 0.5, 24],
     ] as const)
       fields.append(label(name, number(key, c[key] ?? def, min, max)));
-    if (row.kind === "Model") {
+    if (row.kind === "Model" && !row.mesh) {
       const section = tag("details"),
         caption = tag("summary");
       caption.textContent = t("Movement clips");
@@ -214,7 +214,7 @@ export function syncCharacterInspector(
       jumpSpeed: Number(val("jumpSpeed")),
       eyeHeight: Number(val("eyeHeight")),
       distance: Number(val("distance")),
-      ...(row.kind === "Model"
+      ...(row.kind === "Model" && !row.mesh
         ? {
             clips: Object.fromEntries(
               motionNames

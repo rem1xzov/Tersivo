@@ -48,3 +48,7 @@
 #character-3d-components .collider-axis{display:grid;grid-template-columns:1fr repeat(3,minmax(0,1fr));align-items:center;gap:3px;margin:3px 0}
 #character-3d-components .collider-axis input{width:100%;min-width:0}
 #character-3d-components output{display:block;overflow-wrap:anywhere}
+
+#proceduralGeometry textarea{width:100%;min-width:0;box-sizing:border-box;font-family:ui-monospace,monospace;resize:vertical}
+#proceduralGeometry form,#proceduralGeometry label{display:grid;gap:4px}
+#proceduralGeometry small{color:var(--muted)}

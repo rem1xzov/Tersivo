@@ -1,25 +1,17 @@
 import { z } from "zod";
+import { playInputKeys } from "./character3d";
+import { sceneVec3 } from "./scene-values";
 
-// The same bounded inputs are accepted by single-level and campaign tests.
+// Input allowlist used by live and simulated play.
 export const playKeys = z
-  .array(
-    z.enum([
-      "KeyW",
-      "KeyA",
-      "KeyS",
-      "KeyD",
-      "KeyE",
-      "Space",
-      "ShiftLeft",
-      "ShiftRight",
-      "ArrowUp",
-      "ArrowDown",
-      "ArrowLeft",
-      "ArrowRight",
-      "KeyV",
-    ]),
-  )
-  .max(13);
+  .array(z.enum(playInputKeys))
+  .max(playInputKeys.length);
+const location = z
+  .object({
+    p: sceneVec3,
+    tolerance: z.number().min(0.001).max(2),
+  })
+  .strict();
 const identifier = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,31}$/);
 const hp = z
   .object({
@@ -34,6 +26,7 @@ const hp = z
     "Supply a valid inclusive range",
   );
 export const extraExpectations = {
+  playerAt: location.optional(),
   hp: hp.optional(),
   item: z
     .object({ key: identifier, min: z.number().int().min(1).max(9999) })
@@ -42,7 +35,13 @@ export const extraExpectations = {
   defeatedAtLeast: z.number().int().min(1).max(256).optional(),
   event: identifier.optional(),
   completedQuest: identifier.optional(),
-  dialogue: z.object({id:z.number().int().positive(),index:z.number().int().min(0).max(7)}).strict().optional(),
+  dialogue: z
+    .object({
+      id: z.number().int().positive(),
+      index: z.number().int().min(0).max(7),
+    })
+    .strict()
+    .optional(),
   // Resolve by existing id or by unique name for an object created in this proposal.
   objectAt: z
     .object({
@@ -60,3 +59,45 @@ export const extraExpectations = {
 };
 export const hasExtraGoal = (e: any) =>
   e && Object.keys(extraExpectations).some((k) => e[k] !== undefined);
+
+// One assertion vocabulary for both a final outcome and ordered in-session checkpoints.
+export const playExpectation = z
+  .object({
+    ...extraExpectations,
+    result: z.enum(["running", "win", "lose"]).optional(),
+    minScore: z.number().int().min(0).max(2000).optional(),
+    flag: z.string().min(1).max(64).optional(),
+    meter: z
+      .object({ key: identifier, value: z.number().int().min(0).max(9999) })
+      .strict()
+      .optional(),
+  })
+  .strict();
+export type PlayExpectation = z.infer<typeof playExpectation>;
+const budget = {
+  frames: z.number().int().min(1).max(240),
+  expect: playExpectation
+    .refine((e) => Object.keys(e).length > 0, "Empty checkpoint")
+    .optional(),
+};
+export const inputStep = z.union([
+  z.object({ ...budget, keys: playKeys }).strict(),
+  z
+    .object({
+      ...budget,
+      moveTo: location.extend({ run: z.boolean().optional() }),
+    })
+    .strict(),
+]);
+export type PlayStep = z.infer<typeof inputStep>;
+export function meaningfulGoal(e?: PlayExpectation) {
+  return (
+    !!e &&
+    (e.result === "win" ||
+      e.result === "lose" ||
+      (e.minScore ?? 0) > 0 ||
+      !!e.flag ||
+      !!e.meter ||
+      hasExtraGoal(e))
+  );
+}

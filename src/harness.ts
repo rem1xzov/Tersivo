@@ -1,6 +1,9 @@
+import { driveStep } from "./playtest-drive";
 import {terrainEvidence} from "./world-terrain";
-import { observation, evaluateExtras, testDiagnostic } from "./playtest-observe";
-import { expandPlaces, worldCatalog } from "./semantic-catalog";
+import { observation, checkPlayback, testDiagnostic } from "./playtest-observe";
+import { expandPlaces } from "./semantic-catalog";
+import { sceneRetrieval, assetPage } from "./context-retrieval";
+import { recipeSummary } from "./mesh-recipe";
 import { z } from "zod";
 import { semanticPage, FRAME } from "./semantic-scene";
 import { queryShape, playtestShape, previewShape, batchShape } from "./harness-schema";
@@ -24,70 +27,112 @@ export function playtest(rows, request) {
     throw Error("Playtest preview supports up to 256 entities");
   const copy = structuredClone(rows);
   const start = performance.now();
-  let game:Game, code;
-  try { code = compile(copy); } catch(e) { return testDiagnostic(e,"compile",0); }
-  try { game = new Game(copy,code,true); } catch(e) { return testDiagnostic(e,"start",0); }
-  let frames = 0;
-  const trace=[], seen = new Set<string>();
-
+  let game: Game, code;
   try {
-
-    for (const step of a.steps) {
-      game.keys = new Set(step.keys);
-      for (let i = 0; i < step.frames && !game.result; i++) {
+    code = compile(copy);
+  } catch (e) {
+    return testDiagnostic(e, "compile", 0);
+  }
+  let frames = 0;
+  const trace = [],
+    seen = new Set<string>(),
+    checks: Record<string, boolean> = {};
+  const wanted = new Set(
+    [a.expect?.event, ...a.steps.map((s) => s.expect?.event)].filter(Boolean),
+  );
+  let segmentEvents = new Set<string>(),
+    stopped = false;
+  // Subscribe only to the requested event names, at emission (the public RPG
+  // journal is truncated; using it here could miss an event in a busy tick).
+  const watch = !wanted.size
+    ? undefined
+    : (type: string) => {
+        if (wanted.has(type)) {
+          segmentEvents.add(type);
+          seen.add(type);
+        }
+      };
+  try {
+    game = new Game(copy, code, true, watch);
+  } catch (e) {
+    return testDiagnostic(e, "start", 0);
+  }
+  try {
+    for (const [index, step] of a.steps.entries()) {
+      // Preserve the original behavior for trailing key-only inputs when the game
+      // ends, but never silently pass a required checkpoint that was not visited.
+      const prefix = "step" + (index + 1);
+      const required = "moveTo" in step || !!step.expect;
+      if (stopped || game.result) {
+        if (required) {
+          checks[prefix + ".executed"] = false;
+          trace.push({ step: index + 1, frame: frames, skipped: true });
+        }
+        continue;
+      }
+      segmentEvents = new Set<string>();
+      const fromFrame = frames;
+      const route = driveStep(game, step, () => {
         if (performance.now() - start > 1200)
           throw Error(
             "Playtest time budget reached; use fewer frames or objects.",
           );
         game.step(1 / 60);
         frames++;
-        if (a.expect?.event && !seen.has(a.expect.event)) {
-          const r=(game as any).rpg;
-          // Only track the requested event, including transient events before the last step.
-          const events = r?.events || [];
-          if(events.some(e => e.type===a.expect.event)) seen.add(a.expect.event);
-        }
-      }
+      });
       const at = game.status() as any;
-      trace.push({frame:frames,score:at.score,player:game.player?vector(game.player.p):null,
-        ...(at.rpg?{hp:at.rpg.hp}:{}),...(at.character?{motion:at.character.motion}:{})});
-      if(game.result)break;
+      const checkpoint = step.expect
+        ? checkPlayback(step.expect, at, game, segmentEvents)
+        : null;
+      if (route) checks[prefix + ".reached"] = route.status === "reached";
+      if (checkpoint)
+        for (const [k, v] of Object.entries(checkpoint.checks))
+          checks[prefix + "." + k] = v;
+      trace.push({
+        step: index + 1,
+        fromFrame,
+        frame: frames,
+        score: at.score,
+        player: game.player ? vector(game.player.p) : null,
+        ...(at.rpg ? { hp: at.rpg.hp } : {}),
+        ...(at.character ? { motion: at.character.motion } : {}),
+        ...(route ? { route } : {}),
+        ...(checkpoint
+          ? { checks: checkpoint.checks, observed: checkpoint.details }
+          : {}),
+      });
+      stopped =
+        (route !== null && route.status !== "reached") ||
+        (checkpoint !== null &&
+          Object.values(checkpoint.checks).some((v) => !v));
     }
     const s = game.status();
-    const result =
-      s.result === "You win"
-        ? "win"
-        : s.result === "Game over"
-          ? "lose"
-          : "running";
-    const flags: string[] = (s as any).flags || [];
-    const checks: Record<string, boolean> = {};
-    if (a.expect?.result !== undefined)
-      checks.result = a.expect.result === result;
-    if (a.expect?.minScore !== undefined)
-      checks.minScore = s.score >= a.expect.minScore;
-    if (a.expect?.flag !== undefined)
-      checks.flag = flags.includes(a.expect.flag);
-    if (a.expect?.meter) {
-      const { key, value } = a.expect.meter;
-      checks.meter = Object.hasOwn(s.meters, key) && s.meters[key] === value;
-    }
-    const extra=evaluateExtras(a.expect,s,game,seen); Object.assign(checks,extra.checks);
+    const extra = checkPlayback(a.expect, s, game, seen);
+    Object.assign(checks, extra.checks);
+    const result = extra.outcome,
+      flags: string[] = (s as any).flags || [];
     return {
-      complete:true, trace, ...observation(game,s), observed:extra.details,
-      meters: Object.fromEntries(Object.entries(s.meters).slice(0,16)), metersTotal:Object.keys(s.meters).length,
+      complete: true,
+      trace,
+      ...observation(game, s),
+      observed: extra.details,
+      meters: Object.fromEntries(Object.entries(s.meters).slice(0, 16)),
+      metersTotal: Object.keys(s.meters).length,
       clock: s.clock,
       frames,
       result,
       score: s.score,
       total: s.total,
-      flags:flags.slice(0,16),flagsTotal:flags.length,
+      flags: flags.slice(0, 16),
+      flagsTotal: flags.length,
       checks,
       passed: Object.keys(checks).length
         ? Object.values(checks).every(Boolean)
         : null,
     };
-  } catch(e) { return testDiagnostic(e,"step",frames); } finally {
+  } catch (e) {
+    return testDiagnostic(e, "step", frames);
+  } finally {
     game.close();
   }
 }
@@ -135,35 +180,22 @@ export function editContext(
   meta: any = {},
   options: {compact?:boolean;ids?:number[]} = {},
 ) {
-  const tokens = prompt.toLowerCase().match(/[\p{L}\p{N}_-]{2,}/gu) || [];
-  const ids = new Set([...prompt.matchAll(/#(\d+)/g)].map((x) => Number(x[1])));
-  const focus = new Map((options.ids??[]).slice(0,32).map((id,n)=>[id,32-n]));
-  const rank = (o) =>
-    (focus.has(o.id)?20000+focus.get(o.id)!*20:0) +
-    (ids.has(o.id) ? 10000 : 0) +
-    tokens
-      .slice(0, 40)
-      .reduce(
-        (n, t) => n + (String(o.name).toLowerCase().includes(t) ? 50 : 0),
-        0,
-      ) +
-    (o.role && o.role !== "None" ? 5 : 0) + (o.rpg ? 4 : 0);
-  const ordered = rows
-    .map((o) => [o, rank(o)])
-    .sort((a, b) => b[1] - a[1] || a[0].id - b[0].id);
-  const pageSize = options.compact ? 14 : 20;
-  const budget = options.compact ? 4200 : 8500;
-  const idsForPage = ordered.slice(0, pageSize).map(([o]) => o.id);
-  const page = semanticPage(
-      rows,
-      meta.revision ?? 0,
-      { ids: idsForPage, limit: pageSize },
-      meta,
-    ),
-    world = new Map(page.objects.map((o) => [o.id, o.world])),
-    objects = [];
+  const retrieval = sceneRetrieval(rows, assets, prompt, meta.selectedId, options.ids);
+  const pageSize = options.compact ? 10 : 20;
+  const budget = options.compact ? 3500 : 7800;
+  const ordered = retrieval.ranked.slice(0,pageSize);
+  const idsForPage = ordered.map(({row})=>row.id);
+  // Physics/placement evidence is useful for actual edit targets, not a bulk
+  // scan of a scene just because it has objects. Respect the shared query's
+  // coverage/uncertainty and keep the provider packet small.
+  const subjects = ordered.filter(({row,relevance})=>relevance>0 && !["Light","Camera","Group"].includes(row.kind))
+    .slice(0,2).map(({row})=>row.id);
+  const page = semanticPage(rows,meta.revision ?? 0,
+    { ids:idsForPage,limit:pageSize,...(subjects.length?{diagnostics:{subjects}}:{}) },meta) as any;
+  const world = new Map(page.objects.map((o) => [o.id,o.world]));
+  const objects:any[] = [];
   let bytes = 0;
-  for (const [o] of ordered.slice(0, pageSize)) {
+  for (const {row:o} of ordered) {
     const entry: any = { id: o.id, name: o.name, kind: o.kind, p: o.p };
     if (o.r.some(Boolean)) entry.r = o.r;
     if (o.s.some((n) => n !== 1)) entry.s = o.s;
@@ -185,6 +217,7 @@ export function editContext(
     ])
       if (o[k]) entry[k] = o[k];
     if(o.terrain)entry.terrain=terrainEvidence(o);
+    if(o.mesh)entry.meshSummary=recipeSummary(o.mesh);
     if (o.tilemap2d)
       entry.tilemap2d = {
         rows: o.tilemap2d.cells.length,
@@ -198,22 +231,23 @@ export function editContext(
     }
     if (o.script) entry.scriptOmittedChars = o.script.length;
     const n = Buffer.byteLength(JSON.stringify(entry));
-    if (bytes + n > budget) continue;
+    if (bytes+n>budget) {
+      // Do not silently drop a specifically requested entity if its optional
+      // (e.g. RPG dialogue) metadata is too large for the rest of the page.
+      const brief={id:o.id,name:o.name,kind:o.kind,p:o.p,detailsOmitted:true};
+      const count=Buffer.byteLength(JSON.stringify(brief));
+      if(bytes+count<=budget){ objects.push(brief); bytes+=count; }
+      continue;
+    }
     objects.push(entry);
     bytes += n;
   }
   return {
     ...meta,
     frame: FRAME,
-    worldKit:worldCatalog.map(({key,description,size,id,tags,placement,collider})=> options.compact ? {key,id} : {key,description,size,tags,placement,hasAuthoredCollider:!!collider}),
-    objects,
-    totalObjects: rows.length,
-    omittedObjects: rows.length - objects.length,
-    assets: assets
-      .slice(0, options.compact?8:16)
-      .map((a) => ({id:a.id,type:a.type,name:String(a.name).slice(0,80),
-        ...(a.source && a.type==="Model"? {source:a.source, tags:a.tags?.slice(0,8)??[], nominalSize:a.nominalSize??null,placement:a.placement??"asset-origin",hasAuthoredCollider:!!a.collider}: {})})),
-    omittedAssets: Math.max(0, assets.length - (options.compact?8:16)),
+    ...assetPage(retrieval,!!options.compact),
+    objects, totalObjects:rows.length, omittedObjects:rows.length-objects.length,
+    ...(page.diagnostics ? {diagnostics:page.diagnostics} : {}),
     collisions: collisions.slice(-8),
     playing,
   };

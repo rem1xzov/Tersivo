@@ -159,9 +159,11 @@ async function go() {
           await page.fill("#hierarchyFilter", "");
           await page.click('[data-folder="models"]');
           assert.equal(
-            await page.locator("#library button:visible").count(),
+            await page.locator("#library button:visible:not(#createProceduralMesh)").count(),
             5,
           );
+          // Older before snapshots intentionally have no procedural tile; new editor must expose it.
+          if (stamp === "after") assert(await page.locator("#createProceduralMesh").isVisible());
           await page.click("#assetList");
           await page.fill("#assetFilter", "rotor");
           assert.equal(

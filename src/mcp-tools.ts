@@ -24,7 +24,7 @@ export const toolDescriptions = {
   undo: "Revert one edit or an entire successful batch. Only in Edit mode.",
   redo: "Reapply the most recently undone edit. Only in Edit mode.",
   create:
-    "Create an entity in Edit mode. p/r/s are local position/degrees YXZ/scale. Model needs an asset ID. Parent is another entity ID. Physical bodies and game roles require suitable root meshes.",
+    "Create an entity in Edit mode. p/r/s are local position/degrees YXZ/scale. Model needs a project asset ID or inline procedural mesh, never both. A physical procedural Model needs explicit collider3d. Parent is another entity ID. Physical bodies and game roles require suitable root meshes.",
   set: "Edit fields by ID in Edit mode. p/r/s are local position/degrees YXZ/scale. parent:null detaches. Editable script is a per-frame TypeScript body using self.p/r/s, dt, time, keys on nonphysical objects. game.object(id), distance(id), pressed(key), state, send/broadcast and messages, and checked setPosition/setRotation/setScale support object interactions (see docs/game-scripts.md).",
   delete:
     "Delete the entity in Edit mode; children become root objects. Undo is available.",

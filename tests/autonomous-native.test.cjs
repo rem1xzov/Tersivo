@@ -74,6 +74,7 @@ async function run() {
         autoStatus: api.status,
       }[op](a);
     };
+    await require("./playtest-route-preview.cjs")(call);
     await require("./autonomous-e2e.cjs").scenario(call);
     await require("./script-run-e2e.cjs")(call);
     await require("./staged-run-e2e.cjs")(call);

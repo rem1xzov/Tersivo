@@ -1,6 +1,6 @@
 <img src="assets/logo.svg" width="72" alt="Tersivo logo">
 
-# Tersivo 0.0.13
+# Tersivo 0.0.14
 
 *Build worlds. Bring your own AI.*
 
@@ -12,15 +12,15 @@ A local Windows and Linux scene editor for people and text agents. The TypeScrip
 
 ## Get started
 
-**New in 0.0.13:** common scene edit contracts, a shared MCP registry, provider transport and world transforms; general game planning, local object history, selected-object components and reusable gameplay rules. New cubes stay still unless a Spin component is added; legacy scenes migrate automatically. [Architecture release notes](docs/release-notes.md) · [Scene contract](docs/scene-edit-contract.md) · [Object history](docs/object-history.md) · [Gameplay rules](docs/gameplay-rules.md).
+**New in 0.0.14:** reusable procedural mesh recipes, text-first spatial diagnostics, route-based playtests and more focused agent context. See the [release notes](docs/release-notes.md) for precise capabilities and limits.
 
 **New in 0.0.12:** generate editable seeded 3D terrain, lake, roads, biomes and collidable catalog models; author NPC patrols, dialogue and chained quests; use a typed script editor with local diagnostics, object snapshots and next-frame messages; and let the local agent plan 2–3 reviewed stages with fixed checkpoint tests and one Undo. Try the editable [Bramblehaven](samples/Bramblehaven.tersivo) village, an authored offline RPG demonstrating these features. [World generation](docs/world-generation.md) · [NPC and quests](docs/npc-navigation.md) · [Script API](docs/game-scripts.md) · [Adaptive agent](docs/autonomous-agent.md) · [Bramblehaven walkthrough](docs/bramblehaven.md). Previous [Mosslight Post](samples/MosslightPost.tersivo), 2D and RPG features remain available.
 
-[Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.13) · [Linux setup](docs/linux.md) · [Release notes](docs/release-notes.md).
+[Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.14) · [Linux setup](docs/linux.md) · [Release notes](docs/release-notes.md).
 
 **Find your way around.** Select an object in **Hierarchy** or the viewport. The **Inspector** shows its basic properties and the components it already uses. Choose **Add Component** to attach/configure optional behavior: a fresh cube does not need a door or trigger editor. Open the editor's **Settings** from the toolbar (or press **Ctrl+,**) to switch English/Русский or check for updates. Model/provider settings are separate. Keyboard focus stays visible without a glowing ring on ordinary mouse clicks.
 
-**Object and project tasks:** select an object and ask your model for a change limited to that object, its listed direct children and new children. For example, select a cube named Window, choose the selected-object task and ask for red curtains. Inspect the proposed geometry and apply it; the agent doesn't need a screenshot. For multi-level edits choose the project task and review the proposed levels, links and changes before applying. Try the editable [Windward Station](samples/WindwardStation.tersivo) for the new model kit and effects, or the [RailRunner Android demo](https://github.com/rem1xzov/Tersivo/releases/download/v0.0.13/RailRunner-Android-debug.apk) to play a game on a phone. The demo APK is a game, not a mobile editor.
+**Object and project tasks:** select an object and ask your model for a change limited to that object, its listed direct children and new children. For example, select a cube named Window, choose the selected-object task and ask for red curtains. Inspect the proposed geometry and apply it; the agent doesn't need a screenshot. For multi-level edits choose the project task and review the proposed levels, links and changes before applying. Try the editable [Windward Station](samples/WindwardStation.tersivo) for the new model kit and effects, or the [RailRunner Android demo](https://github.com/rem1xzov/Tersivo/releases/download/v0.0.14/RailRunner-Android-debug.apk) to play a game on a phone. The demo APK is a game, not a mobile editor.
 
 [Selected object & spatial JSON](docs/spatial-harness.md) · [Project agent](docs/project-agent.md) · [Field Kit](docs/STUDIO-KIT.md) · [Android SDK setup](docs/android-games.md).
 

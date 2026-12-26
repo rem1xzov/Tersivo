@@ -1,10 +1,12 @@
-import { extraExpectations, playKeys } from "./playtest-spec";
+import { diagnosticRequest } from "./spatial-request";
+import { inputStep, playExpectation } from "./playtest-spec";
 import { placeAction, worldAction } from "./semantic-catalog";
 import { z } from "zod";
 import { props } from "./props";
 import { sceneEdits, entityId as id, sceneKind as kind } from "./scene-contract";
 export const editAction = sceneEdits.action;
 export const queryShape = {
+  diagnostics: diagnosticRequest.optional(),
   projectId: z.string().uuid().optional(),
   sceneId: z
     .string()
@@ -40,33 +42,8 @@ export const batchShape = {
   actions: z.array(z.union([editAction,placeAction,worldAction])).min(1).max(25),
 };
 export const playtestShape = {
-  steps: z
-    .array(
-      z
-        .object({
-          frames: z.number().int().min(1).max(240),
-          keys: playKeys,
-        })
-        .strict(),
-    )
-    .min(1)
-    .max(12),
-  expect: z
-    .object({
-      ...extraExpectations,
-      result: z.enum(["running", "win", "lose"]).optional(),
-      minScore: z.number().int().min(0).max(2000).optional(),
-      flag: z.string().min(1).max(64).optional(),
-      meter: z
-        .object({
-          key: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,31}$/),
-          value: z.number().int().min(0).max(9999),
-        })
-        .strict()
-        .optional(),
-    })
-    .strict()
-    .optional(),
+  steps: z.array(inputStep).min(1).max(12),
+  expect: playExpectation.optional(),
 };
 const stagedPreview=z.object({revision:batchShape.revision,stages:z.array(z.object({
   label:z.string().trim().min(1).max(72),actions:batchShape.actions,test:z.object(playtestShape).strict().optional(),
@@ -79,9 +56,9 @@ export const extraTools = {
 };
 export const extraDescriptions = {
   scene_query:
-    "Compact page of objects without scripts. Filter by IDs/name/kind/role, under an ancestor, or near an entity with radius and one optional relation. detail:spatial adds local p/r/s, normalized world X/Y/Z axes, nearest named ancestors and world AABB (null if unknown). +X right, +Y above, -Z forward; directions/near compare origins, inside compares world bounds. Near defaults to 5 units for relation:near; otherwise no radius limit. Optional heights:[[worldX,worldZ],...] (up to 16) returns terrain ID and exact triangular surface Y, or null outside terrain. Return includes projectId, sceneId, selectedId, revision and nextOffset. Pass projectId/sceneId/revision to fence later pages in Edit mode.",
+    "Compact page of objects without scripts. Filter by IDs/name/kind/role, under an ancestor, or near an entity with radius and one optional relation. detail:spatial adds local p/r/s, normalized world X/Y/Z axes, nearest named ancestors and world AABB (null if unknown). +X right, +Y above, -Z forward; directions/near compare origins, inside compares world bounds. Near defaults to 5 units for relation:near; otherwise no radius limit. Optional diagnostics:{subjects:[ids],corridor:{from:[x,y,z],to:[x,y,z],radius,height}} (one or both; up to 8 subjects). Visual AABB overlap IDs are candidates, not mesh intersections. Support probes from the subject envelope center down a maximum 100 units to static colliders; gap is positive above surface. The straight 3D corridor sweeps an axis-aligned square footprint between feet positions against initial static colliders; possible means envelope only. Clear does not prove ground, walkability or future state. Unknown for 2D corridor or budget exhaustion. Optional heights:[[worldX,worldZ],...] (up to 16) returns terrain ID and exact triangular surface Y, or null outside terrain. Return includes projectId, sceneId, selectedId, revision and nextOffset. Pass projectId/sceneId/revision to fence later pages in Edit mode.",
   apply_batch:
     "Apply 1–25 create/set/delete/place/world actions (25 after expansion; place accepts catalog key and ground p, world generates one static seeded terrain plus separate collidable model rows; world shape: {op:world,seed:42,size:24,biome:temperate,relief:1.5,water:true,roads:true,trees:10,buildings:2}) as a single undo in Edit mode. Read revision via scene_query first. Stale revision or any invalid edit leaves the scene unchanged. Each result includes the affected id. IDs in actions refer to existing entities.",
   playtest:
-    "Simulate input on an isolated copy of the current edit scene at 60 ticks/second (max 240 ticks). Returns observed outcome, score, position and checks. Optionally require result, minScore, flag or exact meter {key,value}. Also supports hp:{min?,max?}, item:{key,min}, defeatedAtLeast, event type, completedQuest (quest ID), dialogue:{id,index} (0-based line), and objectAt:{id OR unique name,p,tolerance}. Steps accept interact KeyE, run ShiftLeft/Right, look Arrow keys and view toggle KeyV. Optional preview:{revision,actions} simulates a candidate batch before any apply; or preview:{revision,stages:[{label,actions,test?},...]} simulates 2–3 staged batches, checks optional checkpoints, repeats them on the finished candidate, and runs the fixed final test. Total ≤25 expanded edits and ≤240 combined requested frames. Stops on a failed check; returned preview IDs are provisional. Returns compact segment trace, RPG observations, checks and classified script/runtime errors. The live world and history are untouched. For deterministic scripts only, repeated inputs should match.",
+    "Simulate input on an isolated copy of the current edit scene at 60 ticks/second (max 240 ticks). Returns observed outcome, score, position and checks. Optionally require result, minScore, flag or exact meter {key,value}. Also supports hp:{min?,max?}, item:{key,min}, defeatedAtLeast, event type, completedQuest (quest ID), dialogue:{id,index} (0-based line), and objectAt:{id OR unique name,p,tolerance}. Each step is {keys,frames} or {moveTo:{p:[x,y,z],tolerance,run?},frames:maxTicks}, with optional expect checkpoint. moveTo steers ordinary movement keys straight toward a waypoint, no teleport, jumps or computed detours; route success uses measured 3D player distance. Failed or unexecuted checkpoints/waypoints fail the test. playerAt:{p,tolerance} checks the measured world-space player position. Step events are scoped to that step; final events cover the run. Steps accept interact KeyE, run ShiftLeft/Right, look Arrow keys and view toggle KeyV. Optional preview:{revision,actions} simulates a candidate batch before any apply; or preview:{revision,stages:[{label,actions,test?},...]} simulates 2–3 staged batches, checks optional checkpoints, repeats them on the finished candidate, and runs the fixed final test. Total ≤25 expanded edits and ≤240 combined requested frames. Stops on a failed check; returned preview IDs are provisional. Returns compact segment trace, RPG observations, checks and classified script/runtime errors. The live world and history are untouched. For deterministic scripts only, repeated inputs should match.",
 };

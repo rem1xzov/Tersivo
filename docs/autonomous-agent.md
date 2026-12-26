@@ -41,3 +41,31 @@ Repairs use a shorter scene page prioritizing authored and failing objects, comp
 The native staged provider-fixture test consumes all three requests: invalid response → corrected exact stage proposal → real failed checkpoint → scoped repair → checkpoint regression + final win. It creates a real catalog model and verifies single Undo. The same test also runs through the desktop's renderer IPC gate. No paid LLM or quality benchmark is used.
 
 World generation expands deterministically into ordinary reviewed edits before execution; it does not grant the repair model a new terrain-generation permission. To replace terrain, request a new plan.
+
+
+## 0.0.14: scriptless route tests
+
+The editor’s autonomous test, MCP `playtest`, and candidate previews use the same test contract. A route is an **ordered input recording on one continuous game instance**, not a list of positions to assign. For example, with a Player at [0,0.5,0] and a wall across the direct path to [3,0.5,0]:
+
+```json
+{
+  "steps": [
+    {"moveTo":{"p":[0,0.5,-2],"tolerance":0.2},"frames":75},
+    {"moveTo":{"p":[3,0.5,-2],"tolerance":0.2},"frames":75},
+    {"moveTo":{"p":[3,0.5,0],"tolerance":0.2},"frames":75},
+    {"keys":["KeyE"],"frames":1,"expect":{"result":"running"}}
+  ],
+  "expect":{"playerAt":{"p":[3,0.5,0],"tolerance":0.25}}
+}
+```
+
+`moveTo` feeds the ordinary WASD controller until the player's **measured center** reaches the world-space 3D tolerance or its maximum frame count expires. It accounts for 3D character yaw. Optional `run:true` holds Shift on a 3D character controller. In side-view play only horizontal X is steered; gravity still acts on Y. Supply separate key segments for jumps, interaction or facing. No auto-jump, teleport, route search or claim about other paths. Starting within tolerance still runs an idle tick; an unchanged starting waypoint does not prove movement. Twelve input segments and 240 **requested** ticks total, even if a segment ends early. Campaign-wide `campaign_playtest` retains its existing level-bound key sequences.
+
+Any input segment may supply a nonempty `expect` with the same observations as a final test (result, playerAt, objectAt, score, flag, meter, RPG state, etc.). A segment event is monitored during **that segment only**; a final event is monitored over all executed frames. The first failed waypoint/checkpoint stops playback. A terminal game can pass its final assertion but cannot silently skip another required waypoint/checkpoint. See `checks["step2.reached"]`, per-segment start/end frames and measured positions. Contacts at an expired waypoint are capped, real physics contacts; a floor may also be listed. They are evidence, not proof of the cause or that no other route exists. The reviewed test is still fixed across repair attempts.
+### Retrieval and evidence (0.0.14)
+
+The planner still receives the current task and fixed test(s), not unlimited scene history. For both Edit and Autonomous, a local index ranks explicit object IDs, the selected object, localized name words and authored metadata before slicing the object/asset page. A late imported UUID or tag is no longer hidden simply because other assets were imported first. This is bounded lexical search, not semantic embeddings: a missing row or unfamiliar synonym is not proof the object does not exist. The full stock-key list remains available; only relevant descriptions are expanded. Existing procedural geometry is summarized by part/triangle counts; its vertices aren't serialized into each request.
+
+The same spatial query the editor exposes can attach estimated support/overlap evidence for up to two matched objects. Validated rules, actual simulation and human review remain distinct. If a candidate does not fit the edit schema, bounded field paths help the model revise it without echoing the previous answer. If a waypoint or intermediate expectation fails, the repair page prioritizes the observed contact/target IDs. Contact is an observation, **not** proof that a particular object caused the failure. The provider can receive a shortened trace (explicit omitted count); the editor keeps the full original report, fixed assertions, stale-revision protection, and one-step Undo.
+
+Run `node --test tests/provider-context.test.cjs` to verify these rules without a model key. Optionally set `TERSIVO_CONTEXT_BASELINE` to a separate checkout of v0.0.13 with dependencies installed: both strategies get the same four synthetic large-scene requests through the actual Chat transport to a localhost fixture. The comparison measures UTF-8 request bytes and whether the intended object/asset ranked first, **not** provider tokens, model success on games, or visual quality.

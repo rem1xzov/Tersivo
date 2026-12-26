@@ -1,0 +1,161 @@
+{
+  "schema": 1,
+  "kind": "local-model",
+  "sourceRevision": "629d6c5adc2e69f1e514de7319f1efa2c6a79224",
+  "model": "local-qwen",
+  "format": "Chat",
+  "results": [
+    {
+      "id": "focused-edit",
+      "phase": "failed",
+      "committed": false,
+      "providerCalls": 3,
+      "requestBytes": [
+        10542,
+        9072,
+        9050
+      ],
+      "providerUsage": {
+        "measuredCalls": 3,
+        "input": 7727,
+        "output": 464
+      },
+      "wallMs": 17354,
+      "diagnostic": "Provider returned invalid plan JSON.",
+      "checks": {
+        "onlyPosition": true
+      },
+      "play": [
+        {
+          "name": "named marker at target",
+          "passed": false,
+          "frames": 1,
+          "checks": {
+            "objectAt": false
+          },
+          "result": "running",
+          "score": 0
+        }
+      ],
+      "passed": false,
+      "unchanged": true
+    },
+    {
+      "id": "two-outcomes",
+      "phase": "failed",
+      "committed": false,
+      "providerCalls": 2,
+      "requestBytes": [
+        10604,
+        9262
+      ],
+      "providerUsage": {
+        "measuredCalls": 2,
+        "input": 5211,
+        "output": 560
+      },
+      "wallMs": 15002,
+      "diagnostic": "Model proposed no actions. Invalid proposal: actions.2.name Too big: expected string to have <=56 characters; actions.2 Unrecognized keys: \"tags\", \"placement\", \"hasAuthoredCollider\"",
+      "checks": {
+        "player": false,
+        "onePickup": false,
+        "oneHazard": false,
+        "environmentPreserved": true
+      },
+      "play": [
+        {
+          "name": "idle is safe",
+          "passed": true,
+          "frames": 60,
+          "checks": {
+            "result": true
+          },
+          "result": "running",
+          "score": 0
+        },
+        {
+          "name": "left wins",
+          "passed": false,
+          "frames": 60,
+          "checks": {
+            "result": false,
+            "minScore": false
+          },
+          "result": "running",
+          "score": 0
+        },
+        {
+          "name": "right loses",
+          "passed": false,
+          "frames": 60,
+          "checks": {
+            "result": false
+          },
+          "result": "running",
+          "score": 0
+        }
+      ],
+      "passed": false,
+      "unchanged": true
+    },
+    {
+      "id": "ordered-checkpoints",
+      "phase": "failed",
+      "committed": false,
+      "providerCalls": 1,
+      "requestBytes": [
+        10654
+      ],
+      "providerUsage": {
+        "measuredCalls": 1,
+        "input": 2657,
+        "output": 60
+      },
+      "wallMs": 3638,
+      "diagnostic": "Model proposed no actions. The existing Courier cube is already the player.",
+      "checks": {
+        "player": false,
+        "twoDistinctZones": false,
+        "environmentPreserved": true
+      },
+      "play": [
+        {
+          "name": "wrong order does not win",
+          "passed": true,
+          "frames": 60,
+          "checks": {
+            "result": true
+          },
+          "result": "running",
+          "score": 0
+        },
+        {
+          "name": "right reaches checkpoint only",
+          "passed": false,
+          "frames": 60,
+          "checks": {
+            "result": true,
+            "flag": false
+          },
+          "result": "running",
+          "score": 0
+        },
+        {
+          "name": "right then forward wins",
+          "passed": false,
+          "frames": 120,
+          "checks": {
+            "result": false,
+            "flag": false
+          },
+          "result": "running",
+          "score": 0
+        }
+      ],
+      "passed": false,
+      "unchanged": true
+    }
+  ],
+  "passed": 0,
+  "total": 3
+}

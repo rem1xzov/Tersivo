@@ -387,3 +387,15 @@ test("Stop while waiting on checkpoint repair keeps every stage and later comple
  let finish,signal;const x=mock((_,kind,input,sig)=>kind==="plan"?stagedPlan:new Promise(r=>{finish=r;signal=sig;}),{test(){return {passed:false,checks:{condition:false},complete:true}}});
  const s=x.h.start({...cfg,autoApply:true});await at(x.h,"repairing");while(!finish)await timer();x.h.stop(s);assert(signal.aborted);finish(fix);await timer();assert.equal(x.h.status().phase,"stopped");assert.equal(x.commits,0);
 });
+
+test("rejected unknown field labels do not echo private text to retry provider or final status",async()=>{
+ const unknown="SENSITIVE_REJECTED_FIELD";
+ const bad={...first,actions:[{op:"set",id:2,[unknown]:true}]};
+ const x=mock(()=>bad);
+ x.h.start(cfg);
+ const final=await at(x.h,"failed");
+ assert.equal(x.commits,0);
+ assert.equal(JSON.stringify(x.calls.slice(1).map(c=>c[2])).includes(unknown),false);
+ assert.equal(JSON.stringify(final).includes(unknown),false);
+ assert.match(final.error,/Invalid proposal/);
+});

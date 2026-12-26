@@ -37,6 +37,7 @@ async function main() {
       s: [1, 1, 1],
       ...data,
     });
+    require("./playtest-route.cjs")(playtest, row);
     const rows = [
       row(1, {
         kind: "Floor",

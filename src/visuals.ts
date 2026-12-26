@@ -1,3 +1,5 @@
+import {buildPartGeometry} from "./mesh-geometry";
+import {setPartTransform} from "./mesh-recipe";
 import {makeTerrain} from "./terrain-render";
 import {locomotionIndices,moveClip} from "./character-animation";
 import { makeCamera2D, makeSprite2D, makeTiles2D } from "./render2d";
@@ -140,6 +142,18 @@ export function makeNode(o, changed = () => {}) {
   }
   if (o.kind === "Camera") return new T.PerspectiveCamera(45, 1, 0.05, 500);
   if (o.kind === "Group") return new T.Group();
+  if (o.mesh) {
+    const group = new T.Group();
+    for (const part of o.mesh.parts) {
+      const mesh = new T.Mesh(buildPartGeometry(part), new T.MeshStandardMaterial({roughness:0.65}));
+      // Row-wide appearance overrides are intentional; unset values retain each part's finish.
+      style(mesh, {...o, color:o.color ?? part.color ?? "#ffffff",
+        roughness:o.roughness ?? part.roughness, metalness:o.metalness ?? part.metalness}, false, changed);
+      setPartTransform(mesh, part);
+      group.add(mesh);
+    }
+    return group;
+  }
   if (o.kind === "Model") {
     const n = new T.Group();
     n.userData.imported = true;

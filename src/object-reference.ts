@@ -1,3 +1,4 @@
+import { normalizeLabel as normalize, labelWords as words, wordKey } from "./context-terms";
 // Named-object references are interpreted locally; only allow-listed labels are
 // searchable. Never tokenize a full row, data URI, script body or filesystem path.
 import { russian } from "./i18n-ru";
@@ -5,8 +6,6 @@ import { keyForAsset } from "./asset-registry";
 
 export type HistoryRow = { id: number; name?: string; kind: string; asset?: string; [key: string]: any };
 type Intent = { mode: "deleted" | "edit"; ids: number[]; terms: string[]; ru: boolean };
-const normalize = (s: string) => s.normalize("NFKC").toLowerCase().replace(/ё/g,"е");
-const words = (s: string): string[] => Array.from(normalize(s).match(/[\p{L}\p{N}]+/gu) ?? []);
 const filler = new Set(words("the a an that this my please last previous it deleted removed object model mesh эту этот это ту тот его ее мой мою пожалуйста последний последнюю удаленную удаленный удаленное удаленные удаленного удалённую объект объекта модель модельку обратно назад"));
 const stateTerms = /(?:\b(?:to|position|rotation|scale|color|material|location|undo|settings|version|and|or)\b|(?:^|\s)(?:на|в|к|и|или|цвет|материал|позици\p{L}*|масштаб|поворот|координат\p{L}*|состояни\p{L}*)(?=\s|$))/u;
 
@@ -29,12 +28,6 @@ export function parseHistoryIntent(text: string): Intent | null {
 // Compare whole words and conservative Russian nominal inflections, not arbitrary
 // prefixes/substrings. This handles unseen names ("Красная машина" / "красную
 // машину") without an asset-specific dictionary. Explicit IDs handle irregular names.
-function wordKey(word:string) {
-  if(!/^[а-я]+$/.test(word))return word;
-  const adj=word.match(/^([а-я]{3,}?)(?:ыми|ими|ого|его|ому|ему|ую|юю|ая|яя|ое|ее|ые|ие|ых|их|ый|ий|ым|им)$/u);
-  if(adj)return adj[1];
-  return word.replace(/^([а-я]{3,}?)(?:ьями|ьях|ьев|ья|ами|ями|ому|ой|ей|ом|ем|ах|ях|ов|ев|ам|ям|а|я|ы|и|у|ю|е|о|ь)$/u,"$1");
-}
 function matchTerms(terms:string[],fields:string[]) {
   const labels=fields.flatMap(words);
   const exact=new Set(labels), stems=new Set(labels.map(wordKey));

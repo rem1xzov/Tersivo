@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const http = require("node:http");
 module.exports = async function (page, tool) {
   const snapshot = await tool("state");
+  await require("./playtest-route-preview.cjs")(tool);
   const q = await tool("scene_query", { limit: 3 });
   assert.equal(q.revision, snapshot.revision);
   assert(q.objects.length <= 3);

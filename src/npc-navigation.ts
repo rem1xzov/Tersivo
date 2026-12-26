@@ -1,3 +1,4 @@
+import { colliderBoxes, segmentEntry } from "./collider-geometry";
 import * as C from "cannon-es";
 
 type Point=[number,number];
@@ -10,15 +11,7 @@ const dist=(a:Point,b:Point)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const point=(row:any):Point=>[row.p[0],row.p[2]];
 function inside(p:Point,r:Block){return p[0]>=r.minX&&p[0]<=r.maxX&&p[1]>=r.minZ&&p[1]<=r.maxZ;}
 function intersects(a:Point,b:Point,r:Block){
-  let lo=0,hi=1;
-  for(const [k,min,max] of [[0,r.minX,r.maxX],[1,r.minZ,r.maxZ]]) {
-    const d=b[k]-a[k];
-    if(Math.abs(d)<1e-10){if(a[k]<min||a[k]>max)return false;continue;}
-    const t=(min-a[k])/d,u=(max-a[k])/d;
-    lo=Math.max(lo,Math.min(t,u));hi=Math.min(hi,Math.max(t,u));
-    if(lo>hi)return false;
-  }
-  return true;
+  return segmentEntry(a,b,[r.minX,r.minZ],[r.maxX,r.maxZ])!==null;
 }
 const clear=(a:Point,b:Point,rects:Block[])=>!rects.some(rect=>intersects(a,b,rect));
 
@@ -74,13 +67,9 @@ export class Navigator {
       // previously had body:Static. Use the actual simulation body type, not
       // stale authored metadata, or the player's own collider blocks dialogue.
       if(!b||b.type!==C.Body.STATIC)continue;
-      for(let i=0;i<b.shapes.length;i++){
+      for(const {lo,hi} of colliderBoxes(b)){
         this.count++;
         if(this.count>512)break;
-        const p=b.quaternion.vmult(b.shapeOffsets[i]);p.vadd(b.position,p);
-        const q=b.quaternion.mult(b.shapeOrientations[i]);
-        const lo=new C.Vec3(),hi=new C.Vec3();
-        b.shapes[i].calculateWorldAABB(p,q,lo,hi);
         this.rects.push({id:o.id,minX:lo.x,maxX:hi.x,minY:lo.y,maxY:hi.y,minZ:lo.z,maxZ:hi.z});
       }
       if(this.count>512)break;

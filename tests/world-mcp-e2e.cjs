@@ -28,12 +28,24 @@ module.exports = async function (tool) {
   const seen = await tool("scene_query", {
     detail: "spatial",
     ids: [id],
+    diagnostics: {
+      subjects: [id],
+      corridor: {
+        from: [-9000, 10, -9000],
+        to: [-8999, 10, -9000],
+        radius: 0.25,
+        height: 1.75,
+      },
+    },
     heights: [
       [30, 30],
       [99, 99],
     ],
   });
   assert.equal(seen.objects[0].terrain.seed, 42);
+  assert.equal(seen.diagnostics.coverage.complete, true);
+  assert.equal(seen.diagnostics.subjects[0].id, id);
+  assert.equal(seen.diagnostics.corridor.status, "clear");
   assert.equal(seen.heights[0].y, 0);
   assert.equal(seen.heights[1].y, null);
   assert.equal((await tool("state")).count, state.count + 9);

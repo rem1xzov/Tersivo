@@ -4,7 +4,7 @@ Open the editor, connect an MCP client and stay in Edit mode. The full v0.0.4 to
 
 1. Call `scene_query({"role":"Player","limit":1})`. It returns an object ID, its world-space position and the edit revision. Name, kind, role, ID list and pagination filters are optional. `near` takes an entity ID and sorts by distance between world-space origins, not colliders; use `radius` to restrict the result.
 2. Submit `apply_batch` with that exact revision and 1–25 create/set/delete actions. Example: `{"revision":7,"actions":[{"op":"set","id":2,"name":"Scout"},{"op":"create","kind":"Sphere","p":[2,0.5,0],"role":"Pickup"}]}`. Read IDs from results. A stale revision or invalid action changes nothing. Undo reverts the entire batch.
-3. Call `playtest({"steps":[{"keys":[],"frames":15},{"keys":["KeyD"],"frames":60}],"expect":{"minScore":1}})`. It runs a **copy** of the current level and returns observations and explicit pass/fail checks. No live edits, save, or input injection. Use `expect.result` (`running`, `win`, `lose`) and/or `expect.flag` if useful. Without expectations, `passed` is null, not an automatic pass.
+3. Call `playtest({"steps":[{"keys":[],"frames":15},{"keys":["KeyD"],"frames":60}],"expect":{"minScore":1}})`. It runs a **copy** of the current level and returns observations and explicit pass/fail checks. No live edits, save, or input injection. Use `expect.result` (`running`, `win`, `lose`) and/or `expect.flag` if useful. Without a waypoint or explicit assertions, `passed` is null, not an automatic pass.
 4. If the check failed, use the result to request a smaller scene query, propose another edit and run the same inputs again. External agents control this loop; the editor does not silently spend model tokens.
 
 The playtest steps at a fixed 1/60 s, up to 240 ticks/12 steps on scenes of at most 256 entities, with a wall-time budget. Deterministic scripts can replay the same inputs; the harness does not seed arbitrary script randomness. A timeout is an incomplete run, not a failed game objective.
@@ -30,3 +30,9 @@ Use the existing MCP `playtest` tool with optional **preview** to validate your 
 ```
 
 This stages the batch and runs fixed-step gameplay on scratch state; it does not change Edit, save, revision or Undo. IDs in `edits` are provisional. Amend the candidate using the measured result, keep the same test and start each preview from the original revision. Commit the complete verified batch separately via `apply_batch` only if desired. A stale revision must be re-read; a `complete:false` result is not a successful playtest. HUD edits use project proposals. See the [sandboxed authoring and RPG check guide](docs/autonomous-agent.md).
+
+Use [scriptless route tests and ordered checkpoints](docs/autonomous-agent.md#0014-scriptless-route-tests) to verify player waypoints and gameplay outcomes with ordinary controls, including measured failed paths.
+
+### Procedural geometry and spatial evidence (0.0.14)
+
+Use a normal Model create or set action with `mesh:{parts:[...]}` for editable [procedural geometry](docs/procedural-mesh.md); do not invent asset UUIDs. Default shape sources include unit box/sphere, revolved radius-height profiles and extruded polygon outlines. Collision requires separately authored collider parts. Query `scene_query` with [diagnostics](docs/spatial-diagnostics.md) for support gaps, envelope overlaps and initial straight-corridor clearance. A clear corridor is not a gameplay guarantee; use the [route playtest](docs/autonomous-agent.md) to observe actual movement and checkpoints. Neither operation grants permission to mutate a different scene.

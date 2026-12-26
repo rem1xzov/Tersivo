@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { batchShape, editAction, playtestShape } from "./harness-schema";
-import { hasExtraGoal } from "./playtest-spec";
+import { meaningfulGoal } from "./playtest-spec";
 import { checkSemanticProxies, describePlanGeometry, expandPlaces } from "./semantic-catalog";
 import { LIMITS } from "./autonomous-provider";
 
@@ -23,16 +23,11 @@ const test = z
   .refine((t) => framesOf(t) <= LIMITS.frames, "At most 240 frames")
   .refine(
     (t) =>
-      !!(
-        t.expect?.result === "win" ||
-        t.expect?.result === "lose" ||
-        (t.expect?.minScore ?? 0) > 0 ||
-        t.expect?.flag ||
-        t.expect?.meter ||
-        hasExtraGoal(t.expect)
-      ),
+      meaningfulGoal(t.expect) ||
+      t.steps.some((step) => "moveTo" in step || meaningfulGoal(step.expect)),
     "Test needs an observable gameplay goal.",
   );
+
 const stage = z
   .object({
     label: z.string().trim().min(1).max(72),
