@@ -105,3 +105,13 @@ Local fixtures measure UTF-8 JSON bytes. With one move on a 32-row spatial page,
 ### Property timelines, tile layers and local profiling (0.0.19)
 
 Use ordinary validated scene edits for `timeline` and `tilemap2d`; `scene_query` reports compact summaries, and its optional `tiles` query returns a bounded patch of one layer. `playtest` can assert an observed timeline state and local property. See [timeline contract](docs/timeline.md) and [2D maps](docs/2d.md). `runtime_profile {}` reads an opt-in Play capture (FPS/frame intervals, physics and script elapsed time, hot script IDs, and labeled main-process/system memory). It does not start capture or transmit anything to an external model. [Metric definitions](docs/runtime-profiler.md).
+
+### Object tags and signals (0.0.20)
+
+Set `{"op":"set","id":7,"tags":["gate","north"]}` through the usual revision-checked batch or inspector. This replaces membership. An empty array clears it. Tags use exact case and up to 24 Unicode letters, digits, hyphens or underscores, with up to eight distinct tags per object. The inspector offers the 16 most common tags. These are independent of asset keywords, roles and parenting. Copies retain membership and prefab inheritance treats the list as a unit.
+
+Use `scene_query {"tag":"gate"}` to read authored rows and `playtest {"steps":[{"keys":[],"frames":1}],"expect":{"tagCount":{"tag":"gate","count":2}}}` to check visible membership after simulation. A hidden parent hides descendants. A count of zero is valid. Visibility here means present in the active hierarchy, regardless of camera framing.
+
+In a script, `game.tagged("gate")` returns immutable visible IDs in scene order from the frame snapshot. `game.sendTag("gate","open",true)` queues a next-tick message for matching active scripts in the current level, including the sender if tagged. Read game.messages and check message.key in the receiver. Empty groups do nothing. The existing eight-command per script and 64-delivery per frame limits apply, counting every recipient. Use an input edge or state guard for one-shot events. Membership is authored, not mutable by scripts.
+
+Design references include [Godot groups](https://docs.godotengine.org/en/stable/tutorials/scripting/groups.html), [Unity active tag lookup](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/GameObject.FindGameObjectsWithTag.html) and [Estella's shared editor/MCP approach](https://github.com/esengine/estella/blob/master/README.md). Tersivo uses its existing bounded mailbox and structured playback assertions.

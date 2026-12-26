@@ -199,7 +199,7 @@ export function editContext(
   const objects:any[] = [];
   let bytes = 0;
   for (const {row:o,relevance} of ordered) {
-    const entry: any = { id: o.id, name: o.name, kind: o.kind, p: o.p };
+    const entry: any = { id: o.id, name: o.name, kind: o.kind, p: o.p,...(o.tags?.length?{tags:o.tags}:{}) };
     if (o.r.some(Boolean)) entry.r = o.r;
     if (o.s.some((n) => n !== 1)) entry.s = o.s;
     if (o.parent) {

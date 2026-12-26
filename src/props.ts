@@ -1,3 +1,4 @@
+import {entityTags} from "./entity-tags";
 import { meshSchema } from "./mesh-recipe";
 import { entityId } from "./scene-values";
 import { sceneTimeline } from "./timeline";
@@ -45,6 +46,7 @@ export const trigger = z
     },
   );
 export const props = {
+  tags:entityTags.optional(),
   ...props2d,
   mesh: meshSchema.nullable().optional(),
   timeline: sceneTimeline.nullable().optional(),

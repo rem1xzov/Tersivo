@@ -1,6 +1,6 @@
 {
   "name": "tersivo",
-  "version": "0.0.19",
+  "version": "0.0.20",
   "description": "Build worlds. Bring your own AI.",
   "main": "out/main.js",
   "scripts": {

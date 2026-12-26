@@ -61,6 +61,7 @@ export function semanticPage(
         o.id !== q.near &&
         (!q.ids || q.ids.includes(o.id)) &&
         (!q.name || o.name?.toLowerCase().includes(q.name.toLowerCase())) &&
+        (!q.tag||o.tags?.includes(q.tag)) &&
         (!q.role || q.role === o.role) &&
         (!q.kind || q.kind === o.kind) &&
         (!q.under || ix.hasAncestor(o, q.under)),
@@ -103,6 +104,7 @@ export function semanticPage(
       id: o.id,
       name: o.name,
       kind: o.kind,
+      ...(o.tags?.length?{tags:o.tags}:{}),
       role: o.role ?? "None",
       parent: o.parent ?? null,
       ...(o.terrain?{terrain:terrainEvidence(o)}:{}),

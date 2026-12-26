@@ -3,6 +3,7 @@ import {canAnimate,defaultTimeline} from "./timeline";
 import {syncMeshPanel} from "./mesh-panel";
 import {enclosingBoxCollider} from "./mesh-recipe";
 import { canSpin,defaultSpin } from "./spin";
+import {syncTags} from "./tag-panel";
 import { syncSpinPanel } from "./spin-panel";
 import { rpgChoices,syncRpgPanel } from "./rpg-panel";
 import {
@@ -260,6 +261,7 @@ export function syncComponentPicker(
 ) {
   if (!host) mount();
   syncRpgPanel(row,playing);
+  syncTags(row,rows,playing);
   syncSpinPanel(row,rows,playing);
   syncTimelinePanel(row,playing);
   syncMeshPanel(row,playing);

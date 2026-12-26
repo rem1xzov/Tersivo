@@ -206,6 +206,12 @@ async function painted(page, locator) {
       .locator("#tree button")
       .filter({ hasText: "Signal beacon" })
       .click();
+    await ed.click("#entity-tags summary");
+    await ed.fill("#entity-tags input","Маяк, blue");
+    await ed.click("#entity-tags form > button");
+    await ed.waitForFunction(()=>document.querySelector("#entity-tags div").textContent.includes("Маяк"));
+    assert.deepEqual(s.items.get(id).tags,["Маяк","blue"]);
+    await ed.click("#entity-tags summary");
     const inspector = ed.locator("#proceduralGeometry");
     await inspector.locator("summary").click();
     assert.equal(
@@ -316,6 +322,7 @@ async function painted(page, locator) {
     const exported = await game.evaluate(() => JSON.parse(document.querySelector("#data").textContent).levels[0].rows);
     for (const marker of markers) assert.equal(exported.find(r => r.id === marker).parent,group.id);
     assert.deepEqual(exported.find(r => r.id === group.id).p,group.p);
+    assert.deepEqual(exported.find(o=>o.id===id).tags,["Маяк","blue"]);
     const exportPixels = await painted(game, "canvas");
     if (process.env.TERSIVO_RECIPE_SHOTS)
       await game.screenshot({
@@ -343,6 +350,22 @@ async function painted(page, locator) {
     await ed.waitForFunction(()=>Array.from(document.querySelectorAll("#tree button")).filter(b=>b.textContent.includes("Published marker")).length===2);
     assert.equal(s.rows().filter(o=>o.name==="Published marker").length,2);
     console.log("PASS editor tree copy, Undo/Redo, linked save/place/publish");
+    const relay=new Project(core);
+    try {
+      const receiver='if(game.messages.some(m=>m.key==="pulse"))game.finish("win");';
+      relay.scene.run("create",{kind:"Group",tags:["alarm"],script:receiver});
+      relay.scene.run("create",{kind:"Group",script:'if(game.tagged("alarm").length===1)game.sendTag("alarm","pulse");'});
+      relay.scene.run("create",{kind:"Group",script:'if(game.messages.length)throw Error("Wrong recipient");'});
+      const reload=new Project(core,JSON.parse(JSON.stringify(relay.serialize())));
+      try{
+        reload.play();reload.tick(1/60);assert(!reload.active.game.result);reload.tick(1/60);
+        assert.equal(reload.active.game.result,"You win");reload.stop();
+        const web=await exportGame(tmp,"web",reload.scene,reload.serialize());
+        await game.goto(pathToFileURL(web.entry).href);
+        await game.waitForFunction(()=>document.querySelector("#hud").textContent.includes("You win"));
+        console.log("PASS tags in RU inspector, reopen, QuickJS and offline signal delivery");
+      }finally{reload.close()}
+    }finally{relay.close()}
     assert.deepEqual(errors, []);
     assert.deepEqual(net, []);
     console.log(

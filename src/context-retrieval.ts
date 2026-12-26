@@ -46,7 +46,7 @@ export function sceneRetrieval(
       const ref = keyForAsset(o.asset),
         asset = byAsset.get(o.asset);
       const match =
-        membership([o.name]) * 50 +
+        membership([o.name,...o.tags??[]]) * 50 +
         membership([
           o.kind,
           o.role,

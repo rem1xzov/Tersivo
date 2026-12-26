@@ -135,6 +135,11 @@ export function evaluateExtras(
     checks.timeline=!!t&&t.name===q.state&&(q.property===undefined||(Object.hasOwn(t.pose,q.property)&&Number.isFinite(value)&&Math.abs(value!-q.value)<=(q.tolerance??.001)));
     details.timeline=t?{id:o.id,state:t.name,seconds:rounded(t.time),...(q.property?{property:q.property,value:rounded(value!)}:{})}:{matches:hits.length};
   }
+  if(expect?.tagCount){
+    const q=expect.tagCount,rows=new Map<number,any>(game.rows.map(o=>[o.id,o]));
+    details.tagCount=game.rows.filter(o=>o.tags?.includes(q.tag)&&visibleInHierarchy(o,rows,game.hidden)).length;
+    checks.tagCount=details.tagCount===q.count;
+  }
   if (expect?.objectAt) {
     // Keep local coordinates, but require the same visible ancestor chain
     // as the runtime script query. A collected parent hides its entire tree.

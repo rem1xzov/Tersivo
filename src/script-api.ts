@@ -1,3 +1,4 @@
+import {entityTag} from "./entity-tags";
 import { visibleInHierarchy, worldTransforms } from "./world-transform";
 
 export const SCRIPT_STATE_LIMIT=2048;
@@ -31,7 +32,9 @@ export class ScriptScope {
     this.owners=rows.filter(o=>o.script&&world(o.id)).map(o=>o.id);
     // Drop dead per-object storage, e.g. after another script removes a target.
     for(const id of this.state.keys())if(!this.rows.has(id))this.state.delete(id);
-    return {objects,pressed};
+    const groups=Object.create(null);
+    for(const [id] of objects)for(const tag of this.rows.get(id).tags??[])(groups[tag]??=[]).push(id);
+    return {objects,pressed,groups};
   }
   input(id:number){return {state:this.state.get(id)??{},messages:this.inbox.get(id)??[]};}
   private active(id:number) {
@@ -57,6 +60,9 @@ export class ScriptScope {
       if(op==="send"){
         if(cmd.length!==4||!Number.isSafeInteger(a)||!this.owners.includes(a)||!this.active(a))throw Error("Message target must be an active scripted object");
         this.send(id,[a],b,c);
+      }else if(op==="sendTag"){
+        if(cmd.length!==4||!entityTag.safeParse(a).success)throw Error("Invalid message tag");
+        this.send(id,this.owners.filter(target=>this.rows.get(target).tags?.includes(a)&&this.active(target)),b,c);
       }else if(op==="broadcast"){
         if(cmd.length!==3)throw Error("Invalid script message");
         this.send(id,this.owners.filter(target=>this.active(target)),a,b);
@@ -75,9 +81,9 @@ export class ScriptScope {
 export const scriptPrelude=`const scriptFrame = (()=>{
   const freeze=Object.freeze, stringify=JSON.stringify, parse=JSON.parse;
   const hypot=Math.hypot, mapGet=Function.call.bind(Map.prototype.get);
-  let objects=new Map(), snapshots=new Map(), pressed=[];
+  const groups=new Map(),empty=freeze([]);let objects=new Map(), snapshots=new Map(), pressed=[];
   return freeze({begin:(data)=>{
-    const frame=parse(data);objects.clear();snapshots.clear();
+    const frame=parse(data);objects.clear();snapshots.clear();groups.clear();for(const tag of Object.keys(frame.groups))groups.set(tag,freeze(frame.groups[tag]));
     for(const o of frame.objects)objects.set(o[0],o);
     pressed=freeze(frame.pressed);
   },run:(fn,self,dt,time,keys,data,local)=>{
@@ -87,6 +93,7 @@ export const scriptPrelude=`const scriptFrame = (()=>{
       const o=mapGet(objects,id);if(!o)return null;
       const value=freeze({id:o[0],name:o[1],kind:o[2],parent:o[3],role:o[4],p:freeze(o.slice(5,8)),r:freeze(o.slice(8,11)),s:freeze(o.slice(11,14)),world:freeze(o.slice(14,17))});snapshots.set(id,value);return value;};
     const game=freeze({...data, state:local.state, messages:freeze(local.messages.map(freeze)),
+      tagged:tag=>mapGet(groups,tag)||empty,sendTag:(tag,key,value=null)=>send("sendTag",tag,key,value),
       pressed:key=>pressed.includes(key),object,distance:id=>{const a=object(self.id),b=object(id);return a&&b?hypot(...a.world.map((n,i)=>n-b.world[i])):null;},
       damage:n=>send("damage",n),heal:n=>send("heal",n),give:(k,n=1)=>send("give",k,n),take:(k,n=1)=>send("take",k,n),
       emit:k=>send("emit",k),finish:x=>send("finish",x),spawn:(kind,name,p)=>send("spawn",kind,name,p),remove:id=>send("remove",id),

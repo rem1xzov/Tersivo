@@ -310,14 +310,15 @@ async function exercise(Project, core, tmp) {
     matrices().forEach((m,i) => m.forEach((v,k) => assert(Math.abs(v-originalWorld[i][k]) < 1e-8)));
     console.log("PASS MCP group preview, rollback, stale guard, Undo and nested world transforms");
     const pickup = direct({op:"create",kind:"Sphere",role:"Pickup",p:[0,1,0]});
-    const hidden = direct({op:"create",kind:"Cube",parent:pickup,p:[0,2,0]});
+    const hidden = direct({op:"create",kind:"Cube",parent:pickup,tags:["secret"],p:[0,2,0]});
     const beforePlay = scene.rows();
     const observed = await bridge({op:"playtest",steps:[{keys:[],frames:1}],
       preview:{revision,actions:[{op:"create",kind:"Cube",role:"Player",p:[0,1,0]}]},
-      expect:{result:"win",objectAt:{id:hidden,p:[0,2,0],tolerance:0.01}}});
+      expect:{tagCount:{tag:"secret",count:0},result:"win",objectAt:{id:hidden,p:[0,2,0],tolerance:0.01}}});
     assert(!observed.isError,observed.content[0].text);
     const report = JSON.parse(observed.content[0].text);
     assert.equal(report.checks.result,true);
+    assert.equal(report.checks.tagCount,true);
     assert.equal(report.checks.objectAt,false);
     assert.equal(report.passed,false);
     assert.deepEqual(scene.rows(),beforePlay);
@@ -338,6 +339,20 @@ async function exercise(Project, core, tmp) {
     assert.deepEqual((await read({cursor:patch.cursor,revision:revision-1})).objects,full.objects);
     assert.deepEqual((await read({cursor:first.cursor,revision:first.revision})).objects,full.objects);
     console.log("PASS stdio MCP sync + fallback, JSON bytes",...[full,patch].map(x=>Buffer.byteLength(JSON.stringify(x))));
+    {
+      const tags=["Маяк","team"];
+      const bad=await bridge({op:"apply_batch",revision,actions:[{op:"set",id:target,tags},{op:"set",id:hidden,tags:["a","a"]}]});
+      assert(bad.isError);assert.equal(scene.items.get(target).tags,undefined);
+      const ok=await bridge({op:"set",id:target,tags});assert(!ok.isError,ok.content[0].text);
+      const query=await bridge({op:"scene_query",tag:"Маяк"});
+      const hits=JSON.parse(query.content[0].text).objects;
+      assert.deepEqual(hits.map(o=>o.id),[target]);assert.deepEqual(hits[0].tags,tags);
+      for(const count of [0,1]){
+        const r=await bridge({op:"playtest",steps:[{keys:[],frames:1}],expect:{tagCount:{tag:"team",count}}});
+        assert.equal(JSON.parse(r.content[0].text).passed,count===1);
+      }
+      console.log("PASS stdio exact tags, rollback and visible counts");
+    }
     const pending=await bridge({op:"project_propose",revision,actions:[
       {op:"savePrefab",level:project.doc.current,name:"Test",entityId:target,linked:true,as:"$src"},
       {op:"copyObjects",level:project.doc.current,ids:[target],offset:[1,0,0]},

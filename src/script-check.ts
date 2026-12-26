@@ -22,6 +22,7 @@ interface ScriptGame {
  readonly hp:number;readonly maxHp:number;readonly inventory:Readonly<Record<string,number>>;readonly playerId:number|null;
  readonly events:ReadonlyArray<{readonly seq:number;readonly type:string;readonly id:number;readonly detail?:string}>;readonly spawned:ReadonlyArray<number>;readonly time:number;
  readonly messages:ReadonlyArray<{readonly from:number;readonly key:string;readonly value:Scalar}>;readonly state:Record<string,unknown>;
+ tagged(tag:string):readonly number[];sendTag(tag:string,key:string,value?:Scalar):void;
  pressed(key:string):boolean;object(id:number):ScriptObject|null;distance(id:number):number|null;
  damage(amount:number):void;heal(amount:number):void;give(key:string,amount?:number):void;take(key:string,amount?:number):void;
  emit(key:string):void;finish(result:"win"|"lose"):void;spawn(kind:"Cube"|"Sphere",name:string,position:Vec3):void;remove(id:number):void;
