@@ -8,7 +8,11 @@ module.exports=async function(browser,url){
   await page.goto(url);await page.locator('[data-id="vitals"] progress').waitFor();
   const cdp=await page.context().newCDPSession(page);
   async function press(code){
-   const b=await page.locator('#touch-pad button[data-code="'+code+'"]').boundingBox();
+   // Resume updates the touch pad on the next animation frame. Wait for the
+   // actual visible target rather than racing that frame on slower CI hosts.
+   const target=page.locator('#touch-pad button[data-code="'+code+'"]');
+   await target.waitFor({state:"visible",timeout:10000});
+   const b=await target.boundingBox();
    assert.ok(b&&b.width>=44&&b.height>=44,"Visible touch target for "+code);
    await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:b.x+b.width/2,y:b.y+b.height/2,id:1}]});
   }
