@@ -399,3 +399,23 @@ test("rejected unknown field labels do not echo private text to retry provider o
  assert.equal(JSON.stringify(final).includes(unknown),false);
  assert.match(final.error,/Invalid proposal/);
 });
+
+test("layout expands to reviewed position fields and respects the revision fence", async () => {
+  const x = mock(async () => ({
+    ...first,
+    actions: [{ op: "layout", ids: [2,3], axis: "x", mode: "align" }],
+  }), {
+    capture: () => ({revision: 0, rows: [
+      {id: 2, kind: "Cube", p: [0,1,0]},
+      {id: 3, kind: "Cube", p: [5,2,1]},
+    ]}),
+  });
+  const start = x.h.start(cfg);
+  const review = await at(x.h, "review");
+  assert.deepEqual(review.proposal.actions, [{op:"set", id:3, p:[0,2,1]}]);
+  assert.deepEqual(review.proposal.scope.editable, [{id:3, fields:["p"]}]);
+  x.edit();
+  x.h.approve(start);
+  assert.match((await at(x.h, "failed")).error, /scene changed/i);
+  assert.equal(x.commits, 0);
+});

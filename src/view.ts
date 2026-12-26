@@ -1,3 +1,4 @@
+import { mountLayout } from "./layout-panel";
 import { syncNodeTransform } from "./world-transform";
 import {mountWorldUI,syncWorldUI} from "./world-panel";
 import { setupScriptEditor } from "./script-editor";
@@ -204,6 +205,7 @@ for (const op of ["new", "open", "save", "play", "stop"])
   $(op).onclick = async () => {
     await edit(op);
   };
+const layoutPanel = mountLayout(a => edit("apply_batch", a));
 mountWorldUI(a=>edit("apply_batch",a),(p,size,id)=>{selectId(id);fitWorld(p,size);});
 $("add").onclick = async () => {
   const result = await edit("create", { kind: $("kind").value });
@@ -362,7 +364,7 @@ function refresh() {
           id.textContent = "#" + o.id;
           b.append(icon(icons[o.kind]), name, id);
           b.style.paddingLeft = 14 + depth * 14 + "px";
-          b.onclick = () => selectId(o.id);
+          b.onclick = () => { if (!layoutPanel.pick(o.id)) selectId(o.id); };
           treeButtons.set(o.id, b);
           fragment.append(b);
           branch(o.id, depth + 1);
@@ -384,6 +386,7 @@ function refresh() {
           );
       $("parent").replaceChildren(fragment);
     }
+    layoutPanel.sync(state, staticRevision, treeButtons, changedLocation);
     treeSig = sig;
     oldSelected = selected;
     metadataDirty = selectionDirty = false;

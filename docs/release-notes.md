@@ -1,13 +1,9 @@
-# Tersivo 0.0.14 — Geometry, spatial evidence and playable routes
+# Tersivo 0.0.15 — Arrange scene objects
 
-One set of reusable scene and gameplay contracts, rather than special cases for particular model prompts.
+- Open **Hierarchy → Arrange siblings** to pick 2–25 objects under one parent. Pick the anchor first. Choose local X, Y or Z and **Align** to match that coordinate, or **Distribute** to space three or more origins evenly between the two extremes. Object sizes do not affect spacing.
+- Each operation has one Undo. The inspector and object chat keep their separate single target. Close the panel to resume normal selection. The controls work offline in English and Russian.
+- MCP batches, playtest previews and autonomous proposals can request the same operation with compact JSON. Review sees ordinary position edits. Projects and exports use the existing transform format.
 
-- **Procedural 3D models.** Compose bounded box, sphere, lathe and polygon-extrusion parts with local transforms and materials. The same recipe works in the editor, saved projects/prefabs and exported games. It is editable in the Inspector and available through ordinary agent and MCP scene edits. Collision is explicitly authored using the existing compound-collider component.
-- **Spatial evidence.** `scene_query` can report a subject's support gap, overlapping known visual envelopes and straight swept-box clearance. Physics, NPC navigation and queries share the collider geometry factory. Exact blocking boxes, possible envelope-only contacts and unknown geometry are distinguished. This is not a full navigation mesh or a guarantee of playability.
-- **Route playtests.** Ordered waypoint and normal input steps use the actual game motor and physics in an isolated fixed-step run. Intermediate checkpoints and final assertions share one validator; a skipped or unreachable required checkpoint cannot pass. Candidate previews and bounded repairs preserve approved tests, revision and Undo protections.
-- **Focused agent context.** Rank selected/explicit IDs, localized names and asset tags before truncation, summarize procedural geometry and return field-level validation failures and relevant contact IDs. In four synthetic HTTP retrieval comparisons, intended target ranked first 4/4 (previously 1/4); total request-body size dropped from 62,180 to 39,515 bytes (~36%). That is measured transport size and retrieval, not a model-quality or billing claim.
-- **Local model evaluation.** A repeatable opt-in runner executes real model requests against the native registry and independent gameplay oracles without a paid API or user credentials. See [evaluation instructions and real-run results](local-agent-eval.md). In the tested Qwen2.5-Coder-0.5B comparison, both revisions passed 0/3 independent tasks. The candidate reduced input tokens by 22.6% but increased combined tokens by 13.9%; no overall speed or success gain is claimed. Explicitly truncated provider plans are rejected.
+[Русский старт](start-ru.md) · [MCP guide](../HARNESS.md) · [Previous release](release-0.0.14.md)
 
-[Downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.14) · [Русский старт](start-ru.md) · [Procedural mesh](procedural-mesh.md) · [Spatial diagnostics](spatial-diagnostics.md) · [Autonomous agent](autonomous-agent.md) · [MCP guide](../HARNESS.md).
-
-All previous samples remain available. Procedural geometry is parametric composition, not a text-to-3D neural model. Route tests exercise the supplied path, not every path or rendered visual quality. Desktop installers remain unsigned; the Android sample is an exported game, not a mobile editor. Keep an original project copy when upgrading. [Previous architecture release](release-0.0.13.md).
+Desktop installers are unsigned. The Android download is a sample game. Keep a backup of your project before upgrading.

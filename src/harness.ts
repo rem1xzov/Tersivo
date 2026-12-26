@@ -1,3 +1,4 @@
+import { resolveLayout } from "./layout";
 import { driveStep } from "./playtest-drive";
 import {terrainEvidence} from "./world-terrain";
 import { observation, checkPlayback, testDiagnostic } from "./playtest-observe";
@@ -17,7 +18,7 @@ export function batch(scene, revision, request) {
   const a = z.object(batchShape).strict().parse(request);
   if (revision !== a.revision)
     throw Error("Scene changed. Read scene_query again.");
-  return { results: scene.batch(expandPlaces(a.actions)), revision: revision + 1 };
+  return { results: scene.batch(resolveLayout(() => scene.rows(), expandPlaces(a.actions))), revision: revision + 1 };
 }
 export function playtest(rows, request) {
   const a = z.object(playtestShape).strict().parse(request);
@@ -145,7 +146,7 @@ export function previewPlaytest(scene, revision:number, raw, create) {
   if(scene.items.size>256) throw Error("Playtest preview supports up to 256 entities");
   const stages="stages" in preview ? preview.stages.map(s=>({...s,actions:expandPlaces(s.actions)})):null;
   if(stages){
-    const all=stages.flatMap(s=>s.actions), frames=t=>t.steps.reduce((n,s)=>n+s.frames,0);
+    const all=stages.flatMap(s=>s.actions.flatMap(a=>a.op==="layout"?a.ids:[a])), frames=t=>t.steps.reduce((n,s)=>n+s.frames,0);
     if(all.length>25)throw Error("At most 25 expanded actions across preview stages");
     if(frames(test)+stages.reduce((n,s)=>n+(s.test?frames(s.test):0),0)>240)throw Error("Maximum combined requested is 240 preview frames");
     // External tools already authorize per-call candidate edits, including deletion.
@@ -154,7 +155,7 @@ export function previewPlaytest(scene, revision:number, raw, create) {
     function observe(spec,stage,regression){const report=playtest(scratch.rows(),spec);checks.push({stage,regression,report});return report;}
     try {
       for(const [index,s] of stages.entries()){
-        edits.push(...scratch.batch(s.actions));
+        edits.push(...scratch.batch(resolveLayout(() => scratch.rows(),s.actions)));
         if(scratch.rows().length>256)throw Error("Playtest preview supports up to 256 entities");
         if(s.test){const report=observe(s.test,index+1,false);if(report.passed!==true || report.complete===false)return {...report,passed:false,revision,preview:true,edits,stages:checks};}
       }

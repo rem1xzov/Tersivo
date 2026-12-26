@@ -967,3 +967,17 @@ body:has(#expandAgent[aria-pressed="true"]) #agent {
 #studioInspector p:empty{display:none}
 #studioSurface{padding-bottom:4px}#studioInspector button{margin:4px 1px}
 #publish .line{flex-wrap:wrap}
+
+#arrange {
+  margin: 3px 8px;
+  font-size: 11px;
+  color: #b6d7ef;
+}
+#arrange summary { cursor: pointer; padding: 4px; }
+#arrange > div { display: flex; flex-wrap: wrap; gap: 3px; }
+#arrange :is(button,select) { font-size: 11px; padding: 3px 5px; }
+#arrange output { display: block; padding: 4px; line-height: 1.4; }
+#left #tree button[aria-pressed=true] {
+  background: #254760;
+  box-shadow: inset 3px 0 #83caff;
+}

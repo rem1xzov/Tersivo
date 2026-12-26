@@ -36,3 +36,18 @@ Use [scriptless route tests and ordered checkpoints](docs/autonomous-agent.md#00
 ### Procedural geometry and spatial evidence (0.0.14)
 
 Use a normal Model create or set action with `mesh:{parts:[...]}` for editable [procedural geometry](docs/procedural-mesh.md); do not invent asset UUIDs. Default shape sources include unit box/sphere, revolved radius-height profiles and extruded polygon outlines. Collision requires separately authored collider parts. Query `scene_query` with [diagnostics](docs/spatial-diagnostics.md) for support gaps, envelope overlaps and initial straight-corridor clearance. A clear corridor is not a gameplay guarantee; use the [route playtest](docs/autonomous-agent.md) to observe actual movement and checkpoints. Neither operation grants permission to mutate a different scene.
+
+### Sibling layout (0.0.15)
+
+Read scene_query first. Example apply_batch request using the returned revision and existing sibling IDs:
+
+```json
+{"revision":7,"actions":[{"op":"layout","ids":[4,8,6],"mode":"align","axis":"x"}]}
+```
+
+Use layout alone in a batch or preview stage. Pick 2–25 distinct siblings.
+Align copies the first origin's local x, y or z coordinate. Distribute needs
+3+ origins and nonzero spread, sorts by that coordinate then ID, and preserves
+the outer coordinates. Only changed positions become set actions. A no-op is
+rejected without history. Preview budgets count all picked IDs. Autonomous plans
+can use layout alone in their first stage, before normal review and scope checks.

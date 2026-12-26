@@ -173,6 +173,16 @@ async function painted(page, locator) {
           },
         };
       }
+      if (op === "apply_batch") {
+        const result = batch(s, rev, a);
+        rev++;
+        return result;
+      }
+      if (op === "undo" || op === "redo") {
+        s.run(op);
+        rev++;
+        return {ok:true};
+      }
       if (op === "selectionUpdate") return focus.update(a);
       if (op === "selectionSet") return focus.set(a);
       if (op === "create") {
@@ -217,6 +227,30 @@ async function painted(page, locator) {
       await new Promise((r) => setTimeout(r, 50));
     assert.deepEqual(s.items.get(id).mesh, amended);
     const editorPixels = await painted(ed, "#port canvas");
+    const markers = apply([[-3,1,-1],[-2,1.5,-1],[3,2,-1]].map((p,i) => ({
+      op:"create", kind:"Sphere", name:"Marker " + i, p, s:[0.5,0.5,0.5],
+    }))).results.map(r => r.id);
+    const positions = () => s.rows().filter(r => markers.includes(r.id)).map(r => r.p);
+    const initial = positions();
+    const clickEdit = async selector => {
+      const current = rev;
+      await ed.locator(selector).click();
+      await ed.waitForFunction(old => Number(document.querySelector("#arrange").dataset.revision) > old, current);
+      await ed.waitForFunction(() => !document.querySelector("#spaceOrigins").disabled);
+    };
+    await ed.locator("#arrange summary").click();
+    for (let i=0; i<3; i++)
+      await ed.locator("#tree button").filter({hasText:"Marker " + i}).click();
+    assert.equal(await ed.locator("#tree [aria-pressed=true]").count(), 3);
+    await ed.locator("#arrange select").selectOption("Y");
+    await clickEdit("#alignOrigins");
+    assert.deepEqual(positions(), [[-3,1,-1],[-2,1,-1],[3,1,-1]]);
+    await clickEdit("#undo");
+    assert.deepEqual(positions(), initial);
+    await clickEdit("#redo");
+    await ed.locator("#arrange select").selectOption("X");
+    await clickEdit("#spaceOrigins");
+    assert.deepEqual(positions(), [[-3,1,-1],[0,1,-1],[3,1,-1]]);
     if (process.env.TERSIVO_RECIPE_SHOTS) {
       fs.mkdirSync(process.env.TERSIVO_RECIPE_SHOTS, { recursive: true });
       await ed.screenshot({
@@ -246,6 +280,9 @@ async function painted(page, locator) {
       ),
       amended,
     );
+    assert.deepEqual(await game.evaluate(ids =>
+      JSON.parse(document.querySelector("#data").textContent).levels[0].rows
+        .filter(row => ids.includes(row.id)).map(row => row.p), markers), positions());
     const exportPixels = await painted(game, "canvas");
     if (process.env.TERSIVO_RECIPE_SHOTS)
       await game.screenshot({

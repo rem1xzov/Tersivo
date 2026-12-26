@@ -190,7 +190,7 @@ export function createAutonomousAgent(io) {
           stage: 0,
         };
         try {
-          p = parseProposal(data, r.cfg.prompt);
+          p = parseProposal(data, r.cfg.prompt, r.base.rows);
           scope = scopeFor(p.actions, r.origin);
           scriptPermission(p.actions, r.scriptAuthoring);
           // Structural preflight does not run unapproved scripts. Only scratch rows change.

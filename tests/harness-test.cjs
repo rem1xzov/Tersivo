@@ -105,6 +105,23 @@ async function main() {
       () => batch({}, 1, { revision: 0, actions: [{ op: "delete", id: 2 }] }),
       /Scene changed/,
     );
+    const siblings = [
+      row(1, {p:[8,1,1]}), row(2, {p:[2,2,2]}), row(3, {p:[0,3,3]}),
+      row(4, {parent:1}),
+    ];
+    const layout = {op:"layout", ids:[1,3,2], mode:"distribute", axis:"x"};
+    const layoutRequest = (...actions) => batch({
+      rows: () => siblings, batch: edits => edits,
+    }, 7, {revision:7, actions});
+    assert.deepEqual(layoutRequest(layout).results, [{op:"set", id:2, p:[4,2,2]}]);
+    assert.deepEqual(layoutRequest({...layout, mode:"align", axis:"y"}).results, [
+      {op:"set", id:3, p:[0,1,3]}, {op:"set", id:2, p:[2,1,2]},
+    ]);
+    for (const ids of [[1,2,2], [1,2,9], [1,2,4], [1,2], [1], Array(26).fill(1)])
+      assert.throws(() => layoutRequest({...layout, ids}));
+    assert.throws(() => layoutRequest(layout, layout), /alone/);
+    assert.throws(() => layoutRequest({...layout, script:"bad"}));
+    assert.deepEqual(siblings[1].p, [2,2,2]);
     const large = Array.from({ length: 2000 }, (_, i) =>
       row(i + 1, { script: "x".repeat(2000) }),
     );

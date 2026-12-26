@@ -1,3 +1,4 @@
+import { resolveLayout } from "./layout";
 import { z } from "zod";
 import { batchShape, editAction, playtestShape } from "./harness-schema";
 import { meaningfulGoal } from "./playtest-spec";
@@ -47,12 +48,15 @@ export const repair = z
     actions: z.array(repairAction).min(1).max(LIMITS.actions),
   })
   .strict();
-export function parseProposal(raw: any, request: string) {
+export function parseProposal(raw: any, request: string, rows = []) {
   const p = plan.parse(raw),
     staged = "stages" in p ? p.stages : undefined,
-    stages = (staged ?? [{ label: "Build", actions: p.actions }]).map((s) => ({
+    stages = (staged ?? [{ label: "Build", actions: p.actions }]).map((s, index) => ({
       ...s,
-      actions: expandPlaces(s.actions).map((a) => repairAction.parse(a)),
+      actions: resolveLayout(() => {
+        if (index) throw Error("Layout must be in the first proposal stage.");
+        return rows;
+      }, expandPlaces(s.actions)).map((a) => repairAction.parse(a)),
     })),
     expanded = stages.flatMap((s) => s.actions),
     frames =
