@@ -1,4 +1,5 @@
-import { sceneVec3 } from "./scene-contract";
+import {binding, copyObjects, insertTrees, intact, publish} from "./instances";
+import { entityId, sceneVec3 } from "./scene-contract";
 import { migrateLegacySpin } from "./spin";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -20,6 +21,7 @@ const prefab = z.object({
   id: key,
   name,
   objects: z.array(z.unknown()).min(1).max(64),
+  instances: z.array(z.object({level:key,ids:z.array(entityId).min(1).max(64)}).strict()).max(10000).optional(),
 });
 const documentV3 = z.object({
   version: z.literal(3),
@@ -124,6 +126,15 @@ export class Project {
           s.close();
         }
       }
+      const indexed = new Map(d.levels.map(l=>[l.id,new Map(l.objects.map((o:any)=>[o.id,o]))]));
+      for(const prefab of d.prefabs) {
+        const roots=new Set<string>();
+        for(const link of prefab.instances ?? []) {
+          const rows=indexed.get(link.level), key=link.level+":"+link.ids[0];
+          if(!rows || roots.has(key) || !intact(prefab,link,rows)) throw Error("Invalid prefab binding.");
+          roots.add(key);
+        }
+      }
       this.doc = { ...d, assets };
       this.scene = this.build(d.current);
     } else {
@@ -153,7 +164,31 @@ export class Project {
     }
   }
   /** Isolated, validated project for reviewed multi-level work. No shared mutable scenes. */
-  fork() { return new Project(this.core, this.serialize(), this.make2d); }
+  fork() {
+    const fork=new Project(this.core, this.serialize(), this.make2d);
+    fork.scene.next=this.scene.next;
+    return fork;
+  }
+  // Preserve the in-memory binding through scene Undo, but don't persist
+  // removed members or let a later level reload reuse their numeric IDs.
+  private livePrefabs() {
+    const level=this.doc.current;
+    const rows=new Map<number,any>(this.find(level).objects.map(o=>[o.id,o]));
+    return this.doc.prefabs.map(p=>!p.instances ? p : {...p,
+      instances:p.instances.filter(l=>l.level!==level || intact(p,l,rows))});
+  }
+  updatePrefab(id:string, root:number) {
+    const doc=structuredClone(this.serialize());
+    const prefab=doc.prefabs.find(p=>p.id===id);
+    if(!prefab)throw Error("Unknown prefab");
+    const result=publish(doc,prefab,root);
+    const validated=new Project(this.core,doc,this.make2d);
+    validated.scene.next=this.scene.next;
+    this.scene.close();
+    this.scene=validated.scene;
+    this.doc=validated.doc;
+    return result;
+  }
   close() {
     this.stop();
     this.scene.close();
@@ -175,7 +210,7 @@ export class Project {
     if (this.doc.levels.reduce((n, l) => n + l.objects.length, 0) > 10000)
       throw Error("Project object limit reached");
     libraryBudget(this.doc.assets);
-    return this.doc;
+    return {...this.doc,prefabs:this.livePrefabs()};
   }
   info() {
     return {
@@ -193,14 +228,16 @@ export class Project {
         next,
         music,
       })),
-      prefabs: this.doc.prefabs.map(({ id, name, objects }) => ({
+      prefabs: this.doc.prefabs.map(({ id, name, objects, instances }) => ({
         id,
         name,
         count: objects.length,
+        ...(instances?.length ? {linked:instances.length,roots:instances.filter(l=>l.level===this.doc.current && l.ids.every(id=>this.scene.items.has(id))).map(l=>l.ids[0])} : {}),
       })),
     };
   }
   private select(id: string) {
+    this.doc.prefabs=this.livePrefabs();
     const next = this.build(id);
     this.scene.close();
     this.scene = next;
@@ -242,6 +279,7 @@ export class Project {
           throw Error("Project object limit reached");
         }
         const id = randomUUID();
+        this.doc.prefabs=this.livePrefabs();
         this.doc.levels.push({
           id,
           name: title,
@@ -294,7 +332,9 @@ export class Project {
           throw Error("At most 64 prefabs per project");
         const objects = objectTree(this.scene.rows(), a.entityId),
           id = randomUUID();
-        this.doc.prefabs.push({ id, name: name.parse(a.name), objects });
+        const prefab={ id, name: name.parse(a.name), objects };
+        if(a.linked)binding(prefab,this.doc.current,objects.map(o=>o.id));
+        this.doc.prefabs.push(prefab);
         return { id };
       }
       case "prefabPlace": {
@@ -304,18 +344,14 @@ export class Project {
           a.at === undefined
             ? undefined
             : sceneVec3.parse(a.at);
-        const ids = new Map(
-          p.objects.map((o, i) => [o.id, this.scene.next + i]),
-        );
-        const actions = p.objects.map(({ id, parent, ...o }, i) => ({
-          op: "create",
-          ...o,
-          parent: parent ? ids.get(parent) : null,
-          ...(!i && at ? { p: at } : {}),
-        }));
-        const result = this.scene.batch(actions);
-        return { id: result[0].id };
+        const map=insertTrees(this.scene,p.objects,[0,0,0],at,!!a.linked);
+        if(a.linked)binding(p,this.doc.current,[...map.values()]);
+        return {id:map.get(p.objects[0].id)};
       }
+      case "copyObjects":
+        return copyObjects(this,a.ids,a.offset);
+      case "updatePrefab":
+        return this.updatePrefab(a.prefab,a.entityId);
       default:
         throw Error("Unknown project operation");
     }

@@ -1,3 +1,4 @@
+import {rowDelta} from "./scene-delta";
 import {checkScriptDraft} from "./script-check-client";
 import {playInputKeys} from "./character3d";
 import {createTurnActivity} from "./turn-activity";
@@ -153,6 +154,7 @@ function run(op, a) {
     if (["project_graph","campaign_playtest","project_propose"].includes(op))return campaigns.op(op,a);
     if(op==="external_project_edit")return campaigns.legacy(a);
     if (op === "project_edit") {
+      if(a?.linked || ["copyObjects","updatePrefab"].includes(a?.op))throw Error("Use a project transaction.");
       const result = studio.edit(a); scene=studio.active; revision++; dirty=true; return {ok:true,...result};
     }
     if(op==="play" || op==="stop") {
@@ -261,6 +263,7 @@ async function finaliseSceneReply(event,a,turn,result){
   }
   return {...result,message,applied,events:structuredClone(turn.audit.events)};
 }
+let lastView:any;
 async function editorCall(event, op, a) {
   let thisTurn:any;
   try {
@@ -304,7 +307,7 @@ async function editorCall(event, op, a) {
       if(['delete','import','validateScript'].includes(op) && a?.target){focus.guard(a.target);if(a.id!==a.target.objectId)throw Error('Selected object does not match the edit.');}
 
     }
-    if(["projectReview","projectDecision","projectRollback","projectAgentPlan"].includes(op)) {
+    if(["projectReview","projectDecision","projectRollback","projectRedo","projectLocal","projectAgentPlan"].includes(op)) {
       if(!win || event?.sender!==win.webContents || event?.senderFrame!==win.webContents.mainFrame)throw Error("Project approval requires the editor window.");
       if(updates?.state.phase==="installing")throw Error("Editor is restarting");
       if(op==="projectReview")return campaigns.review();
@@ -314,7 +317,8 @@ async function editorCall(event, op, a) {
         const proposal=await campaigns.plan({...a,prompt:thisTurn.text},thisTurn);thisTurn.assert();thisTurn.proposalId=proposal.id;
         finishTurn(thisTurn,"proposed","Project plan: "+proposal.actionCount+" actions to review.");return proposal;
       }
-      if(op==="projectRollback"){if(a?.revision!==revision)throw Error("Project revision changed.");return campaigns.revert();}
+      if(op==="projectLocal")return campaigns.local(a,focus.identity().selectedId);
+      if(op==="projectRollback"||op==="projectRedo"){if(a?.revision!==revision)throw Error("Project revision changed.");return campaigns.revert(op==="projectRedo");}
       if(typeof a?.id!=="string"||typeof a.approve!=="boolean")throw Error("Invalid project decision");
       const result=campaigns.decision(a.id,a.approve);if(projectTurn?.proposalId===a.id){finishTurn(projectTurn,result.status==="committed"?"applied":result.status==="declined"?"dismissed":"failed");projectTurn=null;}return result;
     }
@@ -380,14 +384,19 @@ async function editorCall(event, op, a) {
         path.basename(file),
         errors,
       ]);
-      return a === token
-        ? { unchanged: true, token, updateStatus: updates?.state }
-        : {
-            token,
-            revision,
-            snapshot: run("state", {}),
-            updateStatus: updates?.state,
-          };
+      if(a===token)return { unchanged:true,token,updateStatus:updates?.state };
+      const snapshot=run("state",{}) as any;
+      const previous=lastView;
+      lastView=snapshot.playing ? null : {scene,token,revision,objects:snapshot.objects};
+      if(lastView && previous?.scene===scene && previous.token===a && previous.revision<revision){
+        const delta=rowDelta(previous.objects,snapshot.objects);
+        if(JSON.stringify(delta).length<JSON.stringify(snapshot.objects).length){
+          delete snapshot.objects;
+          snapshot.delta=delta;
+          snapshot.baseRevision=previous.revision;
+        }
+      }
+      return {token,revision,snapshot,updateStatus:updates?.state};
     }
     if (op === "asset") return scene.assets[a]?.data;
     if (op === "studioAsset") {

@@ -47,7 +47,7 @@ async function painted(page, locator) {
   );
 }
 (async () => {
-  const { Project, core, tmp, out, exportGame, saveProjectDocument } =
+  const { Project, campaignController, core, tmp, out, exportGame, saveProjectDocument } =
     await require("./project-test.cjs").setup();
   let project, browser;
   try {
@@ -147,7 +147,12 @@ async function painted(page, locator) {
         return { ok: true };
       },
     });
+    const ctrl=campaignController({get:()=>({p:project,revision:rev}),swap(next){
+      project=next;s=next.scene;return ++rev;
+    }});
     await ed.exposeFunction("call", async (op, a) => {
+      if(op==="projectLocal")return ctrl.local(a,focus.identity().selectedId);
+      if(op==="projectRollback"||op==="projectRedo")return ctrl.revert(op==="projectRedo");
       if (op === "viewState") {
         const token = String(rev);
         if (a === token) return { token, unchanged: true };
@@ -156,7 +161,7 @@ async function painted(page, locator) {
           revision: rev,
           snapshot: {
             revision: rev,
-            campaign: project.info(),
+            campaign: project.info(), projectReview:ctrl.info(),
             objects: s.rows(),
             assets: [],
             game: null,
@@ -316,6 +321,28 @@ async function painted(page, locator) {
       await game.screenshot({
         path: path.join(process.env.TERSIVO_RECIPE_SHOTS, "player.png"),
       });
+    const count=s.items.size;
+    await clickEdit("#copyTrees");
+    assert.equal(s.items.size,count+3);
+    await clickEdit("#undo");
+    assert.equal(s.items.size,count);
+    await clickEdit("#redo");
+    assert.equal(s.items.size,count+3);
+    await ed.locator("#arrange summary").click();
+    await ed.locator("#tree button").filter({hasText:"Маяки"}).first().click();
+    await ed.locator("#project-levels summary").click();
+    await ed.locator("#pj-name").fill("Группа");
+    await ed.locator("#pj-link-save").click();
+    await ed.locator("#pj-prefab option").filter({hasText:"Группа"}).waitFor({state:"attached"});
+    await ed.selectOption("#pj-prefab",{label:"Группа"});
+    await ed.click("#pj-link-place");
+    await ed.waitForFunction(()=>document.querySelector("#pj-links").textContent.includes(","));
+    apply([{op:"set",id:markers[0],name:"Published marker"}]);
+    await ed.waitForFunction(old=>Number(document.querySelector("#arrange").dataset.revision)===old,rev);
+    await ed.click("#pj-publish");
+    await ed.waitForFunction(()=>Array.from(document.querySelectorAll("#tree button")).filter(b=>b.textContent.includes("Published marker")).length===2);
+    assert.equal(s.rows().filter(o=>o.name==="Published marker").length,2);
+    console.log("PASS editor tree copy, Undo/Redo, linked save/place/publish");
     assert.deepEqual(errors, []);
     assert.deepEqual(net, []);
     console.log(

@@ -95,7 +95,7 @@ export function campaignGraph(p: Project, revision: number, input: any = {}) {
     path,
     cycle: it || null,
     levels,
-    prefabs: p.info().prefabs,
+    prefabs: p.info().prefabs.map(({roots,...p})=>roots ? {...p,roots:roots.slice(0,32),omittedRoots:Math.max(0,roots.length-32)} : p),
     ...(page ? { page } : {}),
   };
 }
@@ -241,7 +241,7 @@ export function projectTransactions(
   }
   const info = () => {
     clean();
-    return { serial, pendingId: pending?.id || null, canUndo: !!undo };
+    return { serial, pendingId: pending?.id || null, canUndo: !!undo && !undo.redo, canRedo: !!undo?.redo };
   };
   function fresh(p: Project) {
     needsEdit(p);
@@ -315,7 +315,7 @@ export function projectTransactions(
             case "savePrefab":
               go(lid!);
               ret = staged.edit({
-                op: "prefabSave",
+                op: "prefabSave", linked:a.linked,
                 entityId: a.entityId,
                 name: a.name,
               });
@@ -324,10 +324,18 @@ export function projectTransactions(
             case "placePrefab":
               go(lid!);
               ret = staged.edit({
-                op: "prefabPlace",
+                op: "prefabPlace", linked:a.linked,
                 id: ref(a.prefab),
                 at: a.at,
               });
+              break;
+            case "copyObjects":
+              go(lid!);
+              ret=staged.edit(a);
+              break;
+            case "updatePrefab":
+              go(lid!);
+              ret=staged.edit({...a,prefab:ref(a.prefab)});
               break;
             case "editObject":
               go(lid!);
@@ -362,6 +370,8 @@ export function projectTransactions(
           level: lid || undefined,
           before,
           generated: ret.id ?? undefined,
+          ...(ret.copies ? {copies:ret.copies} : {}),
+          ...(ret.changes ? {propagated:ret.changes} : {}),
         });
       }
       if (!focus || !adoptId) go(p.doc.current);
@@ -456,13 +466,13 @@ export function projectTransactions(
       return finish("failed", { error: String(e.message || e).slice(0, 240) });
     }
   }
-  function revert() {
+  function revert(redo=false) {
     clean();
-    if (!undo || pending) error("No current project transaction to undo");
+    if (!undo || !!undo.redo !== redo || pending) error("No current project transaction to undo");
     const u = undo;
+    const dirty=io.get().dirty;
     const revision = io.swap(u.old, u.dirty);
-    u.p.close();
-    undo = null;
+    undo={old:u.p, p:u.old, revision, dirty, redo:!redo, until:now()+previewTTL};
     serial++;
     return { ok: true, revision };
   }

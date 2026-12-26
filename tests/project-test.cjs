@@ -16,7 +16,7 @@ async function setup(
   es.buildSync({
     stdin: {
       contents:
-        'export {Project} from "./project";export {exportGame} from "./export";export {initialize} from "./simulation";export {checkWav} from "./wav";export {saveProjectDocument} from "./project-io";',
+        'export {campaignController} from "./campaign-api";export {repairContext,applyRows} from "./scene-delta";export {editContext} from "./harness";export {Project} from "./project";export {exportGame} from "./export";export {initialize} from "./simulation";export {checkWav} from "./wav";export {saveProjectDocument} from "./project-io";',
       resolveDir: require("node:path").resolve(__dirname, "../src"),
     },
     platform: "node",

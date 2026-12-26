@@ -13,7 +13,7 @@ import { compile } from "./compile";
 
 const rounded = (n: number) => Number(n.toFixed(3));
 const vector = (a: number[]) => a.map(rounded);
-export const queryScene = semanticPage;
+export {queryScene} from "./scene-sync";
 export function batch(scene, revision, request) {
   const a = z.object(batchShape).strict().parse(request);
   if (revision !== a.revision)
@@ -247,6 +247,7 @@ export function editContext(
     ...meta,
     frame: FRAME,
     ...assetPage(retrieval,!!options.compact),
+    ...(options.compact && options.ids ? {matchedIds:ordered.filter(x=>x.relevance>0).map(x=>x.row.id)} : {}),
     objects, totalObjects:rows.length, omittedObjects:rows.length-objects.length,
     ...(page.diagnostics ? {diagnostics:page.diagnostics} : {}),
     collisions: collisions.slice(-8),

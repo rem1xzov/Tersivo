@@ -8,6 +8,11 @@ import {
   onLanguageChange,
 } from "./i18n";
 registerRussian({
+  "Copy trees in {level}": "Копирование деревьев в {level}",
+  "Publish {name} across linked levels": "Обновить {name} на связанных уровнях",
+  "Save linked prefab {name}": "Сохранить связанный префаб {name}",
+  "Place linked prefab {name}": "Добавить связанный префаб {name}",
+  "Redo project plan": "Повторить план проекта",
   "Project agent": "Агент проекта",
   "Describe a change across levels": "Опишите изменение нескольких уровней",
   "Prepare project plan": "Подготовить план проекта",
@@ -70,7 +75,7 @@ function mount(host: HTMLElement) {
  <div id="campaign-review-box" hidden><h4>Review project changes</h4><small id="campaign-origin"></small><ol id="campaign-summary"></ol>
  <details><summary>Show exact changes</summary><pre id="campaign-edits"></pre></details><div id="campaign-check"></div>
  <button type="button" id="campaign-approve">Approve these changes</button> <button type="button" id="campaign-decline">Decline</button></div>
- <button type="button" id="campaign-rollback" hidden>Undo last project plan</button><output id="campaign-review-out" aria-live="polite"></output></div>`;
+ <button type="button" id="campaign-rollback" hidden>Undo last project plan</button><button type="button" id="campaign-redo" hidden>Redo project plan</button><output id="campaign-review-out" aria-live="polite"></output></div>`;
   host.after(root);
   localizeStatic(root);
   box = txt("campaign-review-box") as HTMLDivElement;
@@ -130,6 +135,10 @@ function mount(host: HTMLElement) {
       await call("projectRollback", { revision: undoRev });
       out(t("Reverted project plan."));
     });
+  txt("campaign-redo").onclick=()=>void invoke(async()=>{
+    await call("projectRedo",{revision:undoRev});
+    out(t("Changes committed."));
+  });
   onLanguageChange(() => {
     sig = "";
   });
@@ -168,8 +177,10 @@ async function show(id: string) {
           menu: "Set game menu: {title}",
           setGameUI: "Set game interface ({n} widgets)",
           music: "Change music: {level}",
-          savePrefab: "Save prefab {name} from {level}",
-          placePrefab: "Place {name} in {level}",
+          copyObjects:"Copy trees in {level}",
+          updatePrefab:"Publish {name} across linked levels",
+          savePrefab: a.linked ? "Save linked prefab {name}" : "Save prefab {name} from {level}",
+          placePrefab: a.linked ? "Place linked prefab {name}" : "Place {name} in {level}",
           editObject: {
             create: "Create {name} in {level}",
             set: "Edit {name} in {level}",
@@ -201,6 +212,7 @@ export function syncProjectReview(
   undoRev = revision;
   (txt("campaign-plan") as HTMLButtonElement).disabled =
     playing || !!s.pendingId;
+  txt("campaign-redo").hidden = !s.canRedo || playing || !!s.pendingId;
   txt("campaign-rollback").hidden = !s.canUndo || playing || !!s.pendingId;
   if (s.pendingId) {
     if (lastId !== s.pendingId || pending !== s.pendingId) {

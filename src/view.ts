@@ -1,3 +1,4 @@
+import {applyRows} from "./scene-delta";
 import { mountLayout } from "./layout-panel";
 import { syncNodeTransform } from "./world-transform";
 import {mountWorldUI,syncWorldUI} from "./world-panel";
@@ -312,8 +313,8 @@ function refresh() {
   $("exportGame").disabled = playing;
   $("native").textContent =
     "C++ / WASM    ·    " + t("Entities: {count}", { count: state.count });
-  $("undo").disabled = playing || !state.undo;
-  $("redo").disabled = playing || !state.redo;
+  $("undo").disabled = playing || !(state.undo || state.projectReview?.canUndo);
+  $("redo").disabled = playing || !(state.redo || state.projectReview?.canRedo);
   $("remove").disabled = playing || !selected;
 
   if (metadataDirty || selectionDirty || lastMode !== playing) {
@@ -586,6 +587,12 @@ async function loop() {
     const reply = await call("viewState", token);
     if (reply.error) throw Error(reply.error);
     if (reply.snapshot) {
+      if(reply.snapshot.delta){
+        if(!state || state.revision!==reply.snapshot.baseRevision){token=undefined;wake();return;}
+        try {reply.snapshot.objects=applyRows(state.objects,reply.snapshot.delta);}
+        catch {token=undefined;wake();return;}
+        delete reply.snapshot.delta;
+      }
       metadataDirty ||= (state?.game?.rpg?.revision||0)!==(reply.snapshot.game?.rpg?.revision||0);
       state = reply.snapshot;
       token = reply.token;
@@ -645,7 +652,12 @@ for (const mode of modes)
     gizmo.setMode(mode);
     modes.forEach((x) => $(x).classList.toggle("active", x === mode));
   };
-for (const op of ["undo", "redo"]) $(op).onclick = () => edit(op);
+for (const op of ["undo", "redo"]) $(op).onclick = () => {
+  const project=state?.projectReview;
+  if(op==="undo" && project?.canUndo)return edit("projectRollback",{revision:state.revision});
+  if(op==="redo" && project?.canRedo)return edit("projectRedo",{revision:state.revision});
+  return edit(op);
+};
 $("remove").onclick = async () => {
   const target=captureSelection();
   if(!await confirmedTarget(target))return;

@@ -11,6 +11,7 @@ registerRussian({
   "Objects already arranged.": "Объекты уже расставлены.",
   "Up to 25 objects.": "Не больше 25 объектов.",
   "Local axis": "Локальная ось",
+  "Copy trees": "Копировать деревья",
   "Shift": "Сдвиг",
   "Set spacing": "Задать шаг",
   "Signed distance": "Расстояние со знаком",
@@ -30,10 +31,10 @@ export function mountLayout(apply) {
     <div><input id="layoutAmount" type="number" value="1" step="any">
       <button id="shiftOrigins"></button><button id="stepOrigins"></button></div>
     <div><input id="layoutName" maxlength="64"><button id="groupOrigins"></button></div>
-    <button id="clearPicks"></button><output aria-live="polite"></output>`;
+    <button id="clearPicks"></button><button id="copyTrees"></button><output aria-live="polite"></output>`;
   document.getElementById("tree")!.before(panel);
   const axis = panel.querySelector("select")!;
-  const [align, space, shift, step, group, clear] = panel.querySelectorAll("button");
+  const [align, space, shift, step, group, clear, copy] = panel.querySelectorAll("button");
   const amount = panel.querySelector<HTMLInputElement>("#layoutAmount")!;
   const name = panel.querySelector<HTMLInputElement>("#layoutName")!;
   const ids = new Set<number>();
@@ -51,6 +52,8 @@ export function mountLayout(apply) {
     amount.setAttribute("aria-label", t("Signed distance"));
     name.placeholder = t("Group name");
     name.setAttribute("aria-label", name.placeholder);
+    copy.textContent=t("Copy trees");
+    copy.disabled=busy || !ids.size;
     clear.textContent = t("Clear picks") + " · " + ids.size;
     clear.hidden = !ids.size;
     align.disabled = shift.disabled = step.disabled = busy || ids.size < 2;
@@ -88,6 +91,21 @@ export function mountLayout(apply) {
     } catch (e) { error = e.message; }
     finally { busy = false; render(); }
   }
+  copy.onclick=async()=>{
+    if(!ids.size || busy)return;
+    const offset=[0,0,0];
+    offset[axis.selectedIndex]=amount.valueAsNumber;
+    busy=true;error="";render();
+    try{
+      if(!Number.isFinite(amount.valueAsNumber) || Math.abs(amount.valueAsNumber)>1e6)
+        throw Error("Enter a nonzero distance up to 1,000,000.");
+      const r=await (window as any).call("projectLocal",{revision,action:{
+        op:"copyObjects",level:snapshot.campaign.current,ids:[...ids],offset,
+      }});
+      if(r?.status!=="committed")error=r?.error||r?.status;
+    }catch(e){error=e.message;}
+    finally{busy=false;render();}
+  };
   align.onclick = () => arrange("align");
   shift.onclick = () => arrange("shift");
   step.onclick = () => arrange("step");

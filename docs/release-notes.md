@@ -1,12 +1,10 @@
-# Tersivo 0.0.17 — Reliability fixes
+# Tersivo 0.0.18 — Linked prefabs and tree copies
 
-- **Script startup.** Cold initialization of the built-in QuickJS library no longer uses the user script timer. Authored code keeps its original limits.
-- **Play and export.** A collected item can no longer keep running a hidden child's script. Playtest checks no longer accept that child as a visible target. Editing a title or menu while exporting cannot mix it into the earlier scene snapshot.
-- **Agent context.** Object numbers copied from the Russian inspector resolve consistently with history. Explicit references keep their order. Repair context prioritizes the failed checkpoint or final goal, including named objects.
-- **Provider replies.** Valid-looking JSON paired with refusals, pending messages or requests to run tools is rejected in the tested Chat, Responses and Anthropic paths.
+- **Project levels** now offers Save linked, Place linked and Publish from selection. Publish from a linked root to propagate fields across levels while retaining root placement and local overrides. Existing independent placements stay independent. Save a new prefab for a different hierarchy.
+- **Arrange siblings** can copy multiple trees with a signed local offset. It preserves components, remaps parents and direct numeric game API targets inside the selection, and keeps external IDs unchanged. Computed references are outside this remapping.
+- **Project agent and MCP** use the same reviewable transactions. Undo and Redo cover the latest project transaction for ten minutes until the next edit. Offline exports use resolved level data.
+- **Scene sync** supports optional incremental MCP pages. The editor can reuse unchanged rows. Agent repairs can send a staged change summary with relevant current rows. Missing baselines fall back to bounded context.
 
-The project format is unchanged. A game that relied on a hidden object's child continuing to run should move that behavior to a separate visible controller.
+[Protocol and limits](https://github.com/rem1xzov/Tersivo/blob/v0.0.18/HARNESS.md) · [Русский старт](https://github.com/rem1xzov/Tersivo/blob/v0.0.18/docs/start-ru.md) · [Previous release](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.17)
 
-[Audit and reproducible checks](audit-0.0.17.md) · [Русский старт](start-ru.md) · [Previous version](release-0.0.16.md)
-
-Desktop packages are unsigned. The Android APK is a sample game.
+Windows x64 and Linux x86-64 are desktop builds. The Android debug APK is the RailRunner sample game. Check downloads against SHA256SUMS.

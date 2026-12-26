@@ -1,3 +1,4 @@
+import {repairContext} from "./scene-delta";
 import { repairTargets, focusedReport } from "./repair-evidence";
 import { proposalIssues } from "./proposal-diagnostic";
 import {checkSemanticProxies} from "./semantic-catalog";
@@ -423,10 +424,10 @@ export function createAutonomousAgent(io) {
                       })),
                   }
                 : {}),
-              scene: io.context(currentRows, r.cfg.prompt, {
+              scene: repairContext(io.context(currentRows, r.cfg.prompt, {
                 compact: true,
                 ids,
-              }),
+              }),r.base.rows,currentRows,ids,r.base.revision),
               scope: approved,
               test: failed.test,
               ...(multi

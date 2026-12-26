@@ -91,7 +91,7 @@ export function campaignController(io: any) {
       b.op === "addLevel",
     );
   }
-  async function plan(raw: any,session?:any) {
+  async function plan(raw: any, session?: any) {
     if (planning || tx.info().pendingId)
       throw Error("Review or finish the current project plan first.");
     const cfg = checkedConfig(raw),
@@ -125,5 +125,20 @@ export function campaignController(io: any) {
       planning = false;
     }
   }
-  return { ...tx, op, legacy, plan, state };
+  function local(a: any, selectedId: number | null) {
+    const { p, revision } = io.get();
+    if (a?.revision !== revision || a.action?.level !== p.doc.current)
+      throw Error("Project revision changed.");
+    if (
+      !["copyObjects", "updatePrefab", "savePrefab", "placePrefab"].includes(
+        a.action.op,
+      )
+    )
+      throw Error("Invalid local project action");
+    if (a.action.entityId != null && a.action.entityId !== selectedId)
+      throw Error("Selection or scene changed. Select the object again.");
+    const staged = tx.propose({ revision, actions: [a.action] }, "Editor");
+    return tx.decision(staged.id, true);
+  }
+  return { ...tx, op, legacy, plan, state, local };
 }

@@ -79,3 +79,25 @@ A collected parent hides its children even if the child ID is still present.
 Repair context prioritizes the failed step before the final assertion and unrelated
 successful targets. Use explicit IDs to disambiguate names. See the
 [fixture comparison and limitations](docs/audit-0.0.17.md).
+
+### Linked prefab transactions and scene sync (0.0.18)
+
+Use the built-in Project agent or submit a revision-fenced `project_propose` with actions like these. Replace the level and entity IDs using `project_graph` and `scene_query`. Approval stays in the desktop editor.
+
+```json
+[
+  {"op":"savePrefab","level":"level-1","entityId":7,"name":"Lamp","as":"$lamp","linked":true},
+  {"op":"placePrefab","level":"level-1","prefab":"$lamp","at":[5,0,0],"linked":true},
+  {"op":"copyObjects","level":"level-1","ids":[7,8],"offset":[2,0,0]},
+  {"op":"editObject","level":"level-1","edit":{"op":"set","id":7,"name":"Street lamp"}},
+  {"op":"updatePrefab","level":"level-1","prefab":"$lamp","entityId":7}
+]
+```
+
+Any linked root can publish. Other edits are local until publication. Each target inherits fields still equal to the previous prefab, including individual transform axes. Changed fields stay local. Position and parent of the root always stay local. Script text and variable-length arrays merge as whole values. Adding children to the source requires a new prefab. Removing or reparenting bound children can detach the instance on save. Projects use optional version 3 binding metadata. Ordinary save/place still creates independent snapshots. Avoid resaving linked projects with older editors that discard metadata.
+
+Copy selects up to 64 distinct IDs (25 in Arrange), includes descendants once, and allows up to 128 rows without a Player. A complete linked instance retains its binding. Only top-level picks move, in their respective parent spaces. The review contains an old-to-new ID map. Direct numeric first arguments to game.object, distance, send, remove, setPosition, setRotation and setScale are remapped within the copied set. Other IDs keep their numeric value in the destination level, even if missing there. Computed IDs, aliases, ordinary constants, strings, resource and flag keys remain unchanged. Check cross-level references before publishing. Project transactions support up to 3,000 objects and 24 actions. Undo and Redo retain one project transaction until another edit or ten minutes of inactivity.
+
+Start a bounded scene_query with `sync:true`. Repeat the same filters with `sync:{"cursor":"<last cursor>","revision":42}` using the last page revision. Keep the new cursor and replace the metadata on every reply. If objects is present, replace the page. Otherwise check baseRevision, delete delta.removed IDs, replace or insert whole delta.upsert rows and follow delta.order if present. Restart with sync:true if local state is lost. Top-level revision is still a strict guard. Cursors are process-local, single-use and limited to 32 baselines. Missing, mismatched and uneconomical deltas return full bounded pages. No script text is added to these projections.
+
+Local fixtures measure UTF-8 JSON bytes. With one move on a 32-row spatial page, full sync took 8,579 bytes and the delta took 599 (tests/scene-contract.test.cjs). The 100-row repair fixture used 1,249 bytes for the bounded context and 874 for the change summary with current target evidence (tests/instances-test.cjs). Repair is stateless and falls back to the bounded context on a revision mismatch or when compaction does not help. These comparisons exclude transport, model instructions and other request fields. They measure neither tokens nor model quality.

@@ -19,6 +19,16 @@ registerRussian({
   "On victory": "При победе",
   "End game": "Завершить игру",
   "Starting level: {name}": "Начальный уровень: {name}",
+  "Save linked": "Связать и сохранить",
+  "Place linked": "Вставить со связью",
+  "Publish from selection": "Обновить из выбранного",
+  "Linked roots here: {ids}": "Связанные корни здесь: {ids}",
+  "Publish source fields to all linked instances. Local changes are kept.": "Обновить все связанные экземпляры с сохранением локальных правок.",
+  "Select a linked root of this prefab.": "Выберите связанный корень этого префаба.",
+  "Prefab structure changed. Save a new prefab.": "Структура изменилась. Сохраните новый префаб.",
+  "Cannot duplicate the player.": "Нельзя скопировать игрока.",
+  "A copy can contain at most 128 objects.": "Можно скопировать до 128 объектов за раз.",
+  "Project revision changed.": "Проект изменился. Повторите действие.",
   "Saved prefabs": "Префабы проекта",
   "Save selection": "Сохранить объект",
   "Place prefab": "Вставить префаб",
@@ -96,6 +106,9 @@ function mount() {
  <div><button id="pj-add">Add 3D</button><button id="pj-2d">Add 2D</button><button id="pj-rename">Rename level</button></div>
  <button id="pj-start">Set starting level</button><label>On victory<select id="pj-next"></select></label>
  <label>Saved prefabs<select id="pj-prefab"></select></label><div><button id="pj-save-prefab">Save selection</button><button id="pj-place">Place prefab</button></div>
+ <div><button id="pj-link-save">Save linked</button><button id="pj-link-place">Place linked</button></div>
+ <small id="pj-links"></small>
+ <button id="pj-publish" title="Publish source fields to all linked instances. Local changes are kept.">Publish from selection</button>
  <label>Level music<select id="pj-music"></select></label><div><button id="pj-audio">Choose WAV</button><button id="pj-listen">Preview sound</button></div>
  <fieldset><legend>Game menu</legend><input id="pj-title" maxlength="64" placeholder="Game title"><label class="inline"><input id="pj-menu" type="checkbox">Enable start menu</label><button id="pj-menu-save">Apply menu</button></fieldset>
  <output role="status" aria-live="polite"></output></div>`;
@@ -140,6 +153,18 @@ function mount() {
   );
   bind("pj-save-prefab", () => named("prefabSave", { entityId: selected }));
   bind("pj-place", () => edit("prefabPlace", { id: val("pj-prefab") }));
+  const transact = async (action:any) => {
+    const r=await window.call("projectLocal",{revision:active.revision,action:{level:active.campaign.current,...action}});
+    message(r?.status==="committed" ? t("Saved") : diagnostic(r?.error ?? r?.status));
+  };
+  bind("pj-link-save",()=>{
+    const name=val("pj-name").trim();
+    if(!name)return message(t("Name the level or prefab first."));
+    return transact({op:"savePrefab",name,entityId:selected,linked:true,as:"$source"});
+  });
+  bind("pj-link-place",()=>transact({op:"placePrefab",prefab:val("pj-prefab"),linked:true}));
+  bind("pj-publish",()=>transact({op:"updatePrefab",prefab:val("pj-prefab"),entityId:selected}));
+  bind("pj-prefab",()=>syncLinks(),"change");
   bind("pj-menu-save", () =>
     edit("menu", {
       enabled: panel.querySelector<HTMLInputElement>("#pj-menu")!.checked,
@@ -170,6 +195,14 @@ function options(id: string, items: any[], value: string, empty?: string) {
   );
   sel.value = value;
   if (sel.selectedIndex < 0 && sel.options.length) sel.selectedIndex = 0;
+}
+function syncLinks(){
+  const prefab=active.campaign.prefabs.find(p=>p.id===panel.querySelector<HTMLSelectElement>("#pj-prefab")!.value);
+  const roots=prefab?.roots ?? [];
+  panel.querySelector("#pj-links")!.textContent=prefab ? t("Linked roots here: {ids}",{ids:roots.map(id=>"#"+id).join(", ")||"—"}) : "";
+  panel.querySelector<HTMLButtonElement>("#pj-link-save")!.disabled=active.playing || !selected;
+  panel.querySelector<HTMLButtonElement>("#pj-link-place")!.disabled=active.playing || !prefab;
+  panel.querySelector<HTMLButtonElement>("#pj-publish")!.disabled=active.playing || !roots.includes(selected);
 }
 export function syncProjectPanel(state: any, entity: number) {
   if (!state.campaign || !document.getElementById("tree")) return;
@@ -218,6 +251,7 @@ export function syncProjectPanel(state: any, entity: number) {
     state.playing || !entity;
   panel.querySelector<HTMLButtonElement>("#pj-listen")!.disabled =
     state.playing || !l.music;
+  syncLinks();
   if (id !== lastLevel) {
     lastLevel = id;
     message("");

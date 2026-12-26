@@ -32,7 +32,7 @@ async function exercise(Project, core, tmp) {
     stdin: {
       resolveDir: src,
       contents:
-        'export {worldTransforms} from "./world-transform";export {agent} from "./agent";export {projectPlanSchema} from "./campaign-schema";export {batch,previewPlaytest,queryScene} from "./harness";export {initialize} from "./simulation";export {saveProjectDocument} from "./project-io";',
+        'export {applyRows} from "./scene-delta";export {campaignController} from "./campaign-api";export {worldTransforms} from "./world-transform";export {agent} from "./agent";export {projectPlanSchema} from "./campaign-schema";export {batch,previewPlaytest,queryScene} from "./harness";export {initialize} from "./simulation";export {saveProjectDocument} from "./project-io";',
     },
     outfile: api,
   });
@@ -41,7 +41,7 @@ async function exercise(Project, core, tmp) {
     projectPlanSchema,
     batch,
     previewPlaytest,
-    queryScene,
+    queryScene,applyRows,campaignController,
     initialize,
     saveProjectDocument,
   } = require(api);
@@ -49,6 +49,7 @@ async function exercise(Project, core, tmp) {
   let revision = 0;
   const project = new Project(core);
   const scene = project.scene;
+  const ctrl=campaignController({get:()=>({p:project,revision})});
   const calls = [];
   let reply;
   const server = http.createServer((req, res) => {
@@ -87,6 +88,7 @@ async function exercise(Project, core, tmp) {
             undo: !!scene.past.length,
             redo: !!scene.future.length,
           };
+        else if(op==="project_propose")answer=ctrl.op(op,a);
         else if (op === "scene_query")
           answer = queryScene(scene.rows(), revision, a);
         else if (op === "playtest")
@@ -292,6 +294,30 @@ async function exercise(Project, core, tmp) {
     assert.equal(report.passed,false);
     assert.deepEqual(scene.rows(),beforePlay);
     console.log("PASS MCP preview rejects objectAt under collected parent");
+    const target=direct({op:"create",kind:"Cube",name:"Delta target"});
+    for(let i=0;i<31;i++)direct({op:"create",kind:"Cube",name:"Delta "+i});
+    async function read(sync){
+      const result=await bridge({op:"scene_query",sync,limit:32,detail:"spatial",name:"Delta"});
+      assert(!result.isError,result.content[0].text);
+      return JSON.parse(result.content[0].text);
+    }
+    const first=await read(true);
+    assert.equal(first.objects.length,32);
+    assert(!(await bridge({op:"set",id:target,p:[5,4,3]})).isError);
+    const patch=await read({cursor:first.cursor,revision:first.revision});
+    const full=await read(true);
+    assert.deepEqual(applyRows(first.objects,patch.delta),full.objects);
+    assert.deepEqual((await read({cursor:patch.cursor,revision:revision-1})).objects,full.objects);
+    assert.deepEqual((await read({cursor:first.cursor,revision:first.revision})).objects,full.objects);
+    console.log("PASS stdio MCP sync + fallback, JSON bytes",...[full,patch].map(x=>Buffer.byteLength(JSON.stringify(x))));
+    const pending=await bridge({op:"project_propose",revision,actions:[
+      {op:"savePrefab",level:project.doc.current,name:"Test",entityId:target,linked:true,as:"$src"},
+      {op:"copyObjects",level:project.doc.current,ids:[target],offset:[1,0,0]},
+      {op:"updatePrefab",level:project.doc.current,prefab:"$src",entityId:target}]});
+    assert(!pending.isError,pending.content[0].text);
+    assert.equal(ctrl.review().changes[2].propagated.length,0);
+    ctrl.decision(ctrl.review().id,false);
+    assert.equal(project.doc.prefabs.length,0);
     const row = scene.rows()[0],
       invalid = project.serialize();
     invalid.levels[0].objects = [{ ...row, s: [1, 1, 1_000_001] }];
