@@ -1,11 +1,10 @@
-# Tersivo 0.0.20 — Object tags and group messages
+# Tersivo 0.0.21 — Resource checks and project isolation
 
-Add tags to objects in the inspector. Reuse common tags from the level without changing the parent hierarchy, gameplay roles or asset metadata.
+- Open **Project levels → Asset usage** to inspect level and prefab references. The report clears after edits.
+- Library validation and export now identify the affected level or prefab, object number when present, field, UUID and expected resource type. Export checks every level before starting trial playback.
+- Opening a different copy of a project refreshes GPU nodes and cached resources even when UUIDs match. Level changes within one open document can still reuse assets.
+- MCP project_graph supports paged dependency queries and an optional revision guard. The project planner gets a bounded sample without media payloads.
 
-- Find visible members with game.tagged("gate"). Deliver a message on the next simulation step with game.sendTag("gate","open"). Only matching active scripts receive it.
-- Filter scene_query by tag and verify visible membership with playtest expect.tagCount. Scene edits, agent review, Play and offline builds use the same authored tags.
-- Existing projects need no migration. Copies retain their tags and participate in the same groups.
+[Audit and limits](https://github.com/rem1xzov/Tersivo/blob/v0.0.21/docs/audit-0.0.21.md) · [Русский старт](https://github.com/rem1xzov/Tersivo/blob/v0.0.21/docs/start-ru.md)
 
-[Protocol](https://github.com/rem1xzov/Tersivo/blob/v0.0.20/HARNESS.md) · [Русский старт](https://github.com/rem1xzov/Tersivo/blob/v0.0.20/docs/start-ru.md)
-
-Windows and Linux are desktop builds. The Android APK is a sample game. Verify downloads against SHA256SUMS.
+Use SHA256SUMS to check desktop downloads. The Android debug APK is a sample game.

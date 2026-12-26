@@ -1,3 +1,4 @@
+import {dependencies} from "./dependencies";
 import {binding, copyObjects, insertTrees, intact, publish} from "./instances";
 import { entityId, sceneVec3 } from "./scene-contract";
 import { migrateLegacySpin } from "./spin";
@@ -107,11 +108,11 @@ export class Project {
         !ids.has(d.current) ||
         d.levels.some(
           (l) =>
-            (l.next && !ids.has(l.next)) ||
-            (l.music && assets[l.music]?.type !== "Audio"),
+            l.next && !ids.has(l.next),
         )
       )
         throw Error("Invalid project link");
+      dependencies({...d,assets});
       if (d.gameplayVersion === undefined) {
         for (const l of d.levels) l.objects = migrateLegacySpin(l.objects);
         for (const p of d.prefabs) p.objects = migrateLegacySpin(p.objects);

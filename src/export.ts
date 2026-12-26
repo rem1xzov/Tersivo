@@ -1,3 +1,4 @@
+import {dependencies} from "./dependencies";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Game } from "./simulation";
@@ -20,7 +21,7 @@ export async function exportGame(parent, target, scene, doc?) {
     ],
     assets: scene.assets,
   };
-  const used = new Set();
+  const {used}=dependencies(shape,false);
   const levels = shape.levels.map(
     ({ id, name, next, music, objects: rows }) => {
       const code = compile(rows),
@@ -31,11 +32,6 @@ export async function exportGame(parent, target, scene, doc?) {
       } finally {
         trial.close();
       }
-      for (const o of rows) {
-        used.add(o.texture);
-        used.add(o.asset);
-      }
-      used.add(music);
       return { id, name, next, music, rows, code };
     },
   );

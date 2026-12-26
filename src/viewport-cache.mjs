@@ -1,8 +1,8 @@
 // Inputs are already validated by Scene. Store only fields that require a
 // different GPU node. Selecting, renaming or moving an entity reuses its mesh.
-function visualKey(o) {
+function visualKey(o,scope) {
   return JSON.stringify([
-    o.kind,
+    scope,o.kind,
     o.asset,
     o.mesh,
     o.texture,
@@ -20,11 +20,11 @@ function visualKey(o) {
     !!o.character3d,
   ]);
 }
-export function reconcileSceneNodes(rows, nodes, root, create, dispose) {
+export function reconcileSceneNodes(rows, nodes, root, create, dispose,scope=0) {
   const keep = new Set();
   for (const o of rows) {
     keep.add(o.id);
-    const key = visualKey(o);
+    const key = visualKey(o,scope);
     const prev = nodes.get(o.id);
     if (prev?.userData.visualKey === key) continue;
     if (prev) dispose(prev);

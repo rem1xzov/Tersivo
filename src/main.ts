@@ -24,6 +24,7 @@ import {verificationPrompt} from "./mcp-verification-prompt";
 import { sessionFile, ensureBridge, installPluginBridge } from "./platform";
 import { queryScene, batch, playtest, previewPlaytest, editContext } from "./harness";
 import { loadAsset, library } from "./assets";
+let documentGeneration=0;
 function catalog() {
   return projectAssetDescriptors(scene.assets);
 }
@@ -217,7 +218,7 @@ function run(op, a) {
         undo: !!scene.past.length,
         redo: !!scene.future.length,
         project: path.basename(file) || "Untitled",
-        campaign: studio.info(),
+        documentGeneration, campaign: studio.info(),
         projectReview: campaigns.info(),
         dirty,
         playing: !!scene.backup,
@@ -653,7 +654,7 @@ async function editorCall(event, op, a) {
     )
       return;
     if (op === "new") {
-      const next=new Project(core,undefined,platformerTemplate); leaveChat();studio.close(); studio=next;scene=studio.active;
+      const next=new Project(core,undefined,platformerTemplate); leaveChat();studio.close(); documentGeneration++;studio=next;scene=studio.active;
       revision++;
       file = "";chatFile="";
       dirty = false;
@@ -667,7 +668,7 @@ async function editorCall(event, op, a) {
         throw Error("Project exceeds 160 MB");
       const project = JSON.parse(fs.readFileSync(f, "utf8"));
       const next=new Project(core,project,platformerTemplate);
-      leaveChat();studio.close();studio=next;scene=studio.active;
+      leaveChat();studio.close();documentGeneration++;studio=next;scene=studio.active;
       revision++;
       file = f;chatFile=project.version===3&&project.id===studio.doc.id?f:"";
     } else {

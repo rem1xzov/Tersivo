@@ -115,3 +115,9 @@ Use `scene_query {"tag":"gate"}` to read authored rows and `playtest {"steps":[{
 In a script, `game.tagged("gate")` returns immutable visible IDs in scene order from the frame snapshot. `game.sendTag("gate","open",true)` queues a next-tick message for matching active scripts in the current level, including the sender if tagged. Read game.messages and check message.key in the receiver. Empty groups do nothing. The existing eight-command per script and 64-delivery per frame limits apply, counting every recipient. Use an input edge or state guard for one-shot events. Membership is authored, not mutable by scripts.
 
 Design references include [Godot groups](https://docs.godotengine.org/en/stable/tutorials/scripting/groups.html), [Unity active tag lookup](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/GameObject.FindGameObjectsWithTag.html) and [Estella's shared editor/MCP approach](https://github.com/esengine/estella/blob/master/README.md). Tersivo uses its existing bounded mailbox and structured playback assertions.
+
+### Static resource references (0.0.21)
+
+Call `project_graph` with `{"dependencies":{"limit":8}}`. Each entry in dependencies.references has a level or prefab ID, object number when applicable, field, resource UUID (id) and expected type. Filter by resource with dependencies.id. For another page, pass dependencies.offset from nextOffset, retain the filter and pass the returned revision at top level. Restart on mismatch. Limits are 1–32, default 16. Library and exported counts are project-wide distinct UUIDs. Total counts matching reference sites, including prefab definitions.
+
+The project planner gets the first eight sites. Missing entries in this sample do not establish that a resource is unused. Only authored music, texture and imported model fields are covered. See [audit](docs/audit-0.0.21.md).

@@ -1,3 +1,4 @@
+import {dependencyPage} from "./dependencies";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
@@ -21,8 +22,9 @@ const needsEdit = (p: Project) => {
 const objective = (o: any) =>
   !!((o.role && o.role !== "None") || o.trigger || o.door);
 export function campaignGraph(p: Project, revision: number, input: any = {}) {
-  const q = z.object(graphShape).strict().parse(input),
-    doc = p.serialize(),
+  const q = z.object(graphShape).strict().parse(input);
+  if(q.revision!==undefined)matchRev(q.revision,revision);
+  const doc = p.serialize(),
     map = new Map(doc.levels.map((l) => [l.id, l])),
     path: string[] = [],
     seen = new Set<string>();
@@ -96,6 +98,7 @@ export function campaignGraph(p: Project, revision: number, input: any = {}) {
     cycle: it || null,
     levels,
     prefabs: p.info().prefabs.map(({roots,...p})=>roots ? {...p,roots:roots.slice(0,32),omittedRoots:Math.max(0,roots.length-32)} : p),
+    ...(q.dependencies?{dependencies:dependencyPage(doc,q.dependencies)}:{}),
     ...(page ? { page } : {}),
   };
 }

@@ -88,7 +88,7 @@ async function exercise(Project, core, tmp) {
             undo: !!scene.past.length,
             redo: !!scene.future.length,
           };
-        else if(op==="project_propose")answer=ctrl.op(op,a);
+        else if(op==="project_propose"||op==="project_graph")answer=ctrl.op(op,a);
         else if (op === "scene_query")
           answer = queryScene(scene.rows(), revision, a);
         else if (op === "playtest")
@@ -353,6 +353,11 @@ async function exercise(Project, core, tmp) {
       }
       console.log("PASS stdio exact tags, rollback and visible counts");
     }
+    const usage=await bridge({op:"project_graph",revision,dependencies:{limit:1}});
+    assert(!usage.isError,usage.content[0].text);
+    assert(JSON.parse(usage.content[0].text).dependencies.references.length<=1);
+    assert((await bridge({op:"project_graph",revision:revision-1,dependencies:{}})).isError);
+    console.log("PASS dependency page and stale guard via MCP stdio");
     const pending=await bridge({op:"project_propose",revision,actions:[
       {op:"savePrefab",level:project.doc.current,name:"Test",entityId:target,linked:true,as:"$src"},
       {op:"copyObjects",level:project.doc.current,ids:[target],offset:[1,0,0]},

@@ -337,6 +337,7 @@ export const russian: Record<string, string> = {
   "A gameplay trigger needs a non-player root mesh":
     "Триггеру нужен корневой объект с геометрией, не игрок",
   "Missing model asset": "Модель не найдена",
+  "Missing audio":"Аудио не найдено",
   "Missing texture": "Текстура не найдена",
   "Physics requires a root mesh":
     "Физика доступна только корневым объектам с геометрией",

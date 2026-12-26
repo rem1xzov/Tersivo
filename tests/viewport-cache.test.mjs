@@ -49,3 +49,9 @@ test("viewport retains unaffected nodes across selection, edit, undo and reparen
   sync([a, b, c]);
   assert.equal(cube.parent, nodes.get(1));
 });
+test("reopening a document with reused UUIDs replaces old visual nodes",()=>{
+ const root=make(),nodes=new Map(),disposed=[];
+ const load=scope=>reconcileSceneNodes([{id:1,kind:"Cube",texture:"same"}],nodes,root,make,n=>disposed.push(n),scope);
+ load(1);const first=nodes.get(1);load(1);assert.equal(nodes.get(1),first);
+ load(2);assert.notEqual(nodes.get(1),first);assert.deepEqual(disposed,[first]);
+});

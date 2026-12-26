@@ -262,6 +262,7 @@ onLanguageChange(() => {
   metadataDirty = selectionDirty = true;
   if (state) refresh();
 });
+let loadedGeneration;
 function refresh() {
   const { objects, playing } = state;
   chatProjectChanged(JSON.stringify([state.campaign?.id,state.project]));
@@ -273,7 +274,11 @@ function refresh() {
     cameraSignature = sig;
     if (current2d) fit2d(current2d);
   }
-  const nextLocation = JSON.stringify([state.campaign?.id,state.campaign?.current]);
+  if(loadedGeneration!==state.documentGeneration){
+    loadedGeneration=state.documentGeneration;
+    pruneResources([]);librarySig="";metadataDirty=true;
+  }
+  const nextLocation = JSON.stringify([state.documentGeneration,state.campaign?.id,state.campaign?.current]);
   const changedLocation=!!locationKey&&locationKey!==nextLocation;
   if(changedLocation || selected!=null&&!objects.some(o=>o.id===selected)){
     selected=null;selectionDirty=true;oldSelected=undefined;treeSig="";
@@ -334,7 +339,7 @@ function refresh() {
           requestDraw();
           if(state && selected===row.id){const selectedRow=state.objects.find(r=>r.id===selected);studioInspector(selectedRow,nodes.get(selected),state.playing);syncCharacterInspector(selectedRow,state.playing,nodes.get(selected)?.userData.clipNames);}
         }),
-        disposeNode,
+        disposeNode,state.documentGeneration,
       );
       pruneResources(state.assets);
     }

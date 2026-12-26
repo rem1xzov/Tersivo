@@ -151,6 +151,7 @@ async function painted(page, locator) {
       project=next;s=next.scene;return ++rev;
     }});
     await ed.exposeFunction("call", async (op, a) => {
+      if(op==="project_graph")return ctrl.op(op,a);
       if(op==="projectLocal")return ctrl.local(a,focus.identity().selectedId);
       if(op==="projectRollback"||op==="projectRedo")return ctrl.revert(op==="projectRedo");
       if (op === "viewState") {
@@ -338,9 +339,12 @@ async function painted(page, locator) {
     await ed.locator("#arrange summary").click();
     await ed.locator("#tree button").filter({hasText:"Маяки"}).first().click();
     await ed.locator("#project-levels summary").click();
+    await ed.click("#pj-usage");
+    await ed.waitForFunction(()=>document.querySelector("#pj-report").textContent.includes("Библиотека"));
     await ed.locator("#pj-name").fill("Группа");
     await ed.locator("#pj-link-save").click();
     await ed.locator("#pj-prefab option").filter({hasText:"Группа"}).waitFor({state:"attached"});
+    assert.equal(await ed.locator("#pj-report").textContent(),"");
     await ed.selectOption("#pj-prefab",{label:"Группа"});
     await ed.click("#pj-link-place");
     await ed.waitForFunction(()=>document.querySelector("#pj-links").textContent.includes(","));

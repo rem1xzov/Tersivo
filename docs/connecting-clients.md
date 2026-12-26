@@ -1,6 +1,6 @@
 # Connecting a local MCP client
 
-For installable Codex and Claude Code plugins and the closed-editor workflow, see the [0.0.20 plugin guide](../plugins/tersivo/README.md). Live 0.0.20 tools include selection-aware spatial scene queries, campaign playtests and project proposals with human review. Keep normal client workspace permissions for file-first creation. The following manual MCP setup remains available as an alternative; do not install duplicate servers.
+For installable Codex and Claude Code plugins and the closed-editor workflow, see the [0.0.21 plugin guide](../plugins/tersivo/README.md). Live 0.0.21 tools include selection-aware spatial scene queries, campaign playtests and project proposals with human review. Keep normal client workspace permissions for file-first creation. The following manual MCP setup remains available as an alternative; do not install duplicate servers.
 
 
 1. Open a project in Tersivo, install Node 24, and open **Connect MCP**. A bridge check starts a separate stdio process, discovers the scene and project tools, and reads one object from the live scene. It makes no edits, does not contact a model, and does **not** prove that an external client is connected.

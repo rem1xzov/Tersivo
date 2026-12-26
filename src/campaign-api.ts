@@ -97,7 +97,7 @@ export function campaignController(io: any) {
     const cfg = checkedConfig(raw),
       { p, revision } = io.get();
     if (p.active.backup) throw Error("Stop playback first");
-    const graph = campaignGraph(p, revision);
+    const graph = campaignGraph(p, revision,{dependencies:{limit:8}});
     const active = p.scene
       .rows()
       .slice(0, 24)

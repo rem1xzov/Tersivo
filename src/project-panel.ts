@@ -9,6 +9,9 @@ import {
   onLanguageChange,
 } from "./i18n";
 registerRussian({
+  "Asset usage":"Использование ресурсов",
+  "More references":"Следующие ссылки",
+  "Library / export / references":"Библиотека / экспорт / ссылки",
   "Project levels": "Уровни проекта",
   "Active level": "Текущий уровень",
   "New level or prefab name": "Название уровня или префаба",
@@ -110,6 +113,7 @@ function mount() {
  <small id="pj-links"></small>
  <button id="pj-publish" title="Publish source fields to all linked instances. Local changes are kept.">Publish from selection</button>
  <label>Level music<select id="pj-music"></select></label><div><button id="pj-audio">Choose WAV</button><button id="pj-listen">Preview sound</button></div>
+ <button id="pj-usage">Asset usage</button><small id="pj-report" style="white-space:pre-wrap;overflow-wrap:anywhere"></small><button id="pj-more" hidden>More references</button>
  <fieldset><legend>Game menu</legend><input id="pj-title" maxlength="64" placeholder="Game title"><label class="inline"><input id="pj-menu" type="checkbox">Enable start menu</label><button id="pj-menu-save">Apply menu</button></fieldset>
  <output role="status" aria-live="polite"></output></div>`;
   document.getElementById("tree")!.before(panel);
@@ -126,6 +130,21 @@ function mount() {
         .then(fn)
         .catch((e) => message(diagnostic(e)));
     });
+  const report=panel.querySelector<HTMLElement>("#pj-report")!,more=panel.querySelector<HTMLButtonElement>("#pj-more")!;
+  let offset=0,request=0;
+  async function usage(start:number){
+    const seq=++request,revision=active.revision;
+    const r=await window.call("project_graph",{revision,dependencies:{offset:start,limit:6}});
+    if(seq!==request||revision!==active.revision)return;
+    if(r.error)return message(diagnostic(r.error));
+    const d=r.dependencies;
+    report.textContent=t("Library / export / references")+" "+[d.library,d.exported,d.total].join(" / ")+"\n"+d.references.map(x=>{
+      const scope=(x.level?active.campaign.levels:active.campaign.prefabs).find(l=>l.id===(x.level??x.prefab));
+      return (scope?.name??x.level??x.prefab)+(x.object?" #"+x.object:"")+" · "+x.field+" → "+(active.assets.find(a=>a.id===x.id)?.name??x.id);
+    }).join("\n");
+    more.hidden=d.nextOffset===null;offset=d.nextOffset;
+  }
+  bind("pj-usage",()=>usage(0));bind("pj-more",()=>usage(offset));
   const named = (op: string, extra: any) => {
     const name = val("pj-name").trim();
     if (!name) return message(t("Name the level or prefab first."));
@@ -209,6 +228,11 @@ export function syncProjectPanel(state: any, entity: number) {
   if (!panel) mount();
   syncGameUI(panel,state);
   syncProjectReview(panel,state.projectReview,state.revision,state.playing);
+  if(active?.revision!==state.revision){
+    panel.querySelector("#pj-report")!.textContent="";
+    panel.querySelector<HTMLElement>("#pj-more")!.hidden=true;
+    if(active?.documentGeneration!==state.documentGeneration)halt();
+  }
   active = state;
   selected = entity;
   const c = state.campaign,

@@ -1,3 +1,4 @@
+import {requireAsset,rowReferences} from "./dependencies";
 import {checkRecipeBudget,validateRecipeSource} from "./mesh-recipe";
 import {validateTerrain} from "./world-terrain";
 import {validateCharacter3D} from "./character3d";
@@ -91,10 +92,7 @@ export class Scene {
         !["Cube", "Sphere", "Floor", "Model"].includes(o.kind))
     )
       throw Error("A gameplay trigger needs a non-player root mesh");
-    if (o.kind === "Model" && !o.mesh && this.assets[o.asset]?.type !== "Model")
-      throw Error("Missing model asset");
-    if (o.texture && this.assets[o.texture]?.type !== "Texture")
-      throw Error("Missing texture");
+    for(const ref of rowReferences(o))requireAsset(this.assets,{...ref,object:id});
     if (
       o.body &&
       o.body !== "Off" &&
