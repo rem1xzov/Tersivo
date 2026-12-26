@@ -3,7 +3,7 @@ import { z } from "zod";
 import { batchShape, editAction, playtestShape } from "./harness-schema";
 import { meaningfulGoal } from "./playtest-spec";
 import { checkSemanticProxies, describePlanGeometry, expandPlaces } from "./semantic-catalog";
-import { LIMITS } from "./autonomous-provider";
+import { LIMITS } from "./agent-limits";
 
 // Stages partition exact proposed edits (including deterministic macro expansion).
 // They do not grant an open-ended task/shell or authorize the model to invent new tests.
@@ -42,6 +42,7 @@ const plan = z.union([
     .object({ message, stages: z.array(stage).min(2).max(LIMITS.stages), test })
     .strict(),
 ]);
+export const planShapes = plan.options.map(schema => Object.keys(schema.shape).join(",")).join(" OR ");
 export const repair = z
   .object({
     message,

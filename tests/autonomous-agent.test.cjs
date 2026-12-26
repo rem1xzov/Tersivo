@@ -443,3 +443,53 @@ test("group review binds parent IDs to the captured allocator, including gaps", 
   assert.match((await at(x.h,"failed")).error,/scene changed/i);
   assert.equal(x.commits,0);
 });
+
+test("planner wire settings are scoped to supported Chat models and exhaustion is terminal",async t=>{
+  const packets=[];
+  let truncated=false;
+  t.mock.method(globalThis,"fetch",async (_,o)=>{
+    packets.push(JSON.parse(o.body));
+    return Response.json({choices:[{message:{content:truncated?"":JSON.stringify(first)},finish_reason:truncated?"length":"stop"}],usage:{prompt_tokens:100,completion_tokens:truncated?1800:100}});
+  });
+  const ds={...cfg,url:"https://api.deepseek.com/chat/completions",model:"deepseek-flash"};
+  const send=c=>requestPlan(checkedConfig(c),"plan",{},undefined,undefined,()=>undefined);
+  await send(ds);
+  assert.deepEqual(packets[0].thinking,{type:"disabled"});
+  assert.deepEqual(packets[0].response_format,{type:"json_object"});
+  await send({...ds,thinking:"enabled",jsonMode:false});
+  assert.equal(packets[1].thinking.type,"enabled");
+  for(const c of [cfg,{...cfg,model:ds.model},{...ds,model:"custom"}])await send(c);
+  for(const p of packets.slice(1))assert.equal(p.response_format,undefined);
+  for(const p of packets.slice(2))assert.equal(p.thinking,undefined);
+  truncated=true;
+  const x=mock(()=>send(ds));
+  x.h.start(ds);
+  const s=await at(x.h,"failed");
+  assert.match(s.error,/budget/);
+  assert.equal(x.calls.length,1);
+  assert.equal(x.commits,0);
+});
+test("missing Player for trigger movement pins tests and prompts Review even in Auto",async()=>{
+  const partial={...first,actions:[{op:"create",kind:"Cube",trigger:{when:"enter",radius:1,finish:"win"}}]};
+  const full={...partial,actions:[first.actions[0],...partial.actions]};
+  const x=mock((_,kind,input)=>input.rejectedPlan?full:partial);
+  x.h.start({...cfg,autoApply:true});
+  const s=await at(x.h,"review");
+  assert.equal(x.calls[1][2].rejectedPlan.code,"missing_player");
+  assert.deepEqual(s.proposal.test,check);
+  assert.equal(x.commits,0);
+  x.h.stop(s);
+  const y=mock((_,kind,input)=>input.rejectedPlan?{...full,test:{steps,expect:{result:"lose"}}}:partial);
+  y.h.start(cfg);
+  assert.match((await at(y.h,"failed")).error,/fixed/i);
+});
+test("wrapped proposals, boolean triggers, invalid result and absent keys get targeted corrections",async()=>{
+  for(const [bad,path] of [[{proposal:first},"proposal"],[{...first,actions:[{op:"create",kind:"Sphere",trigger:true}]},"actions.0.trigger"],[{...first,test:{steps,expect:{result:"playing"}}},"test.expect.result"],[{...first,test:{steps:[{frames:2}],expect:check.expect}},"test.steps.0.keys"]]){
+    const x=mock((_,kind,input)=>input.rejectedPlan?first:bad);
+    x.h.start(cfg);
+    const s=await at(x.h,"review");
+    const fields=x.calls[1][2].rejectedPlan.fields;
+    assert.ok(fields.some(f=>f.path===path),JSON.stringify(fields));
+    x.h.stop(s);
+  }
+});

@@ -9,6 +9,10 @@ type Issue = {
 };
 type FieldIssue = { path: string; code: string; detail: string };
 export function proposalIssues(issues: Issue[], input: unknown): FieldIssue[] {
+  if (input && typeof input === "object" && !Object.hasOwn(input,"actions") &&
+      !Object.hasOwn(input,"stages") && Object.values(input).some(v => v && typeof v === "object" &&
+        (Object.hasOwn(v,"actions") || Object.hasOwn(v,"stages"))))
+    return [{path:"proposal",code:"wrapper",detail:"Remove the wrapper. Put message and actions or stages directly at the root."}];
   let remaining = 160;
   function collect(
     items: Issue[],
@@ -44,7 +48,7 @@ export function proposalIssues(issues: Issue[], input: unknown): FieldIssue[] {
       // issue on a real field of the chosen operation.
       cost +=
         1 +
-        (missing ? 4 : 0) +
+        (missing ? (path.length === 1 && (key === "actions" || key === "stages") ? 80 : 4) : 0) +
         (["kind", "op", "shape", "type"].includes(String(key)) &&
         i.code === "invalid_value"
           ? 20

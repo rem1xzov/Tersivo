@@ -5,6 +5,7 @@ type Format = "Chat" | "Responses" | "Anthropic";
 type Message = { role: "user" | "assistant"; content: string };
 type Usage = { inputTokens: number; outputTokens: number };
 type Options = {
+  planner?: { thinking?: "enabled" | "disabled"; jsonMode?: boolean };
   system: string; user: string; history?: Message[]; signal?: AbortSignal;
   inputBytes: number; outputTokens: number; timeoutMs: number;
   key: (url: string, profileId?: string) => string | undefined;
@@ -21,12 +22,24 @@ export function usageOf(result): Usage | null {
     ? {inputTokens,outputTokens} : null;
 }
 
+// Chat compatibility alone does not imply support for provider extensions.
+function plannerOptions(url: string, model: string, opts: Options["planner"]) {
+  const target = new URL(url);
+  if (!opts || target.origin !== "https://api.deepseek.com" ||
+      !/^\/(v1\/)?chat\/completions\/?$/.test(target.pathname) ||
+      !/^deepseek-(?:v4-)?(?:flash|pro)$/.test(model)) return {};
+  return {
+    thinking: { type: opts.thinking === "enabled" ? "enabled" : "disabled" },
+    ...(opts.jsonMode === false ? {} : { response_format: { type: "json_object" } }),
+  };
+}
+
 function requestBody(format: Format, url: string, model: string, o: Options, prior: Message[]) {
   const messages = [...prior,{role:"user",content:o.user}];
   switch (format) {
     case "Anthropic": return {model,system:o.system,max_tokens:o.outputTokens,messages};
     case "Responses": return {model,instructions:o.system,input:prior.length?messages:o.user,max_output_tokens:o.outputTokens,store:false};
-    case "Chat": return {model,[new URL(url).hostname==="api.openai.com"?"max_completion_tokens":"max_tokens"]:o.outputTokens,
+    case "Chat": return {model,...plannerOptions(url,model,o.planner),[new URL(url).hostname==="api.openai.com"?"max_completion_tokens":"max_tokens"]:o.outputTokens,
       messages:[{role:"system",content:o.system},...messages]};
     default: throw Error("Unknown provider format.");
   }
@@ -125,7 +138,11 @@ export async function requestProviderJSON(config: Config, options: Options) {
   const reportedOutput=data?.usage?.output_tokens ?? data?.usage?.completion_tokens;
   if(Number.isSafeInteger(reportedOutput) && reportedOutput>options.outputTokens) throw Error("Provider exceeded the requested output limit.");
   if(blockedTurn(config.format,data)) throw Error("Provider did not finish the plan response.");
-  if(incomplete(config.format,data)) throw new InvalidPlanResponse("Provider did not finish the plan response.");
+  if(incomplete(config.format,data)) {
+    const budget = config.format !== "Responses" || data.incomplete_details?.reason === "max_output_tokens";
+    throw Error("Provider did not finish the plan response." +
+      (budget ? " Output or context budget exhausted. Shorten the task or disable thinking." : ""));
+  }
   const text=visibleText(config.format,data);
   if(!text || text.length>48000) throw new InvalidPlanResponse("Provider returned no usable text.");
   try {

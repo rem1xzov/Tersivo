@@ -25,6 +25,12 @@ exports.scenario = async function (call) {
       expect: { minScore: 1, result: "win" },
     },
   };
+  const gate = {
+    message:"Walk right through the gate.",
+    actions:[first.actions[0],{op:"create",kind:"Cube",name:"Gate",
+      p:[3,0.75,0], trigger:{when:"enter",radius:1.4,finish:"win"}}],
+    test:{steps:first.test.steps,expect:{result:"win"}},
+  };
   const server = http.createServer(async (req, res) => {
     let text = "";
     for await (const c of req) text += c;
@@ -32,7 +38,9 @@ exports.scenario = async function (call) {
       input = JSON.parse(body.messages.at(-1).content);
     reqs.push(input);
     let value = first;
-    if (reqs.length > 1) {
+    if (reqs.length >= 3) {
+      value = reqs.length === 3 ? {...gate,actions:gate.actions.slice(1)} : gate;
+    } else if (reqs.length > 1) {
       const obj = input.scene.objects.find((o) => o.name === "QA beacon");
       value = {
         message: "Bring the beacon within one second’s walk.",
@@ -101,6 +109,19 @@ exports.scenario = async function (call) {
     console.log(
       "PASS autonomous fixture: approved once, failed original playtest, bounded provider repair, same test won, one Undo restored the original starter scene.",
     );
+    const next = await call("autoPlan",{...cfg,autoApply:true,prompt:"Use the cube as player and win by walking right through a gate."});
+    const corrected = await wait("review");
+    assert.equal(reqs.length,4);
+    assert.equal(reqs[3].rejectedPlan.code,"missing_player");
+    assert.deepEqual(reqs[3].fixedTests.final,gate.test);
+    assert.deepEqual(corrected.proposal.test,gate.test);
+    assert.deepEqual((await call("state")).objects,initial.objects);
+    await call("autoApprove",{id:next.id,revision:next.revision});
+    assert.equal((await wait("done")).report.result,"win");
+    assert.equal(reqs.length,4);
+    await call("undo");
+    assert.deepEqual((await call("state")).objects,initial.objects);
+    console.log("PASS missing Player: Auto paused for Review, fixed gate test won and Undo restored starter.");
   } finally {
     await new Promise((r) => server.close(r));
   }

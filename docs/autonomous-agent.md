@@ -69,3 +69,13 @@ The planner still receives the current task and fixed test(s), not unlimited sce
 The same spatial query the editor exposes can attach estimated support/overlap evidence for up to two matched objects. Validated rules, actual simulation and human review remain distinct. If a candidate does not fit the edit schema, bounded field paths help the model revise it without echoing the previous answer. If a waypoint or intermediate expectation fails, the repair page prioritizes the observed contact/target IDs. Contact is an observation, **not** proof that a particular object caused the failure. The provider can receive a shortened trace (explicit omitted count); the editor keeps the full original report, fixed assertions, stale-revision protection, and one-step Undo.
 
 Run `node --test tests/provider-context.test.cjs` to verify these rules without a model key. Optionally set `TERSIVO_CONTEXT_BASELINE` to a separate checkout of v0.0.13 with dependencies installed: both strategies get the same four synthetic large-scene requests through the actual Chat transport to a localhost fixture. The comparison measures UTF-8 request bytes and whether the intended object/asset ranked first, **not** provider tokens, model success on games, or visual quality.
+
+## Structured planning in 0.0.23
+
+For HTTPS Chat at api.deepseek.com with /chat/completions or /v1/chat/completions and deepseek-flash, deepseek-pro or their v4-prefixed equivalents, requestPlan defaults to thinking disabled and JSON object output. Programmatic planner config accepts thinking ("enabled" or "disabled") and jsonMode (boolean). These overrides are per request. There is no new profile setting. Existing profiles need no migration. Other hosts, formats and unknown model names receive neither extension.
+
+Explicit truncation is terminal, including when a visible prefix parses. Shorten the task before restarting. A malformed plan response may receive a correction request. Two consecutive invalid JSON responses during planning stop early. All corrections and repairs share three calls.
+
+Preflight checks playerAt and moveTo, plus directional input in unscripted scenes with a finish trigger. If the player is missing, the next proposal must preserve the final test and checkpoint positions and pass Review even in Auto. This check cannot infer arbitrary script behavior or prove that every natural-language requirement is met. After approval, out-of-scope repairs still fail. Start a new reviewed run to authorize additional changes.
+
+The local HTTP fixture in tests/autonomous-e2e.cjs exercises a pickup repair and a missing-player gate plan on native WASM. The latter requires two proposals, one approval, a real win and one Undo. No external model is required.

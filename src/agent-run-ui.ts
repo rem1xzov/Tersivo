@@ -3,6 +3,10 @@ import { diagnostic, onLanguageChange, registerRussian, t } from "./i18n";
 import "./agent-run.css";
 
 registerRussian({
+  "Review the corrected movement plan and its fixed tests before applying.": "Проверь исправленный план движения и исходные тесты перед применением.",
+  "Provider did not finish the plan response. Output or context budget exhausted. Shorten the task or disable thinking.": "Исчерпан лимит ответа или контекста. Сократи задачу или отключи рассуждение.",
+  "Keep fixed tests and checkpoint positions unchanged.": "Сохрани исходные тесты и порядок контрольных точек.",
+  "Movement needs a Player. Include the requested role edit in the full proposal for Review.": "Для движения нужен игрок. Включи смену роли в полный план для проверки.",
   "Review: {count} edits · {frames} test frames":
     "План: {count} действий · тест на {frames} кадров",
   "Must win": "Нужна победа",

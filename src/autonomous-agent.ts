@@ -16,6 +16,16 @@ const safeError = (e, input?:unknown) =>
     ? ("Invalid proposal: " + proposalIssues(e.issues,input)
         .map(i=>i.path+" "+i.detail).join("; ")).slice(0,240)
     : String(e?.message || "Agent operation failed.").slice(0, 260);
+// Waypoints address the built-in player directly. Key input alone can also
+// drive scripts, so only infer movement for unscripted finish zones.
+function missingPlayer(rows, tests) {
+  if (rows.some(row => row.role === "Player")) return false;
+  const finishZone = rows.some(row => row.trigger?.finish) && !rows.some(row => row.script);
+  return tests.some(test => test && (test.expect?.playerAt || test.steps.some(step =>
+    step.moveTo || step.expect?.playerAt ||
+    (finishZone && step.keys?.some(key => /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(key)))
+  )));
+}
 function scopeFor(actions, starting) {
   const edits = new Map<number, Set<string>>(),
     kinds = new Set<string>();
@@ -147,7 +157,11 @@ export function createAutonomousAgent(io) {
   }
   async function plan(r) {
     try {
-      let rejectedPlan, p, scope, probe;
+      let rejectedPlan, p, scope, probe, fixedTests;
+      const testsOf = plan => ({
+        final: plan.test,
+        checkpoints: plan.stages?.map(stage => stage.test ?? null) ?? [],
+      });
       for (;;) {
         let data;
         try {
@@ -159,6 +173,7 @@ export function createAutonomousAgent(io) {
               r.cfg.prompt,
               rejectedPlan ? { compact: true } : undefined,
             ),
+            ...(fixedTests ? { fixedTests } : {}),
             ...(rejectedPlan ? { rejectedPlan } : {}),
           });
         } catch (e) {
@@ -168,6 +183,7 @@ export function createAutonomousAgent(io) {
             state.usage.calls >= LIMITS.calls
           )
             throw e;
+          if (rejectedPlan?.code === "invalid_json") throw e;
           rejectedPlan = {
             phase: "response",
             code: "invalid_json",
@@ -192,6 +208,8 @@ export function createAutonomousAgent(io) {
         };
         try {
           p = parseProposal(data, r.cfg.prompt, r.base.rows, r.base.next);
+          if (fixedTests && JSON.stringify(testsOf(p)) !== JSON.stringify(fixedTests))
+            throw Error("Keep fixed tests and checkpoint positions unchanged.");
           scope = scopeFor(p.actions, r.origin);
           scriptPermission(p.actions, r.scriptAuthoring);
           // Structural preflight does not run unapproved scripts. Only scratch rows change.
@@ -202,7 +220,14 @@ export function createAutonomousAgent(io) {
           ).entries()) {
             validation.stage = index + 1;
             probe.batch(s.actions);
-            if (probe.rows().length > LIMITS.objects)
+            const rows = probe.rows();
+            const tests = [s.test, ...(index + 1 === (p.stages?.length ?? 1) ? [p.test] : [])];
+            if (missingPlayer(rows, tests)) {
+              fixedTests = testsOf(p);
+              validation.code = "missing_player";
+              throw Error("Movement needs a Player. Include the requested role edit in the full proposal for Review.");
+            }
+            if (rows.length > LIMITS.objects)
               throw Error(
                 "Proposed edits exceed the 256-object playtest limit.",
               );
@@ -225,7 +250,7 @@ export function createAutonomousAgent(io) {
       }
       fence(r);
       state.proposal = { ...p, scope };
-      if (r.autoApply && !p.actions.some(hasScript)) {
+      if (r.autoApply && !fixedTests && !p.actions.some(hasScript)) {
         note(
           r,
           "applying",
@@ -234,7 +259,9 @@ export function createAutonomousAgent(io) {
         await execute(r);
         return;
       }
-      note(r, "review", "Review exact edits, test and permitted repairs.");
+      note(r, "review", fixedTests
+        ? "Review the corrected movement plan and its fixed tests before applying."
+        : "Review exact edits, test and permitted repairs.");
       r.reviewTimer = setTimeout(() => {
         if (current === r && state.phase === "review") {
           r.abort.abort();

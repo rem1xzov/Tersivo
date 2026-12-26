@@ -1,9 +1,9 @@
-# Tersivo 0.0.22 — Desktop security and release verification
+# Tersivo 0.0.23 — Structured agent plans
 
-- Electron 43.10.1 with explicit sandbox, context isolation, web security and disabled Node integration in the editor. The main process checks the active window, frame, document URL and operation before dispatch.
-- OS key storage remains in place. Desktop tests now verify deletion with a separate read and check effective window settings.
-- Updated dependency lock, pinned CI actions and stricter validation of the existing Windows update feed. Only declared files and their checked SHA256SUMS manifest are published.
+- Supported DeepSeek Flash and Pro Chat planner requests default to JSON object output with thinking disabled. Other endpoints keep their existing wire format.
+- The planner uses the validated plan shapes, input keys, trigger and result enums. Corrections identify wrappers and nested fields. Explicit output truncation stops the run without applying a prefix or repeating the same request.
+- Missing Player setup for waypoint checks or trigger movement can be corrected before approval. The original tests stay fixed and Auto pauses for Review. Approved repair scope, revision checks and one-step Undo still apply.
 
-No project migration or update-channel change. No new code-signing certificate. Windows and Linux are desktop packages. Android is the RailRunner sample game.
+No migration. The local provider fixtures exercise the transport and native simulation. They do not measure live model accuracy. Android is the RailRunner sample game.
 
-[Verification and limitations](https://github.com/rem1xzov/Tersivo/blob/v0.0.22/docs/hardening-0.0.22.md) · [Русский старт](https://github.com/rem1xzov/Tersivo/blob/v0.0.22/docs/start-ru.md)
+[Planner details](https://github.com/rem1xzov/Tersivo/blob/v0.0.23/docs/autonomous-agent.md) · [Русский старт](https://github.com/rem1xzov/Tersivo/blob/v0.0.23/docs/start-ru.md)
