@@ -364,6 +364,7 @@ export class Project {
     const s = this.build(this.previewLevel);
     try {
       s.run("play");
+      s.game.setUiTimelines(this.doc.ui||[]);
       this.preview = s;
     } catch (e) {
       this.previewLevel = "";
@@ -391,6 +392,7 @@ export class Project {
     const s = this.build(next);
     try {
       s.run("play");
+      s.game.setUiTimelines(this.doc.ui||[]);
     } catch (e) {
       s.close();
       throw e;

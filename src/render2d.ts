@@ -1,3 +1,4 @@
+import { tileLayers, tileMask, NORTH, EAST, SOUTH, WEST } from "./tilemap";
 import * as T from "three";
 export function makeCamera2D(height: number) {
   const camera = new T.OrthographicCamera(
@@ -65,16 +66,23 @@ export function makeSprite2D(o, getTexture, changed) {
       .catch((e) => (globalThis as any).call?.("report", String(e)));
   return mesh;
 }
-// One batched mesh per tilemap, not a draw call / allocation per grid cell.
+// One colored mesh for the whole map, not a scene object/draw call per tile.
+// Only the top painted layer at a cell is visible (opaque tiles). Edges use
+// that layer's own neighbors, so decoration never joins unrelated terrain.
 export function makeTiles2D(o) {
-  const { cells, size } = o.tilemap2d,
-    pos = [],
-    col = [];
-  const main = new T.Color(o.color || "#34786f");
-  const foot = main.clone().multiplyScalar(0.6),
-    edge = main.clone().lerp(new T.Color("#a1e5b3"), 0.55),
-    ink = main.clone().multiplyScalar(0.83);
-  function quad(x, y, w, h, c) {
+  const layers = tileLayers(o.tilemap2d, o.color),
+    { size } = o.tilemap2d;
+  const pos: number[] = [],
+    col: number[] = [];
+  const tones = layers.map(({ color }) => {
+    const main = new T.Color(color);
+    return {
+      main,
+      edge: main.clone().lerp(new T.Color("#d0ffcd"), 0.45),
+      shade: main.clone().multiplyScalar(0.53),
+    };
+  });
+  function quad(x: number, y: number, w: number, h: number, c: T.Color) {
     for (const [dx, dy] of [
       [0, 0],
       [1, 0],
@@ -87,18 +95,26 @@ export function makeTiles2D(o) {
       col.push(c.r, c.g, c.b);
     }
   }
-  for (let r = 0; r < cells.length; r++) {
-    let row = cells[r];
-    const y = cells.length - 1 - r;
-    for (let x = 0; x < row.length; x++) {
-      if (row[x] !== "#") continue;
-      const top = r === 0 || cells[r - 1][x] !== "#";
-      quad(x, y, 1, 0.16, foot);
-      quad(x, y + 0.16, 1, top ? 0.72 : 0.84, main);
-      if (top) quad(x, y + 0.88, 1, 0.12, edge);
-      quad(x + 0.09, y + 0.32, 0.1, 0.08, ink);
+  for (let row = 0; row < layers[0].cells.length; row++)
+    for (let x = 0; x < layers[0].cells[row].length; x++) {
+      let i = layers.length - 1;
+      while (i >= 0 && layers[i].cells[row][x] !== "#") i--;
+      if (i < 0) continue;
+      const y = layers[i].cells.length - row - 1,
+        mask = tileMask(layers[i].cells, x, row);
+      // Disjoint rectangles: no coplanar overlap or z-fighting.
+      const t = mask & NORTH ? 0 : 0.13,
+        b = mask & SOUTH ? 0 : 0.1,
+        l = mask & WEST ? 0 : 0.08,
+        r = mask & EAST ? 0 : 0.08;
+      const { edge, main, shade } = tones[i],
+        h = 1 - t - b;
+      if (t) quad(x, y + 1 - t, 1, t, edge);
+      if (b) quad(x, y, 1, b, shade);
+      if (l) quad(x, y + b, l, h, edge);
+      if (r) quad(x + 1 - r, y + b, r, h, shade);
+      quad(x + l, y + b, 1 - l - r, h, main);
     }
-  }
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
   g.setAttribute("color", new T.Float32BufferAttribute(col, 3));

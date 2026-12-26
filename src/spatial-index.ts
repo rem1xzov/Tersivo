@@ -1,3 +1,4 @@
+import { mergedCells } from "./tilemap";
 import { Box3, Vector3 } from "three";
 import { keyForAsset } from "./semantic-catalog";
 import { recipeSummary, recipeWorldBounds } from "./mesh-recipe";
@@ -34,7 +35,7 @@ export function spatialIndex(rows: any[]) {
     let b = null,
       m = matrix(o.id);
     if (o.tilemap2d) {
-      const { cells, size } = o.tilemap2d;
+      const { size } = o.tilemap2d, cells = mergedCells(o.tilemap2d, false);
       b = new Box3();
       for (let i = 0; i < cells.length; i++) {
         const y = cells.length - i - 1,

@@ -8,15 +8,17 @@ import { validate2D } from "./plane2d";
 import { validateDoor } from "./components";
 import { withSceneDefaults } from "./props";
 import { sceneRow as schema, sceneEdits, entityId } from "./scene-contract";
+import { validateTimeline } from "./timeline";
 import { validateSpin } from "./spin";
 import { Game } from "./simulation";
 import { compile } from "./compile";
 import { World, Transform } from "esengine";
 import { Euler, Quaternion } from "three";
 import { z } from "zod";
-// Native play synchronizes transforms every frame. Reuse an already validated
-// immutable recipe on unrelated edits rather than traversing every mesh part.
-const withoutMesh=schema.omit({mesh:true});
+// Native play synchronizes transforms every frame. Large immutable components
+// are validated once on load or replacement, not on unrelated transform edits.
+const staticComponents = ["mesh","timeline","tilemap2d"] as const;
+const dynamicRow = schema.omit({mesh:true,timeline:true,tilemap2d:true});
 const base = { kind: "Cube", p: [0, 0, 0], r: [0, 0, 0], s: [1, 1, 1] };
 const xyz = ([x, y, z]) => ({ x, y, z });
 const array = ({ x, y, z }) => [x, y, z];
@@ -81,6 +83,7 @@ export class Scene {
     if(o.feedback?.event==="collect" && o.role!=="Pickup") throw Error("Set the Pickup role to use collection effects.");
     validateDoor(o);
     validateSpin(o);
+    validateTimeline(o);
     if (
       o.trigger &&
       (o.parent ||
@@ -147,8 +150,11 @@ export class Scene {
       r: r ?? meta.r,
       s: s ?? array(t.scale),
     };
-    const row = meta.mesh && !Object.hasOwn(patch,"mesh")
-      ? {...withoutMesh.parse(candidate), mesh:meta.mesh} : schema.parse(candidate);
+    const row = dynamicRow.parse(candidate);
+    for(const key of staticComponents){
+      if(Object.hasOwn(patch,key))row[key]=schema.shape[key].parse(patch[key]);
+      else if(meta[key]!==undefined)row[key]=meta[key];
+    }
     if (!loading) {
       this.validate(id, row);
       if(patch.mesh)checkRecipeBudget(this.items,id,row.mesh);

@@ -1,3 +1,5 @@
+import { readTileWindow, tileSummary } from "./tilemap";
+import {timelineSummary,readTimeline} from "./timeline";
 import {terrainEvidence,terrainHeight} from "./world-terrain";
 import { spatialIndex, round, arr } from "./spatial-index";
 import { sceneDiagnostics } from "./spatial-diagnostics";
@@ -77,9 +79,13 @@ export function semanticPage(
     .sort((a, b) => a.distance - b.distance || a.o.id - b.o.id);
   const spatial = q.detail === "spatial",
     start = q.offset ?? 0;
+  const tileObject=q.tiles ? ix.obj(q.tiles.id) : null;
+  if(q.tiles && !tileObject?.tilemap2d) throw Error("Object has no tilemap.");
   const result = {
+    ...(q.tiles?{tiles:readTileWindow(tileObject.tilemap2d,q.tiles,tileObject.color)}:{}),
     revision,
     ...identity,
+    ...(q.timeline ? {timeline:readTimeline(ix.obj(q.timeline.id).timeline,q.timeline)} : {}),
     ...(spatial ? { frame: FRAME } : {}),
     ...(q.diagnostics ? { diagnostics: sceneDiagnostics(rows, q.diagnostics, ix) } : {}),
     total: items.length,
@@ -100,11 +106,13 @@ export function semanticPage(
       role: o.role ?? "None",
       parent: o.parent ?? null,
       ...(o.terrain?{terrain:terrainEvidence(o)}:{}),
+      ...(o.tilemap2d ? {tilemap2d:tileSummary(o.tilemap2d)} : {}),
       ...(o.rpg ? {rpg:o.rpg.type,...(o.rpg.key?{itemKey:o.rpg.key}:{})} : {}),
       ...(o.character3d?{view:o.character3d.view}:{}),
       ...(o.script?{hasScript:true}:{}),
       world: arr(world),
       ...(o.trigger ? { trigger: o.trigger.when } : {}),
+      ...(o.timeline ? {timeline:timelineSummary(o.timeline)} : {}),
       ...(o.spin ? { spin: o.spin } : {}),
       ...(o.character3d?{controller:o.character3d.view}:{}),
       ...(o.collider3d?{colliderParts:o.collider3d.parts.length}:{}),

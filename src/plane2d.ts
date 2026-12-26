@@ -1,3 +1,4 @@
+import { tilemap } from "./tilemap";
 import { z } from "zod";
 const integer = (min: number, max: number) =>
   z.number().int().min(min).max(max);
@@ -20,20 +21,7 @@ export const props2d = {
     })
     .nullable()
     .optional(),
-  tilemap2d: z
-    .object({
-      cells: z
-        .array(z.string().regex(/^[.#]{1,32}$/))
-        .min(1)
-        .max(32),
-      size: z.number().min(0.25).max(4),
-    })
-    .strict()
-    .refine((v) => v.cells.every((r) => r.length === v.cells[0].length), {
-      message: "Tile rows must have the same width",
-    })
-    .nullable()
-    .optional(),
+  tilemap2d: tilemap.nullable().optional(),
 };
 export function validate2D(id, o, items) {
   if (o.camera2d) {

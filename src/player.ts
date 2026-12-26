@@ -74,6 +74,7 @@ async function start() {
     unload(true);
     level = levels.get(id);
     game = new Game(structuredClone(level.rows), level.code);
+    game.setUiTimelines(data.ui||[]);
     eventRows=game.rows.filter(o=>o.feedback);
     let two: any = null;
     for (const o of level.rows) {

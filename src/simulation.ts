@@ -1,3 +1,4 @@
+import type { FrameProbe, StepProbe } from "./runtime-profiler";
 import { visibleInHierarchy } from "./world-transform";
 import {CharacterMotor} from "./character3d";
 import { RpgRun } from "./rpg";
@@ -6,6 +7,8 @@ import variant from "@jitl/quickjs-singlefile-cjs-release-sync";
 import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
 import { Physics } from "./physics";
 import { GameplayRules, contactRules, finishRule } from "./gameplay-rules";
+import { TimelinePlayer,readSceneChannel,writeScenePose } from "./timeline";
+import type { GameWidget } from "./game-ui";
 import { stepSpin } from "./spin";
 import { Triggers } from "./triggers";
 const scriptError=(id:number,message:unknown)=>Object.assign(new Error("Script #"+id+": "+String(message).slice(0,200)),{scriptId:id});
@@ -29,6 +32,12 @@ export class Game {
   rpg: RpgRun | null = null;
   vm;
   private scripts:ScriptScope|null=null;
+  readonly timelines = new Map<number,TimelinePlayer>();
+  private uiTimelines = new Map<string,TimelinePlayer>();
+  setUiTimelines(widgets:GameWidget[]) {
+    this.uiTimelines.clear();
+    for(const w of widgets) if(w.timeline)this.uiTimelines.set(w.id,new TimelinePlayer(w.timeline,p=>p==="ui.opacity"||p==="ui.scale"?1:0));
+  }
   private scriptIds=new Set<number>();
   private frameSetup;
   deadline = 0;
@@ -46,6 +55,10 @@ export class Game {
     this.rules = new GameplayRules(rows,this,observeEvent);
     this.triggers = new Triggers(rows,this.rules);
     if (rows.some(o=>o.rpg)||code.length) this.rpg=new RpgRun(this,this.rules);
+    for(const o of rows)if(o.timeline){
+      const timeline=new TimelinePlayer(o.timeline,p=>readSceneChannel(o,p));
+      this.timelines.set(o.id,timeline);writeScenePose(o,timeline.pose);
+    }
     this.physics = new Physics(rows, this.planar, deterministic);
     if (this.player) {
       const b = this.physics.bodies.get(this.player.id);
@@ -112,13 +125,23 @@ export class Game {
       planar: this.planar,
       ...(this.character ? {character:this.character.status()}:{}),
       time: this.time,
+      ...(this.uiTimelines.size?{widgetPose:Object.fromEntries([...this.uiTimelines].map(([id,t])=>[id,t.pose]))}:{}),
       ...(this.rpg?{rpg:this.rpg.status()}:{}),
     };
   }
+  profiler?: StepProbe;
   step(dt) {
     if (this.result) return;
+    if (!this.profiler) return this.advance(dt);
+    const frame = this.profiler.begin(), started = frame.now();
+    this.advance(dt, frame);
+    this.profiler.end(frame, frame.now()-started);
+  }
+  private advance(dt:number, measure?:FrameProbe) {
     this.time += dt;
     const player = this.player;
+    // Jump consumes Space in the motor. Observe the input delivered for this tick.
+    const animationKeys=player && this.keys.has("Space") && (this.timelines.size || this.uiTimelines.size) ? new Set(this.keys) : this.keys;
     if (player) {
       const b = this.physics.bodies.get(player.id),
         key = (k) => Number(this.keys.has(k));
@@ -137,16 +160,20 @@ export class Game {
       }
     }
     const index = new Map<number, any>(this.rows.map((o) => [o.id, o]));
+    const physicsStart=measure?.now();
     this.physics.step(dt, (row) => Object.assign(index.get(row.id), row));
+    if(measure)measure.physicsMs=measure.now()-physicsStart!;
     const start = Date.now();
     this.rpg?.begin();
     if(this.scripts){
+      const setupStart=measure?.now();
       const data=this.vm.newString(JSON.stringify(this.scripts.begin()));
       this.deadline=Date.now()+25;
       let res;
       try{res=this.vm.callFunction(this.frameSetup,this.vm.undefined,data);}finally{data.dispose();}
       if(res.error){const message=this.vm.dump(res.error)?.message;res.error.dispose();throw Error("Script frame snapshot: "+String(message||"execution interrupted").slice(0,200));}
       res.value.dispose();
+      if(measure)measure.scriptsMs+=measure.now()-setupStart!;
     }
     // Spawned items become tickable on the following frame; removals never
     // cause an adjacent script to skip its update.
@@ -156,6 +183,7 @@ export class Game {
       if (this.scriptIds.has(o.id)) {
         if (Date.now() - start > 100)
           throw scriptError(o.id,"Script frame budget exceeded");
+        const scriptStart=measure?.now();
         try {
           const raw = this.evaluate(
             "scriptFrame.run(update" + o.id + "," +
@@ -171,11 +199,19 @@ export class Game {
             throw Error("Invalid script transform");
           this.scripts!.apply(o.id,packet[3],packet[4],cmd=>this.rpg!.commandBatch(cmd,o.id));
           [o.p,o.r,o.s]=packet;
+          if(measure){
+            const elapsed=measure.now()-scriptStart!;
+            measure.scriptsMs+=elapsed; measure.scripts.set(o.id,elapsed);
+          }
         } catch(e) {
           if(e?.scriptId===o.id)throw e;
           throw scriptError(o.id,e?.message??e);
         }
       } else if (o.spin) stepSpin(o,dt,this.planar);
+      if(o.timeline){
+        const timeline=this.timelines.get(o.id);
+        if(timeline)writeScenePose(o,timeline.step(dt,animationKeys,this.triggers.flags));
+      }
       const roleRule = o.role === "Pickup" ? contactRules.Pickup : o.role === "Hazard" ? contactRules.Hazard : undefined;
       if (player && roleRule) {
         const d = Math.hypot(...o.p.map((n, i) => n - player.p[i]));
@@ -189,6 +225,7 @@ export class Game {
         }
       }
     }
+    for(const timeline of this.uiTimelines.values())timeline.step(dt,animationKeys,this.triggers.flags);
     this.rpg?.step(dt);
     const triggerOutcome = this.triggers.step(player, dt);
     this.triggers.resources.open(this.triggers.flags, (id) => {

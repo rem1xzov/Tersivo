@@ -1,3 +1,5 @@
+import { tileSummary } from "./tilemap";
+import {timelineSummary} from "./timeline";
 import { resolveLayout } from "./layout";
 import { driveStep } from "./playtest-drive";
 import {terrainEvidence} from "./world-terrain";
@@ -196,7 +198,7 @@ export function editContext(
   const world = new Map(page.objects.map((o) => [o.id,o.world]));
   const objects:any[] = [];
   let bytes = 0;
-  for (const {row:o} of ordered) {
+  for (const {row:o,relevance} of ordered) {
     const entry: any = { id: o.id, name: o.name, kind: o.kind, p: o.p };
     if (o.r.some(Boolean)) entry.r = o.r;
     if (o.s.some((n) => n !== 1)) entry.s = o.s;
@@ -218,13 +220,17 @@ export function editContext(
     ])
       if (o[k]) entry[k] = o[k];
     if(o.terrain)entry.terrain=terrainEvidence(o);
+    if(o.timeline){
+      entry.timeline=timelineSummary(o.timeline);
+      // A deliberately requested object can include its complete, small graph.
+      // Never truncate a graph and pass it off as something safe to overwrite.
+      if(relevance>0){
+        if(Buffer.byteLength(JSON.stringify(o.timeline))<=(options.compact?650:1500))entry.timelineGraph=o.timeline;
+        else entry.timelineGraphOmitted=true;
+      }
+    }
     if(o.mesh)entry.meshSummary=recipeSummary(o.mesh);
-    if (o.tilemap2d)
-      entry.tilemap2d = {
-        rows: o.tilemap2d.cells.length,
-        columns: o.tilemap2d.cells[0]?.length,
-        size: o.tilemap2d.size,
-      };
+    if (o.tilemap2d) entry.tilemap2d = tileSummary(o.tilemap2d);
     if (o.body && o.body !== "Off") entry.body = o.body;
     if (o.role && o.role !== "None") {
       entry.role = o.role;

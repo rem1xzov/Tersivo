@@ -1,6 +1,6 @@
 <img src="assets/logo.svg" width="72" alt="Tersivo logo">
 
-# Tersivo 0.0.18
+# Tersivo 0.0.19
 
 *Build worlds. Bring your own AI.*
 
@@ -12,11 +12,11 @@ A local Windows and Linux scene editor for people and text agents. The TypeScrip
 
 ## Get started
 
-**0.0.18** adds linked prefab publishing, copying of selected trees and incremental scene queries. [Release notes](docs/release-notes.md) · [Protocol](HARNESS.md)
+**0.0.19** adds editable property timelines with states and guarded transitions, layered 2D tile painting with derived collision, and an opt-in local Play profiler. [Timelines](docs/timeline.md) · [2D tilemaps](docs/2d.md) · [Profiler](docs/runtime-profiler.md). 0.0.18 introduced linked prefab publishing, copying of selected trees and incremental scene queries. [Release notes](docs/release-notes.md) · [Protocol](HARNESS.md)
 
 **New in 0.0.12:** generate editable seeded 3D terrain, lake, roads, biomes and collidable catalog models; author NPC patrols, dialogue and chained quests; use a typed script editor with local diagnostics, object snapshots and next-frame messages; and let the local agent plan 2–3 reviewed stages with fixed checkpoint tests and one Undo. Try the editable [Bramblehaven](samples/Bramblehaven.tersivo) village, an authored offline RPG demonstrating these features. [World generation](docs/world-generation.md) · [NPC and quests](docs/npc-navigation.md) · [Script API](docs/game-scripts.md) · [Adaptive agent](docs/autonomous-agent.md) · [Bramblehaven walkthrough](docs/bramblehaven.md). Previous [Mosslight Post](samples/MosslightPost.tersivo), 2D and RPG features remain available.
 
-[Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.18) · [Linux setup](docs/linux.md) · [Release notes](docs/release-notes.md).
+[Windows x64 and Linux x86-64 downloads](https://github.com/rem1xzov/Tersivo/releases/tag/v0.0.19) · [Linux setup](docs/linux.md) · [Release notes](docs/release-notes.md).
 
 **Find your way around.** Select an object in **Hierarchy** or the viewport. The **Inspector** shows its basic properties and the components it already uses. Choose **Add Component** to attach/configure optional behavior: a fresh cube does not need a door or trigger editor. Open the editor's **Settings** from the toolbar (or press **Ctrl+,**) to switch English/Русский or check for updates. Model/provider settings are separate. Keyboard focus stays visible without a glowing ring on ordinary mouse clicks.
 
@@ -62,7 +62,7 @@ Stop playback and select Export. Android project writes an offline WebView game 
 
 Open [Gallery.tersivo](https://github.com/rem1xzov/Tersivo/releases/download/v0.0.3/Gallery.tersivo) for the example shown above. Play drops the sphere onto the floor. Stop restores its original position.
 
-- Import GLB / GLTF reads glTF 2.0 models. For .gltf keep relative BIN, PNG and JPEG files inside the model directory. Use embedded resources for GLB. External URLs, Draco and KTX2 are unsupported. Compatible embedded animation clips can play in the editor and exports; this is not a timeline editor or an animation retargeter. Import trusted files only. The project embeds its library, including unused imports. Each import is limited to 48 MiB before encoding. The library has a 140 MB encoded limit.
+- Import GLB / GLTF reads glTF 2.0 models. For .gltf keep relative BIN, PNG and JPEG files inside the model directory. Use embedded resources for GLB. External URLs, Draco and KTX2 are unsupported. Compatible embedded animation clips can play in the editor and exports; skeletal clip editing and animation retargeting are not supported; see the separate property timeline editor. Import trusted files only. The project embeds its library, including unused imports. Each import is limited to 48 MiB before encoding. The library has a 140 MB encoded limit.
 - Select a mesh. Scroll in Inspector for color, roughness, metallic factor and PNG/JPEG textures. A model retains its original materials until you override them. Overrides apply across the imported mesh hierarchy. Textures require UVs.
 - Add a Group and choose it as Parent on each child. Transforms become local. Deleting a parent moves its children to the scene root with unchanged local values. IDs persist in saved files. Up to 64 ancestor levels are supported.
 - Light supports directional, ambient and point lighting with adjustable color and intensity. Directional shadows aim at the origin. A hemisphere fill is always present.

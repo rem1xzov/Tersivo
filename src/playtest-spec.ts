@@ -1,3 +1,4 @@
+import { sceneChannels } from "./timeline";
 import { z } from "zod";
 import { playInputKeys } from "./character3d";
 import { sceneVec3 } from "./scene-values";
@@ -26,6 +27,8 @@ const hp = z
     "Supply a valid inclusive range",
   );
 export const extraExpectations = {
+  timeline: z.object({id:z.number().int().positive().optional(),name:z.string().min(1).max(64).optional(),state:identifier,property:z.enum(sceneChannels).optional(),value:z.number().finite().optional(),tolerance:z.number().min(0).max(2).optional()}).strict()
+    .refine(q=>(q.id===undefined)!==(q.name===undefined) && ((q.property!==undefined)===(q.value!==undefined)) && (!Object.hasOwn(q,"tolerance")||q.property!==undefined),"Choose one timeline target; value requires a property").optional(),
   playerAt: location.optional(),
   hp: hp.optional(),
   item: z

@@ -62,7 +62,7 @@ export class ScriptScope {
         this.send(id,this.owners.filter(target=>this.active(target)),a,b);
       }else if(op==="setPosition"||op==="setRotation"||op==="setScale"){
         const row=this.game.rows.find(o=>o.id===a);
-        if(cmd.length!==3||!Number.isSafeInteger(a)||!vec(b)||!row||this.game.hidden.has(a)||!['Cube','Sphere','Model'].includes(row.kind)||row.body!=="Off"||row.role!=="None"||row.trigger||row.door||row.rpg||row.tilemap2d||row.parent||this.game.rows.some(o=>o.parent===a))throw Error("Script transform target must be a visible ordinary non-physical root leaf mesh");
+        if(cmd.length!==3||!Number.isSafeInteger(a)||!vec(b)||!row||this.game.hidden.has(a)||!['Cube','Sphere','Model'].includes(row.kind)||row.body!=="Off"||row.role!=="None"||row.trigger||row.door||row.rpg||row.timeline||row.tilemap2d||row.parent||this.game.rows.some(o=>o.parent===a))throw Error("Script transform target must be a visible ordinary non-physical root leaf mesh");
         row[op==="setPosition"?"p":op==="setRotation"?"r":"s"]=b.slice();
       }else legacy([cmd]);
     }

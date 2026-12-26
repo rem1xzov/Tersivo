@@ -1,3 +1,5 @@
+import {syncTimelinePanel} from "./timeline-panel";
+import {canAnimate,defaultTimeline} from "./timeline";
 import {syncMeshPanel} from "./mesh-panel";
 import {enclosingBoxCollider} from "./mesh-recipe";
 import { canSpin,defaultSpin } from "./spin";
@@ -54,7 +56,9 @@ export function availableComponents(o: any, rows: any[]): Choice[] {
     root = !o.parent,
     ordinary = !o.role || o.role === "None";
   const hasView = rows.some((r) => r.camera2d);
-  if(!o.spin && canSpin(o,hasView)) add("spin","Spin","Rotate this mesh during play.",{spin:defaultSpin()});
+  const start = Math.max(-100000, Math.min(100000, o.r?.[1] ?? 0));
+  if(!o.timeline && canAnimate(o))add("timeline","Property timeline","Animate properties with states and keyframes.",{timeline:defaultTimeline("r.y",start,start+(start>99955?-45:45))});
+  if(!o.timeline && !o.spin && canSpin(o,hasView)) add("spin","Spin","Rotate this mesh during play.",{spin:defaultSpin()});
   if(root && !hasView && ["Cube","Sphere","Model"].includes(o.kind) && !o.character3d && !o.tilemap2d && !o.sprite2d && !o.door && !o.trigger && !o.script && !o.feedback && (ordinary || o.role==="Player") && !rows.some(r=>r.id!==o.id && r.role==="Player"))
     add("character3d","Character controller","Follow this player in 3D.",{role:"Player",character3d:{view:"third"}});
   if(root && mesh && !o.tilemap2d && !o.collider3d && (o.role==="Player" || (o.body && o.body!=="Off")))
@@ -141,16 +145,17 @@ export function availableComponents(o: any, rows: any[]): Choice[] {
       );
   }
   c.push(...rpgChoices(o,rows));
+  const allowed = o.timeline ? c.filter(choice=>canAnimate({...o,...choice.patch})) : c;
   if(o.mesh && !o.collider3d) {
     // All inspector actions which enable physics use the same visible, editable
     // starting proxy. Agent commands must supply their own collider explicitly.
     const box=enclosingBoxCollider(o.mesh);
-    return c.flatMap(choice=>{
+    return allowed.flatMap(choice=>{
       if(!["Static","Dynamic"].includes(choice.patch.body as string) && choice.patch.role!=="Player") return [choice];
       return box?[{...choice,hint:"Add and edit an enclosing box, not a triangle collider.",patch:{...choice.patch,collider3d:box}}]:[];
     });
   }
-  return c;
+  return allowed;
 }
 let host: HTMLElement,
   button: HTMLButtonElement,
@@ -256,6 +261,7 @@ export function syncComponentPicker(
   if (!host) mount();
   syncRpgPanel(row,playing);
   syncSpinPanel(row,rows,playing);
+  syncTimelinePanel(row,playing);
   syncMeshPanel(row,playing);
   commit = write;
   choices = availableComponents(row, rows);

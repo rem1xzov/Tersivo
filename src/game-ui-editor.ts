@@ -1,3 +1,5 @@
+import {editTimeline} from "./timeline-panel";
+import {defaultTimeline} from "./timeline";
 import { anchors, gameUILayout, kinds, type GameWidget } from "./game-ui";
 import { mountGameUI } from "./game-ui-render";
 import {
@@ -161,7 +163,7 @@ function mount(host: HTMLElement) {
   dialog.setAttribute("aria-labelledby", "gw-title");
   dialog.innerHTML = `<header><strong id="gw-title">Game interface</strong><button type="button" id="gw-close" aria-label="Close">×</button></header>
    <div class="gw-designer-body"><div class="gw-list-tools"><label>Widgets<select size="5" id="gw-list"></select></label><div><button id="gw-add" type="button">Add widget</button><button id="gw-delete" type="button">Remove widget</button></div><div><button id="gw-up" type="button">Move up</button><button id="gw-down" type="button">Move down</button></div>
-   <fieldset id="gw-fields"><label>Widget type<select id="gw-kind"></select></label><label>Widget text<input id="gw-label" maxlength="80"></label><label>Game screen<select id="gw-screen"></select></label><label>Anchor<select id="gw-anchor"></select></label><label>Button action<select id="gw-action"></select></label></fieldset></div>
+   <fieldset id="gw-fields"><label>Widget type<select id="gw-kind"></select></label><label>Widget text<input id="gw-label" maxlength="80"></label><label>Game screen<select id="gw-screen"></select></label><label>Anchor<select id="gw-anchor"></select></label><label>Button action<select id="gw-action"></select></label><button id="gw-timeline" type="button">Edit timeline</button></fieldset></div>
    <div class="gw-sample"><strong>Interface preview</strong><small>Example values</small><div><button id="gw-demoHUD" type="button">Show HUD</button><button id="gw-demoMenu" type="button">Show menu</button></div><div id="gw-preview"></div></div></div>
    <footer><output id="gw-out" role="status"></output><button type="button" id="gw-save">Save interface</button></footer>`;
   document.body.append(dialog);
@@ -248,6 +250,13 @@ function mount(host: HTMLElement) {
       demoMenu = w.screen === "menu";
       display();
     };
+  click("timeline",()=>{
+    const w=chosen();if(!w)return;
+    editTimeline(w.timeline??defaultTimeline("ui.opacity",0,1),"ui",async next=>{
+      if(!dialog.open || !draft.includes(w))throw Error("Layout changed. Reopen the editor.");
+      if(next)w.timeline=next;else delete w.timeline;preview();
+    });
+  });
   click("demoHUD", () => {
     demoMenu = false;
     preview();

@@ -1,6 +1,7 @@
 // Canonical authored -> initial runtime collider mapping. No world, scripts, time
 // stepping, or rendering is required to inspect a body's shape geometry.
 import * as C from "cannon-es";
+import { mergedCells } from "./tilemap";
 import { tileRects } from "./plane2d";
 import { attachTerrain } from "./terrain-physics";
 import { attachCollider3d } from "./character-colliders";
@@ -22,7 +23,7 @@ export function makeColliderBody(o: any, planar = false) {
   if (o.terrain) attachTerrain(body, o);
   else if (o.tilemap2d) {
     const size = o.tilemap2d.size;
-    for (const a of tileRects(o.tilemap2d.cells))
+    for (const a of tileRects(mergedCells(o.tilemap2d, true)))
       body.addShape(
         new C.Box(new C.Vec3((a.w * size) / 2, (a.h * size) / 2, 0.5)),
         new C.Vec3((a.x + a.w / 2) * size, (a.y + a.h / 2) * size, 0),

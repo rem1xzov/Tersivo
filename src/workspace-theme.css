@@ -151,3 +151,12 @@ dialog :is(input,select) { min-height:32px; }
     transition:background-color .12s,border-color .12s,color .12s;
   }
 }
+
+.tile-painter .tile-buttons, .tile-painter .tile-size { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
+.tile-painter .tile-size { margin:6px 0; padding:0; border:0; }
+#extra .tile-painter .tile-size label { display:flex; flex:1 1 80px; gap:4px; }
+#extra .tile-painter .tile-size input { max-width:52px; }
+#extra .tile-painter input[type=checkbox] { width:16px; }
+.tile-painter button[aria-pressed=true] { background:var(--selected,#425452); }
+.tile-painter canvas { display:block; max-width:100%; max-height:220px; width:auto; height:auto; touch-action:none; cursor:crosshair; margin:6px 0; image-rendering:pixelated; }
+.tile-painter canvas:focus-visible { outline:1px solid currentColor; }

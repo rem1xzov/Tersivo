@@ -1,3 +1,4 @@
+import {readSceneChannel} from "./timeline";
 import { visibleInHierarchy } from "./world-transform";
 // Expose measured numbers and identifiers, never script sources, stacks or thrown text.
 const word = (s: unknown) =>
@@ -125,6 +126,15 @@ export function evaluateExtras(
       r.dialogue.id === expect.dialogue.id &&
       r.dialogue.index === expect.dialogue.index,
     );
+  if(expect?.timeline){
+    const q=expect.timeline,rows=new Map<number,any>(game.rows.map(o=>[o.id,o]));
+    const hits=game.rows.filter(o=>(q.id!==undefined?q.id===o.id:q.name===o.name)&&visibleInHierarchy(o,rows,game.hidden));
+    const o=hits.length===1?hits[0]:null,t=o&&game.timelines.get(o.id);
+    // Compare the actual row, not a resampled ideal animation.
+    const value=t&&q.property?readSceneChannel(o,q.property):null;
+    checks.timeline=!!t&&t.name===q.state&&(q.property===undefined||(Object.hasOwn(t.pose,q.property)&&Number.isFinite(value)&&Math.abs(value!-q.value)<=(q.tolerance??.001)));
+    details.timeline=t?{id:o.id,state:t.name,seconds:rounded(t.time),...(q.property?{property:q.property,value:rounded(value!)}:{})}:{matches:hits.length};
+  }
   if (expect?.objectAt) {
     // Keep local coordinates, but require the same visible ancestor chain
     // as the runtime script query. A collected parent hides its entire tree.

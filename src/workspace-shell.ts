@@ -20,6 +20,7 @@ const tabs = {
   project: "libraryTab",
   console: "consoleTab",
   agent: "agentDockTab",
+  profiler: "profilerTab",
 } as const;
 let current: keyof typeof tabs = "project",
   folder = "all",
@@ -56,6 +57,7 @@ const commands = {
   Window: [
     ["Project", "libraryTab"],
     ["Console", "consoleTab"],
+    ["Profiler", "profilerTab"],
     ["Scene agent", "agentDockTab"],
     ["Connect MCP", "mcp"],
   ],
@@ -73,6 +75,8 @@ function openDock(next: keyof typeof tabs) {
     $("library").hidden =
     $("assetHelp").hidden =
       next !== "project";
+  $("profilerPanel").hidden = next !== "profiler";
+  document.dispatchEvent(new CustomEvent("tersivo:profiler-dock",{detail:next==="profiler"}));
   $("log").hidden = next !== "console";
   $("agent").hidden = next !== "agent";
   if(next==="agent")document.dispatchEvent(new Event("tersivo:agent-dock"));
@@ -232,9 +236,9 @@ export function installWorkspace() {
           e.key === "Home"
             ? 0
             : e.key === "End"
-              ? 2
-              : (names.indexOf(name) + (e.key === "ArrowRight" ? 1 : -1) + 3) %
-                3
+              ? names.length-1
+              : (names.indexOf(name) + (e.key === "ArrowRight" ? 1 : -1) + names.length) %
+                names.length
         ] as keyof typeof tabs;
       openDock(next);
       $(tabs[next]).focus();

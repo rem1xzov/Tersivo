@@ -1,3 +1,4 @@
+import { uiTimeline } from "./timeline";
 import { z } from "zod";
 
 export const anchors = [
@@ -22,6 +23,7 @@ const widget = z
     label: z.string().trim().max(80).optional(),
     screen: z.enum(["hud", "menu"]).default("hud"),
     anchor: z.enum(anchors).default("top-left"),
+    timeline: uiTimeline.optional(),
     action: z.enum(buttonActions).optional(),
   })
   .strict()

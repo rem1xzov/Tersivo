@@ -12,7 +12,7 @@ async function test() {
       artifact = path.join(temp, "test.cjs");
     require("esbuild").buildSync({
       stdin: {
-        contents: `export * from './platformer2d';export * from './plane2d';export * from './render2d';export * from './visuals';export * from './simulation';export * from './scene';export * from './assets';`,
+        contents: `export * from './tilemap';export * from './collider-geometry';export * from './semantic-scene';export * from './platformer2d';export * from './plane2d';export * from './render2d';export * from './visuals';export * from './simulation';export * from './scene';export * from './assets';`,
         resolveDir: path.join(root, "src"),
       },
       platform: "node",
@@ -21,6 +21,12 @@ async function test() {
       outfile: artifact,
     });
     const {
+      tileMask,
+      mergedCells,
+      resizeCells,
+      makeTiles2D,
+      makeColliderBody,
+      semanticPage,
       platformerTemplate,
       props2d,
       tileRects,
@@ -113,6 +119,113 @@ async function test() {
     assert.equal(scene.registry.entityCount(), source.objects.length);
     assert.equal(rows.find((o) => o.id === 1).camera2d.height, 7.4);
     assert.throws(() => scene.run("set", { id: 2, s: [2, 1, 1] }), /Tilemap/);
+    const terrain = {
+      name: "Rail",
+      color: "#39666a",
+      solid: true,
+      cells: ["....", "####"],
+    };
+    const scenery = {
+      name: "Mist",
+      color: "#6f8eab",
+      solid: false,
+      cells: [".#..", "#..."],
+    };
+    const layered = { size: 0.5, layers: [terrain, scenery] };
+    for (const bad of [
+      { ...layered, cells: terrain.cells },
+      { size: 1, layers: [] },
+      { size: 1, layers: Array(5).fill(terrain) },
+      { size: 0.2, layers: [terrain] },
+      { size: 1, layers: [terrain, { ...scenery, cells: [".."] }] },
+      { size: 1, layers: [{ ...terrain, solid: "yes" }] },
+      { size: 1, layers: [{ ...terrain, color: "red" }] },
+    ])
+      assert(!props2d.tilemap2d.safeParse(bad).success);
+    assert.deepEqual(resizeCells(["##", "#."], 3, 3), ["...", "##.", "#.."]);
+    assert.deepEqual(resizeCells(["##", "#."], 1, 1), ["#"]);
+    for (let expected = 0; expected < 16; expected++) {
+      const row1 = "." + (expected & 1 ? "#" : ".") + ".",
+        row2 = (expected & 8 ? "#" : ".") + "#" + (expected & 2 ? "#" : "."),
+        row3 = "." + (expected & 4 ? "#" : ".") + ".";
+      assert.equal(tileMask([row1, row2, row3], 1, 1), expected);
+    }
+    scene.run("set", { id: 2, tilemap2d: layered });
+    const updated = scene.rows().find((o) => o.id === 2);
+    assert.deepEqual(updated.tilemap2d, layered);
+    assert.deepEqual(mergedCells(layered, true), ["....", "####"]);
+    assert.deepEqual(mergedCells(layered, false), [".#..", "####"]);
+    assert.deepEqual(
+      mergedCells(
+        { size: 1, layers: [{ ...terrain, solid: false }, scenery] },
+        true,
+      ),
+      ["....", "...."],
+    );
+    const solid = makeColliderBody(updated, true);
+    assert.equal(solid.shapes.length, 1);
+    assert.equal(solid.shapes[0].halfExtents.x, 1);
+    assert.equal(
+      makeColliderBody(
+        { ...updated, tilemap2d: { size: 1, layers: [scenery] } },
+        true,
+      ),
+      null,
+    );
+    const union = makeColliderBody(
+      {
+        ...updated,
+        tilemap2d: { size: 1, layers: [terrain, { ...terrain, solid: true }] },
+      },
+      true,
+    );
+    assert.equal(union.shapes.length, 1);
+    const mesh = makeTiles2D(updated),
+      under = makeTiles2D({
+        ...updated,
+        tilemap2d: { size: 0.5, layers: [scenery, terrain] },
+      });
+    // Covering the same cells in a different order changes their actual RGB buffer.
+    assert.notDeepEqual(
+      mesh.geometry.attributes.color.array,
+      under.geometry.attributes.color.array,
+    );
+    for (const m of [mesh, under]) {
+      assert(m.isMesh && m.geometry.attributes.position.count > 0);
+      m.geometry.dispose();
+      m.material.dispose();
+    }
+    const probe = semanticPage(scene.rows(), 3, {
+      ids: [2],
+      tiles: { id: 2, layer: 1, x: 1, row: 0, width: 2, height: 2 },
+    });
+    assert.deepEqual(probe.tiles, {
+      id: 2,
+      layer: 1,
+      name: "Mist",
+      color: "#6f8eab",
+      solid: false,
+      x: 1,
+      row: 0,
+      cells: ["#.", ".."],
+    });
+    assert.equal(probe.objects[0].tilemap2d.layers[0].name, "Rail");
+    assert.throws(
+      () => semanticPage(scene.rows(), 3, { tiles: { id: 2, layer: 3 } }),
+      /outside/,
+    );
+    assert.throws(() =>
+      semanticPage(scene.rows(), 3, { tiles: { id: 2, layer: 0, width: 17 } }),
+    );
+    assert.throws(
+      () => semanticPage(scene.rows(), 3, { tiles: { id: 3, layer: 0 } }),
+      /no tilemap/,
+    );
+    scene.run("undo", {});
+    assert.deepEqual(
+      scene.rows().find((o) => o.id === 2).tilemap2d,
+      rows.find((o) => o.id === 2).tilemap2d,
+    );
     // Reparent an unrelated mesh with 2D components in the scene: validation must not assume meta rows carry direct p/s fields.
     scene.run("set", { id: 7, parent: 8 });
     scene.run("undo", {});
@@ -155,7 +268,7 @@ async function test() {
     assert.equal(legacy.physics.bodies.get(legacy.player.id).linearFactor.z, 1);
     legacy.close();
     console.log(
-      "PASS 2D: native WASM scene round trip; legacy 3D; bounded tile/atlas schema; 48 collision grids; orthographic frustum; animated UVs; grounded jump, depth lock, three pickups, win and fall loss",
+      "PASS 2D: native/WASM layered round trip + undo; 16 autotile variants; overlapping/decorative collider union; bounded MCP tile slices; legacy 3D; bounded tile/atlas schema; 48 collision grids; orthographic frustum; animated UVs; grounded jump, depth lock, three pickups, win and fall loss",
     );
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });

@@ -125,10 +125,23 @@ async function test() {
     await page.waitForFunction(() =>
       document.querySelector("#hud")?.textContent?.includes("0 / 3"),
     );
+    // Export again with two solid layers splitting the existing route and a non-solid
+    // art column across the player's path. Traversal must work without jumps.
+    const rail=source.objects.find(o=>o.tilemap2d), {cells,size}=rail.tilemap2d;
+    rail.tilemap2d={size,layers:[0,1].map(parity=>({name:"Rail "+parity,color:rail.color,solid:true,
+      cells:cells.map(row=>Array.from(row,(v,x)=>x%2===parity?v:".").join(""))})).concat([{
+      name:"Banner",color:"#eb8be9",solid:false,cells:cells.map(row=>Array.from(row,(_,x)=>x===4?"#":".").join(""))
+    }])};
+    const second=await exportGame(temp,"web",{rows:()=>structuredClone(source.objects),assets:source.assets});
+    await page.goto(require("node:url").pathToFileURL(second.entry).href);
+    await page.waitForFunction(()=>document.querySelector("#hud")?.textContent?.includes("0 / 3"));
+    await page.keyboard.down("d");
+    await page.waitForFunction(()=>document.querySelector("#hud")?.textContent?.includes("You win"),null,{timeout:15000});
+    await page.keyboard.up("d");
     assert.deepEqual(errors, []);
     assert.deepEqual(network, []);
     console.log(
-      "PASS actual exported offline RailRunner HTML: WebGL2 side view, A/D, all three pickups, win, keyboard restart; no external requests",
+      "PASS actual exported offline RailRunner HTML: WebGL2 side view, A/D, all three pickups, win, keyboard restart; layered rail and non-solid artwork also traversed; no external requests",
     );
   } finally {
     if (browser) await browser.close();

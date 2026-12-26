@@ -1,5 +1,6 @@
 import { meshSchema } from "./mesh-recipe";
 import { entityId } from "./scene-values";
+import { sceneTimeline } from "./timeline";
 import { spinConfig } from "./spin";
 import {terrainProps} from "./world-terrain";
 import {props3d} from "./character3d";
@@ -46,6 +47,7 @@ export const trigger = z
 export const props = {
   ...props2d,
   mesh: meshSchema.nullable().optional(),
+  timeline: sceneTimeline.nullable().optional(),
   spin: spinConfig.nullable().optional(),
   ...props3d,
   ...terrainProps,

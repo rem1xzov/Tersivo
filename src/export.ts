@@ -26,6 +26,7 @@ export async function exportGame(parent, target, scene, doc?) {
       const code = compile(rows),
         trial = new Game(structuredClone(rows), code);
       try {
+        trial.setUiTimelines(shape.ui||[]);
         trial.step(1 / 60);
       } finally {
         trial.close();

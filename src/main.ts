@@ -1,3 +1,4 @@
+import {runtimeProfiler} from "./profiler-host";
 import {rowDelta} from "./scene-delta";
 import {checkScriptDraft} from "./script-check-client";
 import {playInputKeys} from "./character3d";
@@ -143,6 +144,10 @@ function error(e) {
   errors.push(String(e).slice(0, 300));
   errors = errors.slice(-10);
 }
+function readProfile(){
+  runtimeProfiler.bind(studio.scene,studio.active.game);
+  return runtimeProfiler.read(studio.scene);
+}
 function run(op, a) {
   try {
     if (
@@ -150,6 +155,7 @@ function run(op, a) {
       !["state", "errors"].includes(op)
     )
       throw Error("Editor is restarting");
+    if (op === "runtime_profile") return readProfile();
     if (op === "project_state") return campaigns.state();
     if (["project_graph","campaign_playtest","project_propose"].includes(op))return campaigns.op(op,a);
     if(op==="external_project_edit")return campaigns.legacy(a);
@@ -329,6 +335,17 @@ async function editorCall(event, op, a) {
       if (updates?.state.phase==="installing") throw Error("Editor is restarting");
       if(op==="autoPlan"){if(["planning","review","applying","testing","repairing"].includes(autonomous.status().phase))throw Error("Finish or stop the active run first.");thisTurn=autoTurn=beginTurn(a,"auto");bindTeam(thisTurn,a);return autonomous.start({...a,prompt:thisTurn.text},thisTurn.history);}
       if(!autoTurn||!memory().current(autoTurn))throw Error("No matching plan awaiting review.");return autonomous.approve(a);
+    }
+    if (["profilerStart","profilerStop","profilerFrames"].includes(op)) {
+      if(!win || event?.sender!==win.webContents || event?.senderFrame!==win.webContents.mainFrame)
+        throw Error("Profiler controls require the editor window.");
+      if(op==="profilerStart"){
+        const g=studio.active.game;if(!g)throw Error("Start Play before recording.");
+        const level=studio.info().preview;
+        return {captureId:runtimeProfiler.start(studio.scene,g,level)};
+      }
+      if(op==="profilerStop")return {ok:runtimeProfiler.stop(studio.scene,a?.captureId)};
+      return {ok:runtimeProfiler.appendFrames(studio.scene,a?.captureId,a?.intervals)};
     }
     if (op === "uiLanguage") {
       if (a !== "en" && a !== "ru") return { ok:false };
@@ -728,6 +745,9 @@ else
     setInterval(() => {
       let now = performance.now();
       try {
+        const activeGame=studio.active.game;
+        const probe=runtimeProfiler.bind(studio.scene,activeGame);
+        if(activeGame)activeGame.profiler=probe;
         if(studio.tick(Math.min(0.1, (now - last) / 1000))){scene=studio.active;revision++;}
       } catch (e) {
         error(e);

@@ -18,6 +18,7 @@ export const toolDescriptions = {
     "Hold the listed keys in live Play mode. An empty array releases them.",
   assets:
     "List project assets; includeCatalog:true also returns placeable built-in models with keys, descriptions and sizes. Never returns binary data.",
+  runtime_profile: "Read a local, opt-in editor Play recording: rendered viewport frame intervals, simulation/physics/script wall times, hot script object IDs and main-process/system memory. Does not start recording. Missing samples are null, not zero. Ask the owner to open Profiler and record Play.",
   collisions: "Read up to 16 recent collider ID pairs from the live game.",
   play: "Start live gameplay from the active edit scene. Use playtest for isolated assertions.",
   stop: "Stop live gameplay and restore original edit transforms.",
@@ -41,6 +42,7 @@ export const toolSchemas = {
   },
   assets: {includeCatalog:z.boolean().optional()},
   collisions: {},
+  runtime_profile: {},
   play: {},
   stop: {},
   undo: {},

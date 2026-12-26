@@ -17,7 +17,7 @@ export const collabDocs={
 };
 const ttl=10*60_000, limit=4;
 // Allowlist rather than excluding today's mutation tools. New tools default to paused.
-const sideEffectFree=new Set(["scene_query","assets","project_graph","project_state","mcp_handshake","team_brief","team_contribute"]);
+const sideEffectFree=new Set(["scene_query","runtime_profile","assets","project_graph","project_state","mcp_handshake","team_brief","team_contribute"]);
 export function teamReadOnlyTool(op:unknown){return typeof op==="string"&&sideEffectFree.has(op);}
 type Scope = {projectId:string,sceneId:string,revision:number};
 type Guest = {name:string,note:string};

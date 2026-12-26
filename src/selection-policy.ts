@@ -5,7 +5,7 @@ import type { z } from "zod";
 // disposable preview additionally checks kind, physics, nesting and asset constraints.
 // New schema fields do not silently become permissions in a selected-object request.
 const appearance = new Set(["name", "p", "r", "s", "color", "metalness", "roughness", "intensity", "light"]);
-const components = new Set(["mesh", "spin", "body", "mass", "bounce", "role", "speed", "trigger", "door",
+const components = new Set(["mesh", "timeline", "spin", "body", "mass", "bounce", "role", "speed", "trigger", "door",
   "rpg", "character3d", "collider3d", "sprite2d", "tilemap2d", "camera2d", "animation", "feedback", "terrain"]);
 // Sending the bounded authored config prevents a partial model reply from
 // silently erasing omitted component options. Oversized components are read-only

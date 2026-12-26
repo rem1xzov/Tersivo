@@ -88,7 +88,9 @@ export function mountGameUI(
       signature = "";
       return;
     }
-    const sig = JSON.stringify([layout, menu, language()]);
+    // The view only needs to know whether a widget is animated. Do not serialize
+    // hundreds of already-validated keys each render tick.
+    const sig = JSON.stringify([layout.map(({timeline,...w})=>[w,!!timeline]), menu, language()]);
     if (sig !== signature) {
       const changedMenu =
         layer.dataset.menu !== undefined && layer.dataset.menu !== String(menu);
@@ -158,6 +160,11 @@ export function mountGameUI(
     }
     const data = status?.rpg;
     for (const w of current) {
+      if(w.timeline){
+        const pose=status?.widgetPose?.[w.id], el=nodeById.get(w.id)!;
+        el.style.opacity=String(pose?.["ui.opacity"]??1);
+        el.style.transform=`translate(${pose?.["ui.x"]??0}px,${pose?.["ui.y"]??0}px) scale(${pose?.["ui.scale"]??1})`;
+      }
       if (w.kind === "button") continue;
       const title = w.label || t(defaults[w.kind]),
         el = nodeById.get(w.id)!;

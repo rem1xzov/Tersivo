@@ -198,6 +198,34 @@ async function exercise(Project, core, tmp) {
     });
     const good = { op: "set", id, s: [-0.5, 0, 2] },
       before = scene.rows();
+    const timeline = require("./timeline.test.cjs").graph();
+    const animationEdit = {op:"set", id, timeline};
+    assert.deepEqual((await model(animationEdit)).actions,[animationEdit]);
+    assert.deepEqual(proposal(animationEdit).actions[0].edit, animationEdit);
+    assert.equal(!!(await bridge(animationEdit)).isError,false);
+    const readTimeline = async (q, pin=revision) => {
+      const r=await bridge({op:"scene_query",ids:[id],timeline:{id,...q},revision:pin});
+      assert(!r.isError,r.content[0].text);return JSON.parse(r.content[0].text).timeline;
+    };
+    const outline=await readTimeline({});
+    assert.deepEqual(outline.transitions,timeline.transitions);
+    const reconstructed={initial:outline.initial,states:[],transitions:outline.transitions};
+    for (const name of outline.states) {
+      const head=await readTimeline({state:name}),tracks=[];
+      for(const property of head.tracks)tracks.push((await readTimeline({state:name,property})).track);
+      reconstructed.states.push({name,duration:head.duration,loop:head.loop,tracks});
+    }
+    assert.deepEqual(reconstructed,timeline);
+    assert((await bridge({op:"scene_query",timeline:{id,state:"Missing"}})).isError);
+    assert((await bridge({op:"scene_query",timeline:{id},revision:revision-1})).isError);
+    const measured = await bridge({op:"playtest",steps:[{keys:["KeyE"],frames:16}],
+      expect:{timeline:{id,state:"Open",property:"r.y",value:90,tolerance:.001}}});
+    assert(!measured.isError, measured.content[0].text);
+    const measuredReport = JSON.parse(measured.content[0].text);
+    assert.equal(measuredReport.passed,true, JSON.stringify(measuredReport));
+    assert.equal(measuredReport.observed.timeline.value,90);
+    scene.run("undo");assert.deepEqual(scene.rows(),before);
+    console.log("PASS timeline via real stdio MCP and planner fixture: write graph, input transition and verify actual pose.");
     assert.deepEqual((await model(good)).actions, [good]);
     assert.deepEqual(proposal(good).actions[0].edit, good);
     assert.equal(!!(await bridge(good)).isError, false);

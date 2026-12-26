@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8" /><meta
   http-equiv="Content-Security-Policy"
   content="default-src 'self';img-src 'self' data: blob:;media-src 'self' data:;connect-src 'self' data: blob:;style-src 'self' 'unsafe-inline'"
-/><title>Tersivo 0.0.18</title>
+/><title>Tersivo 0.0.19</title>
 <link rel="stylesheet" href="out/view.css" />
 <header id="workspaceHeader">
   <div class="menu-line">
@@ -333,6 +333,7 @@ game.spawn(kind,name,p) · game.remove(id)</code>
 <footer id="bottomDock" aria-label="Workspace dock">
   <div class="line dock-tabs" role="tablist" aria-label="Workspace dock">
     <button id="libraryTab" class="selected" role="tab" aria-selected="true" aria-controls="projectAssets">Project</button><button id="consoleTab" role="tab" aria-selected="false" aria-controls="log">Console</button><button id="agentDockTab" role="tab" aria-selected="false" aria-controls="agent">Agent</button>
+    <button id="profilerTab" role="tab" aria-selected="false" aria-controls="profilerPanel">Profiler</button>
     <span id="assetHelp">Click to add a model or apply a texture</span>
   </div>
   <div id="projectAssets" role="tabpanel" aria-labelledby="libraryTab">
@@ -348,6 +349,10 @@ game.spawn(kind,name,p) · game.remove(id)</code>
       <div id="library"></div><p id="noAssets" hidden></p>
     </div>
   </div>
+  <section id="profilerPanel" role="tabpanel" aria-labelledby="profilerTab" hidden>
+    <div class="profiler-actions"><button type="button" id="profilerRecord">Record Play</button><button type="button" id="profilerShare" title="Insert report into the message field without sending it." disabled>Send report to chat</button></div>
+    <output id="profilerState" aria-live="off"></output><dl id="profilerMetrics" hidden></dl>
+  </section>
   <pre id="log" role="tabpanel" aria-labelledby="consoleTab" hidden></pre>
 </footer>
 <div id="workspaceStatus"><span class="status-pip" aria-hidden="true"></span><span id="workspaceState">Edit mode</span><span id="statusSelection"></span><span id="native"></span></div>

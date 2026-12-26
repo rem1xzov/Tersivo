@@ -1,3 +1,4 @@
+import {setupProfiler,profilerViewportFrame,profilerViewportPaused} from "./profiler-panel";
 import {applyRows} from "./scene-delta";
 import { mountLayout } from "./layout-panel";
 import { syncNodeTransform } from "./world-transform";
@@ -73,9 +74,12 @@ let drawFrame = 0,
   activeCamera;
 function requestDraw() {
   if (drawFrame || document.hidden) return;
-  drawFrame = requestAnimationFrame(() => {
+  drawFrame = requestAnimationFrame(stamp => {
     drawFrame = 0;
-    if (!document.hidden) renderer.render(scene, activeCamera || camera);
+    if (!document.hidden) {
+      renderer.render(scene, activeCamera || camera);
+      if(state?.playing)profilerViewportFrame(stamp);else profilerViewportPaused();
+    }
   });
 }
 window.onerror = (m) => {
@@ -860,5 +864,6 @@ function renderLibrary() {
 }
 
 import {installWorkspace, updateAssets, filterHierarchy, workspaceState} from "./workspace-shell";
+setupProfiler();
 installWorkspace();
 loop();

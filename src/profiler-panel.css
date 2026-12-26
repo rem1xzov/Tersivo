@@ -1,0 +1,32 @@
+#profilerPanel {
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 12px;
+  color: var(--text);
+  font-size: 12px;
+}
+#profilerPanel .profiler-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#profilerPanel output {
+  display: block;
+  color: var(--muted);
+  margin: 5px 0;
+}
+#profilerMetrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 4px 12px;
+  margin: 6px 0;
+}
+#profilerMetrics dt {
+  font-size: 11px;
+  color: var(--muted);
+}
+#profilerMetrics dd {
+  font: 600 13px var(--mono);
+  margin: 2px 0;
+}
