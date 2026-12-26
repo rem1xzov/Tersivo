@@ -62,12 +62,14 @@ export class Game {
       this.vm = engine.newContext();
       this.vm.runtime.setMemoryLimit(12 * 1024 * 1024);
       this.vm.runtime.setMaxStackSize(256 * 1024);
-      this.vm.runtime.setInterruptHandler(() => Date.now() > this.deadline);
       try {
         // User code runs only inside QuickJS. Data-in / checked JSON-out, no host
         // callbacks, heap references, network, imports, or filesystem handles.
         this.evaluate(scriptPrelude);
         const setup=this.vm.evalCode("scriptFrame.begin");if(setup.error){setup.error.dispose();throw Error("Script initialization failed");}this.frameSetup=setup.value;
+        // Only the fixed engine prelude runs before this point. A cold WASM
+        // start must not consume a project script's execution window.
+        this.vm.runtime.setInterruptHandler(() => Date.now() > this.deadline);
         for (const entry of code)
           this.evaluate(
             "function update" + entry.id +

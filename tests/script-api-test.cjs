@@ -18,6 +18,19 @@ const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("n
       if(game.pressed("KeyQ"))game.broadcast("raise",5);
     `});
     const original=p.scene.rows(),source=original.find(o=>o.id===ctl).script;
+    // Simulate descheduling during the fixed engine prelude, before any
+    // authored source. Keep the real QuickJS interrupt hook for user scripts.
+    const evaluate = checker.Game.prototype.evaluate;
+    checker.Game.prototype.evaluate = function(src,id) {
+      if (id !== undefined) return evaluate.call(this,src,id);
+      const clock = Date.now;
+      let reads = 0;
+      Date.now = () => clock() + (reads++ ? 100 : 0);
+      try { return evaluate.call(this,src,id); }
+      finally { Date.now = clock; }
+    };
+    try { new checker.Game(structuredClone(original),checker.compile(original)).close(); }
+    finally { checker.Game.prototype.evaluate = evaluate; }
     assert.deepEqual(checker.typeScriptDiagnostics(source),[]);
     const type=checker.validateScriptDraft(original,ctl,'const count: number="oops";');
     assert.equal(type.ok,true);assert.equal(type.diagnostics[0].code,2322);assert.equal(type.diagnostics[0].line,1);

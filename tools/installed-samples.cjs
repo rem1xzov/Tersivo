@@ -52,7 +52,8 @@ module.exports = async function checkInstalledSamples(app, page, tool) {
       assert(test.passed,JSON.stringify(test));assert.equal((await call("state")).revision,graph.revision);
     }
     if (name === "RailRunner") assert(state.objects.some(o => o.sprite2d), "Missing packaged sprites");
-    assert.equal((await call("play")).ok, true);
+    const started = await call("play");
+    assert.equal(started.ok, true, "Cannot play " + file + ": " + JSON.stringify(started));
     await observe(s=>s.frame>1, "Playback did not advance", 15000);
     if (name === "MosslightPost") {
       // Play a shipped, authored RPG through the actual editor; no model fixture,
