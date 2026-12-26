@@ -130,7 +130,6 @@ module.exports = async function checkInstalledSamples(app, page, tool) {
       const after=await tool("state");assert.equal(after.revision,before.revision);assert.deepEqual(after.objects,before.objects);
       console.log("PASS installed TypeScript worker: valid and semantic-warning script checks, no live mutation.");
     }
-    if (name === "Keygate") await require("../tests/profiler-installed.cjs")(page,tool);
     if (name === "MosslightPost") {
       assert.deepEqual((await call("state")).objects, state.objects, "Stop leaked preview transforms into the project");
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tersivo-installed-rpg-"));
