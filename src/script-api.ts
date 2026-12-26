@@ -1,4 +1,4 @@
-import { worldTransforms } from "./world-transform";
+import { visibleInHierarchy, worldTransforms } from "./world-transform";
 
 export const SCRIPT_STATE_LIMIT=2048;
 export const SCRIPT_MESSAGES_LIMIT=64;
@@ -34,6 +34,10 @@ export class ScriptScope {
     return {objects,pressed};
   }
   input(id:number){return {state:this.state.get(id)??{},messages:this.inbox.get(id)??[]};}
+  private active(id:number) {
+    return visibleInHierarchy(this.rows.get(id),this.rows,this.game.hidden)
+      && this.game.rows.some(o=>o.id===id);
+  }
   private send(from:number,ids:number[],key:unknown,value:unknown){
     if(typeof key!=="string"||!keyPattern.test(key)||!scalar(value))throw Error("Invalid script message");
     if(this.delivered+ids.length>SCRIPT_MESSAGES_LIMIT)throw Error("Script message budget exceeded");
@@ -51,11 +55,11 @@ export class ScriptScope {
       if(!Array.isArray(cmd))throw Error("Invalid game command");
       const [op,a,b,c]=cmd;
       if(op==="send"){
-        if(cmd.length!==4||!Number.isSafeInteger(a)||!this.owners.includes(a)||this.game.hidden.has(a)||!this.game.rows.some(o=>o.id===a))throw Error("Message target must be an active scripted object");
+        if(cmd.length!==4||!Number.isSafeInteger(a)||!this.owners.includes(a)||!this.active(a))throw Error("Message target must be an active scripted object");
         this.send(id,[a],b,c);
       }else if(op==="broadcast"){
         if(cmd.length!==3)throw Error("Invalid script message");
-        this.send(id,this.owners.filter(target=>!this.game.hidden.has(target)&&this.game.rows.some(o=>o.id===target)),a,b);
+        this.send(id,this.owners.filter(target=>this.active(target)),a,b);
       }else if(op==="setPosition"||op==="setRotation"||op==="setScale"){
         const row=this.game.rows.find(o=>o.id===a);
         if(cmd.length!==3||!Number.isSafeInteger(a)||!vec(b)||!row||this.game.hidden.has(a)||!['Cube','Sphere','Model'].includes(row.kind)||row.body!=="Off"||row.role!=="None"||row.trigger||row.door||row.rpg||row.tilemap2d||row.parent||this.game.rows.some(o=>o.parent===a))throw Error("Script transform target must be a visible ordinary non-physical root leaf mesh");

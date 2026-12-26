@@ -11,6 +11,17 @@ export function syncNodeTransform(node: Object3D, row: any) {
   node.scale.fromArray(row.s);
 }
 
+// Unlike a transform snapshot, visibility can change inside a tick when
+// a pickup is collected. Read the live hidden set on each behavior dispatch.
+export function visibleInHierarchy(row: any, rows: ReadonlyMap<number, any>, hidden: ReadonlySet<number>) {
+  for (let depth = 0; depth <= 64; depth++) {
+    if (!row || hidden.has(row.id)) return false;
+    if (row.parent == null) return true;
+    row = rows.get(row.parent);
+  }
+  return false;
+}
+
 type Entry = { matrix: Matrix4; depth: number };
 /** Per-snapshot resolver. A hidden or invalid ancestor invalidates its whole subtree.
  * Results (including misses) are cached only for this snapshot. Callers must not mutate matrices. */

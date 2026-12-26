@@ -32,15 +32,35 @@ function requestBody(format: Format, url: string, model: string, o: Options, pri
   }
 }
 
+// The editor asks for a single text plan and cannot resume tool turns.
+// Refusals and tool requests are terminal, not JSON errors to retry.
+function blockedTurn(format: Format, data: any) {
+  const choice = data?.choices?.[0];
+  switch (format) {
+    case "Chat":
+      return ["tool_calls","function_call","content_filter"].includes(choice?.finish_reason)
+        || !!choice?.message?.refusal || !!choice?.message?.function_call
+        || !!choice?.message?.tool_calls?.length
+        || (Array.isArray(choice?.message?.content) && choice.message.content.some(p => p?.type === "refusal"));
+    case "Anthropic":
+      return ["refusal","tool_use","pause_turn"].includes(data?.stop_reason)
+        || (Array.isArray(data?.content) && data.content.some(p => ["tool_use","server_tool_use"].includes(p?.type)));
+    case "Responses":
+      return Array.isArray(data?.output) && data.output.some(item =>
+        item?.type === "function_call" ||
+        (Array.isArray(item?.content) && item.content.some(p => p?.type === "refusal")));
+  }
+}
+
 // A provider can stop mid-plan even when its visible prefix parses as JSON.
 // Do not salvage or apply any such prefix. Missing finish metadata remains
 // supported by compatible providers; explicit limits/failure are never success.
 function incomplete(format: Format, data:any) {
   switch(format) {
-    case "Chat": return ["length","max_tokens","content_filter"].includes(data?.choices?.[0]?.finish_reason);
-    case "Anthropic": return ["max_tokens","model_context_window_exceeded","refusal"].includes(data?.stop_reason);
+    case "Chat": return ["length","max_tokens"].includes(data?.choices?.[0]?.finish_reason);
+    case "Anthropic": return ["max_tokens","model_context_window_exceeded"].includes(data?.stop_reason);
     case "Responses": return ["incomplete","failed","cancelled","in_progress","queued"].includes(data?.status)
-      || (Array.isArray(data?.output) && data.output.some(item=>item?.type==="message" && item?.status==="incomplete"));
+      || (Array.isArray(data?.output) && data.output.some(item=>item?.type==="message" && item?.status != null && item.status !== "completed"));
   }
 }
 function visibleText(format: Format, data: any) {
@@ -104,6 +124,7 @@ export async function requestProviderJSON(config: Config, options: Options) {
   options.onUsage?.(usage);
   const reportedOutput=data?.usage?.output_tokens ?? data?.usage?.completion_tokens;
   if(Number.isSafeInteger(reportedOutput) && reportedOutput>options.outputTokens) throw Error("Provider exceeded the requested output limit.");
+  if(blockedTurn(config.format,data)) throw Error("Provider did not finish the plan response.");
   if(incomplete(config.format,data)) throw new InvalidPlanResponse("Provider did not finish the plan response.");
   const text=visibleText(config.format,data);
   if(!text || text.length>48000) throw new InvalidPlanResponse("Provider returned no usable text.");

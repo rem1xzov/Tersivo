@@ -279,6 +279,19 @@ async function exercise(Project, core, tmp) {
     assert.equal(scene.items.get(leaf).parent,ids[2]);
     matrices().forEach((m,i) => m.forEach((v,k) => assert(Math.abs(v-originalWorld[i][k]) < 1e-8)));
     console.log("PASS MCP group preview, rollback, stale guard, Undo and nested world transforms");
+    const pickup = direct({op:"create",kind:"Sphere",role:"Pickup",p:[0,1,0]});
+    const hidden = direct({op:"create",kind:"Cube",parent:pickup,p:[0,2,0]});
+    const beforePlay = scene.rows();
+    const observed = await bridge({op:"playtest",steps:[{keys:[],frames:1}],
+      preview:{revision,actions:[{op:"create",kind:"Cube",role:"Player",p:[0,1,0]}]},
+      expect:{result:"win",objectAt:{id:hidden,p:[0,2,0],tolerance:0.01}}});
+    assert(!observed.isError,observed.content[0].text);
+    const report = JSON.parse(observed.content[0].text);
+    assert.equal(report.checks.result,true);
+    assert.equal(report.checks.objectAt,false);
+    assert.equal(report.passed,false);
+    assert.deepEqual(scene.rows(),beforePlay);
+    console.log("PASS MCP preview rejects objectAt under collected parent");
     const row = scene.rows()[0],
       invalid = project.serialize();
     invalid.levels[0].objects = [{ ...row, s: [1, 1, 1_000_001] }];

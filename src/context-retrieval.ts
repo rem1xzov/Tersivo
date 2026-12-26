@@ -1,7 +1,7 @@
 // One ranked, read-only view over the same authored IDs/registry that the editor uses.
 // Ranking changes visibility, never edit permissions. No model or embeddings needed.
 import { keyForAsset, worldCatalog } from "./asset-registry";
-import { normalizeLabel, labelWords, wordKey } from "./context-terms";
+import { objectIdPattern, normalizeLabel, labelWords, wordKey } from "./context-terms";
 
 const safeName = (s: unknown) =>
   typeof s === "string" ? (s.split(/[\\/]/).at(-1) || "").slice(0, 80) : "";
@@ -31,14 +31,15 @@ export function sceneRetrieval(
       }
     return Math.min(12, used.size);
   };
-  const idScore = new Map<number, number>();
-  for (const [a, i] of [
-    ...request.matchAll(/(?:#|№|\bid\s*[:=]?)\s*(\d{1,9})(?!\d)/gu),
-  ].map((m, i) => [Number(m[1]), i])) {
-    if (!idScore.has(a)) idScore.set(a, 10000 - Math.min(i, 99));
+  // Numeric references and failure evidence are ordered, not soft hints.
+  // Label matches must not displace a failed checkpoint from a compact page.
+  const pins = new Map<number, number>();
+  function pin(id: number) {
+    if (!pins.has(id)) pins.set(id, pins.size);
   }
-  if (selectedId && !idScore.has(selectedId)) idScore.set(selectedId, 6000);
-  priorityIds.slice(0, 32).forEach((id, i) => idScore.set(id, 20000 - i));
+  priorityIds.slice(0,32).forEach(pin);
+  for (const match of request.matchAll(objectIdPattern)) pin(Number(match[1]));
+  if (selectedId) pin(selectedId);
   const byAsset = new Map<string, any>(assets.map((a) => [a.id, a]));
   const ranked = rows
     .map((o) => {
@@ -59,7 +60,7 @@ export function sceneRetrieval(
           ...labels(asset?.tags),
         ]) *
           15;
-      const relevance = (idScore.get(o.id) ?? 0) + match;
+      const relevance = pins.has(o.id) ? 1 + match : match;
       return {
         row: o,
         relevance,
@@ -69,7 +70,9 @@ export function sceneRetrieval(
           (o.rpg ? 4 : 0),
       };
     })
-    .sort((a, b) => b.score - a.score || a.row.id - b.row.id);
+    .sort((a, b) =>
+      (pins.get(a.row.id) ?? pins.size) - (pins.get(b.row.id) ?? pins.size) ||
+      b.score - a.score || a.row.id - b.row.id);
   const linked = new Set<string>();
   for (const x of ranked.slice(0, 8))
     if (x.relevance)

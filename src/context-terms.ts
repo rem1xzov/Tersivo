@@ -15,3 +15,7 @@ export function wordKey(word: string) {
     "$1",
   );
 }
+
+// NFKC folds the numero sign to "No". Use one grammar for scene search
+// and history so a reference copied from the Russian inspector works in both.
+export const objectIdPattern = /(?:#|№|\b(?:id|no)\.?\s*[:=]?\s*)\s*(\d{1,9})(?!\d)/gi;

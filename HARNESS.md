@@ -71,3 +71,11 @@ sibling, so pick 2–24. Existing IDs, descendants and components remain intact.
 Root-only components reject the batch. Local-coordinate scripts may need edits.
 Autonomous proposals expand these operations into reviewed create/set actions
 using the captured scene allocator. They remain unavailable to repair plans.
+
+### Reliability checks (0.0.17)
+
+The objectAt assertion checks local position and requires a visible ancestor chain.
+A collected parent hides its children even if the child ID is still present.
+Repair context prioritizes the failed step before the final assertion and unrelated
+successful targets. Use explicit IDs to disambiguate names. See the
+[fixture comparison and limitations](docs/audit-0.0.17.md).

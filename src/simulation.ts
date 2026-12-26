@@ -1,3 +1,4 @@
+import { visibleInHierarchy } from "./world-transform";
 import {CharacterMotor} from "./character3d";
 import { RpgRun } from "./rpg";
 import {ScriptScope,scriptPrelude} from "./script-api";
@@ -133,7 +134,7 @@ export class Game {
         }
       }
     }
-    const index = new Map(this.rows.map((o) => [o.id, o]));
+    const index = new Map<number, any>(this.rows.map((o) => [o.id, o]));
     this.physics.step(dt, (row) => Object.assign(index.get(row.id), row));
     const start = Date.now();
     this.rpg?.begin();
@@ -149,7 +150,7 @@ export class Game {
     // cause an adjacent script to skip its update.
     for (const o of this.vm ? this.rows.slice() : this.rows) {
       if (this.rpg?.removed.has(o.id)) continue;
-      if (this.hidden.has(o.id)) continue;
+      if (this.hidden.size && !visibleInHierarchy(o,index,this.hidden)) continue;
       if (this.scriptIds.has(o.id)) {
         if (Date.now() - start > 100)
           throw scriptError(o.id,"Script frame budget exceeded");

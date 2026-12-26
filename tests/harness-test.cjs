@@ -52,6 +52,20 @@ async function main() {
       steps: [{ keys: ["KeyD"], frames: 60 }],
       expect: { minScore: 1, result: "win" },
     };
+    const hiddenChild = playtest([...rows,row(4,{parent:3,p:[0,2,0]})],{
+      steps:request.steps,expect:{result:"win",objectAt:{id:4,p:[0,2,0],tolerance:0.1}},
+    });
+    assert.equal(hiddenChild.checks.result,true);
+    console.log("Hidden pickup child accepted:",hiddenChild.passed);
+    assert.equal(hiddenChild.checks.objectAt,false);
+    assert.equal(hiddenChild.passed,false);
+    const hiddenScript = playtest([
+      ...rows, row(4,{role:"Pickup",p:[12,1,0]}),
+      row(5,{parent:3}),row(6,{parent:5,script:'if(time > 0.6) game.finish("lose");'}),
+    ],{steps:request.steps,expect:{result:"running",minScore:1}});
+    console.log("Hidden descendant script outcome:",hiddenScript.result);
+    assert.equal(hiddenScript.checks.minScore,true);
+    assert.equal(hiddenScript.result,"running");
     const before = JSON.stringify(rows);
     const a = playtest(rows, request),
       b = playtest(rows, request);

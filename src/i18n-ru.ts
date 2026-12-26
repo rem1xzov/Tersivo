@@ -68,6 +68,7 @@ export const russian: Record<string, string> = {
   "Describe the game, its controls and goal": "Опишите игру, управление и цель",
   "Describe a starter game to replace the scene": "Опишите шаблон игры для замены сцены",
   "Generate game only accepts non-destructive scene edits without scripts.": "В этом режиме нельзя удалять объекты, управлять запуском или записывать скрипты.",
+  "Provider did not finish the plan response.": "Провайдер не завершил ответ с планом.",
   "Provider returned no usable text.": "Провайдер не вернул пригодный для чтения текст.",
   "Provider returned invalid response JSON.": "Провайдер вернул ответ в неверном формате JSON.",
   "Provider context exceeds its size budget.": "Контекст запроса превышает допустимый размер.",

@@ -212,3 +212,41 @@ test("unknown field diagnostics do not echo arbitrary rejected key text", () => 
   assert.equal(issues[0].path,"actions.0");
   assert(!JSON.stringify(issues).includes("secret-example"));
 });
+
+test("explicit references and failed checkpoints survive ranking and compact repair", () => {
+  const scenarios = [
+    ["Сдвинь №178",178],
+    ["Выбери № 179",179],
+    ["Inspect No. 180",180],
+    ["Inspect ID: 181",181],
+    ["Inspect #182",182],
+    ["Move #183 near Fixture #1",183],
+  ];
+  const hits = scenarios.map(([prompt,id]) =>
+    current.editContext(rows,prompt,assets,[],false).objects[0]?.id === id);
+  // A late failed step competes with a final assertion and 11 prior passes.
+  const steps = Array.from({length:12},(_,i)=>({
+    keys:[], frames:1, expect:{objectAt:{id:150+i,p:[0,0,0],tolerance:0.1}},
+  }));
+  const repairHits = [];
+  for (let i=0;i<steps.length;i++) {
+    const report = {checks:{["step"+(i+1)+".objectAt"]:false},
+      trace:[{step:i+1,checks:{objectAt:false}}]};
+    const ids = current.repairTargets(rows,{steps,expect:steps[0].expect},report);
+    const page = current.editContext(rows,"Fixture",assets,[],false,{}, {compact:true,ids});
+    repairHits.push(page.objects[0]?.id === 150+i);
+  }
+  console.log("Fixture top-1: references",hits.filter(Boolean).length,"/ 6, repairs",repairHits.filter(Boolean).length,"/ 12");
+  assert(hits.every(Boolean));
+  assert(repairHits.every(Boolean));
+});
+
+test("a failed named final goal outranks previously passed numeric checks", () => {
+  const steps = Array.from({length:12}, (_,i) => ({
+    keys:[], frames:1, expect:{objectAt:{id:i+1,p:[0,0,0],tolerance:0.1}},
+  }));
+  const test = {steps,expect:{objectAt:{name:rows[200].name,p:[1,2,3],tolerance:0.1}}};
+  const ids = current.repairTargets(rows,test,{checks:{objectAt:false},trace:[]});
+  const page = current.editContext(rows,"Fixture",assets,[],false,{}, {compact:true,ids});
+  assert.equal(page.objects[0].id,201);
+});

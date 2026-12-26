@@ -38,12 +38,9 @@ export async function exportGame(parent, target, scene, doc?) {
       return { id, name, next, music, rows, code };
     },
   );
-  const dir = await fs.mkdtemp(path.join(parent, "Tersivo-Game-"));
-  const win = target === "win";
-  const android = target === "android-project" || target === "android-apk";
-  const root = android ? path.join(dir,"app","src","main","assets","game") : win ? path.join(dir, "resources", "app") : dir;
-  await fs.mkdir(root, { recursive: true });
-  const script = await fs.readFile(path.join(__dirname, "player.js"), "utf8");
+  // Project.serialize returns the live document. Freeze all payload bytes
+  // before yielding to editor commands, including the Android title.
+  const {id: projectId, title: projectTitle} = shape;
   const assets = Object.fromEntries(
     Object.entries(shape.assets).filter(([id]) => used.has(id)),
   );
@@ -56,6 +53,12 @@ export async function exportGame(parent, target, scene, doc?) {
     levels,
     assets,
   }).replaceAll("<", "\\u003c");
+  const dir = await fs.mkdtemp(path.join(parent, "Tersivo-Game-"));
+  const win = target === "win";
+  const android = target === "android-project" || target === "android-apk";
+  const root = android ? path.join(dir,"app","src","main","assets","game") : win ? path.join(dir, "resources", "app") : dir;
+  await fs.mkdir(root, { recursive: true });
+  const script = await fs.readFile(path.join(__dirname, "player.js"), "utf8");
   const html =
     '<!doctype html><meta charset="utf-8"><title>Tersivo Game</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>[hidden]{display:none!important}#campaign-menu{position:fixed;inset:0;display:grid;place-items:center;z-index:5;background:#0b141ee6;color:#e3f0ef;font:16px system-ui}#campaign-menu>div{max-width:28rem;padding:2rem}#campaign-menu h1{font-size:clamp(2rem,7vw,3.8rem);line-height:1.04;margin:0 0 1.5rem}#campaign-menu button,#campaign-tools button{border:1px solid #87bdb8;background:#183535;color:white;padding:.65rem .95rem;border-radius:.5rem;cursor:pointer;margin:.25rem}#campaign-menu p{font-size:.875rem;opacity:.8}#campaign-tools{position:fixed;bottom:1rem;right:1rem;z-index:4}body{margin:0;background:#20232b;overflow:hidden}#hud{position:absolute;top:16px;left:16px;padding:12px;background:#13232ee8;color:white;font:16px system-ui;white-space:pre-wrap}</style><div id="hud">Loading…</div><script type="application/json" id="data">' +
     data +
@@ -69,7 +72,7 @@ export async function exportGame(parent, target, scene, doc?) {
     path.join(__dirname, "../LICENSE"),
     path.join(dir, "Tersivo-LICENSE"),
   );
-  if (android) return exportAndroid(dir,target,shape.id,shape.title);
+  if (android) return exportAndroid(dir,target,projectId,projectTitle);
   if (win) {
     const base = path.dirname(process.execPath);
     await fs.copyFile(process.execPath, path.join(dir, "Game.exe"));

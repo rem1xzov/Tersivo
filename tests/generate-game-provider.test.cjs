@@ -89,3 +89,31 @@ test('Explicit token-limit or incomplete output is never accepted even when visi
    }
  }
 });
+
+test("valid JSON accompanying unfinished tools, refusals or pending messages is not a plan",async t=>{
+  let packet;
+  const {url}=await fixture(t,res=>res.end(JSON.stringify(packet)));
+  const text=JSON.stringify(design);
+  const cases=[
+    ["Chat",{choices:[{message:{content:text},finish_reason:"tool_calls"}]}],
+    ["Chat",{choices:[{message:{content:text,refusal:"declined"},finish_reason:"stop"}]}],
+    ["Anthropic",{content:[{type:"text",text}],stop_reason:"pause_turn"}],
+    ["Anthropic",{content:[{type:"text",text}],stop_reason:"tool_use"}],
+    ["Responses",{status:"completed",output:[{type:"message",status:"in_progress",content:[{type:"output_text",text}]}]}],
+    ["Responses",{status:"completed",output:[{type:"message",content:[{type:"output_text",text},{type:"refusal",refusal:"declined"}]}]}],
+  ];
+  let accepted=0;
+  for(const [format,body] of cases){
+    packet=body;
+    const config={...cfg,url,format};
+    for(const ask of [
+      ()=>agent(config,scene,undefined,[],undefined,key),
+      ()=>requestPlan(config,"plan",{request:cfg.prompt,scene},new AbortController().signal,()=>{},key),
+    ]) {
+      try {await ask(); accepted++;}
+      catch(e){assert.match(e.message,/did not finish the plan/);}
+    }
+  }
+  console.log("HTTP fixture unsafe plan acceptances:",accepted,"/ 12");
+  assert.equal(accepted,0);
+});

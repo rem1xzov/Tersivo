@@ -1,3 +1,4 @@
+import { visibleInHierarchy } from "./world-transform";
 // Expose measured numbers and identifiers, never script sources, stacks or thrown text.
 const word = (s: unknown) =>
   typeof s === "string" && /^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(s);
@@ -125,11 +126,14 @@ export function evaluateExtras(
       r.dialogue.index === expect.dialogue.index,
     );
   if (expect?.objectAt) {
+    // Keep local coordinates, but require the same visible ancestor chain
+    // as the runtime script query. A collected parent hides its entire tree.
+    const rows = new Map<number, any>(game.rows.map(o => [o.id,o]));
     const q = expect.objectAt,
       matches = game.rows.filter(
         (o) =>
           (q.id !== undefined ? o.id === q.id : o.name === q.name) &&
-          !game.hidden.has(o.id),
+          visibleInHierarchy(o,rows,game.hidden),
       );
     const obj = matches.length === 1 ? matches[0] : null;
     const dist = obj ? Math.hypot(...obj.p.map((n, i) => n - q.p[i])) : null;

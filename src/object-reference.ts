@@ -1,4 +1,4 @@
-import { normalizeLabel as normalize, labelWords as words, wordKey } from "./context-terms";
+import { objectIdPattern as idExpr, normalizeLabel as normalize, labelWords as words, wordKey } from "./context-terms";
 // Named-object references are interpreted locally; only allow-listed labels are
 // searchable. Never tokenize a full row, data URI, script body or filesystem path.
 import { russian } from "./i18n-ru";
@@ -18,7 +18,6 @@ export function parseHistoryIntent(text: string): Intent | null {
   let phrase=match.slice(1).find(Boolean)!;
   // Do not turn a compound editing instruction into an unconditional local undo.
   if (stateTerms.test(phrase) || /[;\n]/.test(phrase)) return null;
-  const idExpr=/(?:#|№|\b(?:id|no)\.?\s*[:=]?\s*)\s*(\d{1,9})(?!\d)/gi;
   const ids=[...phrase.matchAll(idExpr)].map(x=>Number(x[1]));
   phrase=phrase.replace(idExpr," ");
   if(!ids.length && /^\d{1,9}$/.test(phrase.trim())){ids.push(Number(phrase.trim()));phrase="";}

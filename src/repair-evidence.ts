@@ -21,9 +21,9 @@ export function repairTargets(rows: any[], test: any, report: any) {
   const wants = [test.expect, ...test.steps.map((s) => s.expect)].filter(
     Boolean,
   );
-  const targetIds = rows
+  const targets = (goals: any[]) => rows
     .filter((o) =>
-      wants.some(
+      goals.some(
         (e) =>
           (e.objectAt?.name !== undefined && o.name === e.objectAt.name) ||
           (e.completedQuest !== undefined &&
@@ -32,16 +32,31 @@ export function repairTargets(rows: any[], test: any, report: any) {
       ),
     )
     .map((o) => o.id);
-  return [
+  // A failed checkpoint stops the run. Later assertions may be skipped or
+  // evaluated early, so prefer the actual failing segment over the final goal.
+  function failedFields(expected, checks) {
+    if (!expected) return [];
+    const keys = Object.keys(expected).filter(k => checks?.[k] === false);
+    return keys.length ? [Object.fromEntries(keys.map(k => [k,expected[k]]))] : [];
+  }
+  const goalIds = goals => [
+    ...goals.flatMap(e => [e.objectAt?.id, e.dialogue?.id]),
+    ...targets(goals),
+  ];
+  const failedSteps = (report?.trace ?? []).flatMap(seg =>
+    failedFields(test.steps[seg.step - 1]?.expect,seg.checks));
+  const failedFinal = failedFields(test.expect,report?.checks);
+  return [...new Set([
     report?.diagnostic?.objectId,
     ...(report?.trace?.flatMap((seg) =>
       seg.route && seg.route.status !== "reached"
         ? (seg.route.contactIds ?? [])
         : [],
     ) ?? []),
-    ...wants.flatMap((e) => [e.objectAt?.id, e.dialogue?.id]),
-    ...targetIds,
+    ...goalIds(failedSteps),
+    ...goalIds(failedFinal),
+    ...goalIds(wants),
     report?.player?.id,
     ...(report?.rpg?.events?.map((e) => e.id) ?? []),
-  ].filter(Number.isSafeInteger);
+  ].filter(Number.isSafeInteger))];
 }

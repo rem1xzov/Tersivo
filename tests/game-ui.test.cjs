@@ -149,11 +149,18 @@ async function test() {
         path.join(out, name),
       );
     fs.copyFileSync("LICENSE", path.join(tmp, "LICENSE"));
-    const file = await exportGame(tmp, "web", p.scene, p.serialize());
+    const snapshotTitle = p.info().title;
+    const writing = exportGame(tmp, "web", p.scene, p.serialize());
+    // Simulate another editor command while the export awaits filesystem I/O.
+    p.edit({op:"menu",title:"Later revision",enabled:true});
+    p.edit({op:"setGameUI",widgets:[]});
+    const file = await writing;
     const doc = fs.readFileSync(file.entry, "utf8"),
       raw = doc.match(
         /<script type="application\/json" id="data">([^<]+)<\/script>/,
       )[1];
+    console.log("Export title:",JSON.parse(raw).title,"expected:",snapshotTitle);
+    assert.equal(JSON.parse(raw).title,snapshotTitle);
     assert.deepEqual(JSON.parse(raw).ui, good);
     assert(raw.includes("\\u003cb>Journal"));
     console.log(
