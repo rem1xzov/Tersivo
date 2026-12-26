@@ -38,7 +38,12 @@ exports.scenario = async function (call) {
       input = JSON.parse(body.messages.at(-1).content);
     reqs.push(input);
     let value = first;
-    if (reqs.length >= 3) {
+    if (reqs.length >= 5) {
+      const pickup={...first.actions[1],p:[2,0.75,0]};
+      if(reqs.length===5) pickup.trigger={when:"enter",radius:1,finish:"win"};
+      const steps=reqs.length===7?[{keys:["KeyW"],frames:40},{keys:["KeyD"],frames:50}]:first.test.steps;
+      value={...first,actions:[first.actions[0],pickup],test:{steps,expect:{result:"win"}}};
+    } else if (reqs.length >= 3) {
       value = reqs.length === 3 ? {...gate,actions:gate.actions.slice(1)} : gate;
     } else if (reqs.length > 1) {
       const obj = input.scene.objects.find((o) => o.name === "QA beacon");
@@ -122,6 +127,20 @@ exports.scenario = async function (call) {
     await call("undo");
     assert.deepEqual((await call("state")).objects,initial.objects);
     console.log("PASS missing Player: Auto paused for Review, fixed gate test won and Undo restored starter.");
+    for(const [index,code] of [[5,"early_finish"],[7,"failed_route"]]){
+      const run=await call("autoPlan",{...cfg,autoApply:true});
+      const review=await wait("review");
+      assert.equal(reqs.length,index+1);
+      assert.equal(reqs[index].rejectedPlan.code,code);
+      assert.deepEqual((await call("state")).objects,initial.objects);
+      await call("autoApprove",{id:run.id,revision:run.revision});
+      const result=await wait("done");
+      assert.equal(result.report.score,1);
+      assert.equal(result.report.result,"win");
+      await call("undo");
+      assert.deepEqual((await call("state")).objects,initial.objects);
+      console.log("PASS reviewed gameplay correction",code);
+    }
   } finally {
     await new Promise((r) => server.close(r));
   }

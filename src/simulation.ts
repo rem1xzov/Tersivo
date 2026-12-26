@@ -6,7 +6,7 @@ import {ScriptScope,scriptPrelude} from "./script-api";
 import variant from "@jitl/quickjs-singlefile-cjs-release-sync";
 import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
 import { Physics } from "./physics";
-import { GameplayRules, contactRules, finishRule } from "./gameplay-rules";
+import { GameplayRules, contactRadius, contactRules, finishRule } from "./gameplay-rules";
 import { TimelinePlayer,readSceneChannel,writeScenePose } from "./timeline";
 import type { GameWidget } from "./game-ui";
 import { stepSpin } from "./spin";
@@ -215,12 +215,7 @@ export class Game {
       const roleRule = o.role === "Pickup" ? contactRules.Pickup : o.role === "Hazard" ? contactRules.Hazard : undefined;
       if (player && roleRule) {
         const d = Math.hypot(...o.p.map((n, i) => n - player.p[i]));
-        if (
-          d <=
-          (Math.max(...o.s.map(Math.abs)) +
-            Math.max(...player.s.map(Math.abs))) *
-            0.5
-        ) {
+        if (d <= contactRadius(o,player)) {
           this.rules.dispatch("contact",o.id,roleRule);
         }
       }

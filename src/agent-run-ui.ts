@@ -3,6 +3,10 @@ import { diagnostic, onLanguageChange, registerRussian, t } from "./i18n";
 import "./agent-run.css";
 
 registerRussian({
+  "Change only route keys and frames within the original duration.": "Можно изменить только клавиши и число кадров в пределах исходной длительности.",
+  "Corrected route still fails.": "Исправленный маршрут не прошёл проверку.",
+  "Repair would finish before role contact.": "Исправление завершило бы игру до контакта с объектом.",
+  "Route failed. Return the same actions and expectation with corrected keys within maxFrames.": "Маршрут не прошёл проверку. Сохрани действия и цель, исправь клавиши в пределах лимита кадров.",
   "Review the corrected movement plan and its fixed tests before applying.": "Проверь исправленный план движения и исходные тесты перед применением.",
   "Provider did not finish the plan response. Output or context budget exhausted. Shorten the task or disable thinking.": "Исчерпан лимит ответа или контекста. Сократи задачу или отключи рассуждение.",
   "Keep fixed tests and checkpoint positions unchanged.": "Сохрани исходные тесты и порядок контрольных точек.",

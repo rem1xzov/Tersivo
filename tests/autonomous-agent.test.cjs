@@ -10,7 +10,7 @@ require("esbuild").buildSync({
     resolveDir: require("node:path").resolve(__dirname, "../src"),
     loader: "ts",
     contents:
-      'export * from "./autonomous-agent";export * from "./autonomous-provider";',
+      'export * from "./plan-gameplay";export * from "./autonomous-agent";export * from "./autonomous-provider";',
   },
   bundle: true,
   format: "cjs",
@@ -491,5 +491,35 @@ test("wrapped proposals, boolean triggers, invalid result and absent keys get ta
     const fields=x.calls[1][2].rejectedPlan.fields;
     assert.ok(fields.some(f=>f.path===path),JSON.stringify(fields));
     x.h.stop(s);
+  }
+});
+
+test("role contact guards preserve conditional zones and authored games",()=>{
+  const {earlyFinish,checkCollection}=require(tmp+"/bundle.cjs");
+  const player={role:"Player",s:[1,1,1]};
+  const hazard={id:9,role:"Hazard",s:[0.5,0.5,0.5],trigger:{when:"enter",finish:"lose",radius:1}};
+  const rows=[player,hazard];
+  assert.equal(earlyFinish([],rows),9);
+  assert.equal(earlyFinish(rows,rows),undefined);
+  for(const patch of [{radius:0.75},{when:"leave"},{require:"armed"}])
+    assert.equal(earlyFinish([],[player,{...hazard,trigger:{...hazard.trigger,...patch}}]),undefined);
+  const report={passed:true,result:"win",score:0};
+  const pickup={role:"Pickup"};
+  assert.equal(checkCollection([pickup],report).passed,false);
+  assert.equal(checkCollection([pickup,{trigger:{finish:"win"}}],report).passed,true);
+});
+
+test("route correction cannot expand edits, change expectations or extend time",async()=>{
+  const original={...first,test:{...check,steps:[{keys:["KeyW"],frames:5},...steps]}};
+  for(const changed of [
+    {...first,actions:[...first.actions,{op:"create",kind:"Sphere"}]},
+    {...first,test:{steps,expect:{result:"win"}}},
+    {...first,test:{...check,steps:[{keys:["KeyD"],frames:51}]}}
+  ]){
+    const x=mock((_,kind,input)=>input.route?changed:original);
+    x.h.start({...cfg,autoApply:true});
+    assert.match((await at(x.h,"failed")).error,/only route/);
+    assert.equal(x.calls.length,2);
+    assert.equal(x.commits,0);
   }
 });

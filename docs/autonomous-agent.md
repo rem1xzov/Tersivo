@@ -79,3 +79,11 @@ Explicit truncation is terminal, including when a visible prefix parses. Shorten
 Preflight checks playerAt and moveTo, plus directional input in unscripted scenes with a finish trigger. If the player is missing, the next proposal must preserve the final test and checkpoint positions and pass Review even in Auto. This check cannot infer arbitrary script behavior or prove that every natural-language requirement is met. After approval, out-of-scope repairs still fail. Start a new reviewed run to authorize additional changes.
 
 The local HTTP fixture in tests/autonomous-e2e.cjs exercises a pickup repair and a missing-player gate plan on native WASM. The latter requires two proposals, one approval, a real win and one Undo. No external model is required.
+
+## Gameplay checks in 0.0.24
+
+A newly introduced unconditional enter zone ending in the role's own outcome before physical contact can bypass collection or hazard contact. Autonomous plans must remove the duplicate ending or express an intentional proximity zone separately. Flag-gated, meter-gated, leave and unchanged existing zones retain their behavior. Geometry uses authored scale. Animated scale and arbitrary script effects cannot be predicted. Manual authoring, MCP and existing games keep their runtime semantics.
+
+A win in a pickup scene without scripts, RPG components or alternative win triggers also checks collectedAll. This supplements the provider assertions. It does not prove coverage of other routes or the entire request.
+
+For a single-stage win test containing several different single WASD inputs, without scripts, waypoints or intermediate assertions, the planner can try the route locally before approval. On failure it may request one corrected sequence within the original frame count. Expanded actions and final expectations must match. Both previews count against the simulation budget. The corrected proposal requires Review even in Auto. Already fixed tests are excluded. The three-call limit includes this request. A failed route may also reflect bad geometry, in which case a fresh task may be necessary.

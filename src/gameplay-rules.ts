@@ -109,3 +109,8 @@ export const contactRules = {
   Hazard: {on:"contact", effects:[{op:"finish",value:"lose"}]},
 } as const satisfies Record<string,Rule>;
 export const finishRule = (value: Outcome): Rule => ({on:"end",effects:[{op:"finish",value}]});
+
+// The simulation and authoring checks must agree on first contact.
+export function contactRadius(a,b) {
+  return (Math.max(...a.s.map(Math.abs)) + Math.max(...b.s.map(Math.abs))) * 0.5;
+}

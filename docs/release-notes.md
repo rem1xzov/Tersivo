@@ -1,9 +1,10 @@
-# Tersivo 0.0.23 — Structured agent plans
+# Tersivo 0.0.24 — Gameplay plan checks
 
-- Supported DeepSeek Flash and Pro Chat planner requests default to JSON object output with thinking disabled. Other endpoints keep their existing wire format.
-- The planner uses the validated plan shapes, input keys, trigger and result enums. Corrections identify wrappers and nested fields. Explicit output truncation stops the run without applying a prefix or repeating the same request.
-- Missing Player setup for waypoint checks or trigger movement can be corrected before approval. The original tests stay fixed and Auto pauses for Review. Approved repair scope, revision checks and one-step Undo still apply.
+- The planner compares new unconditional Pickup/win and Hazard/lose entry zones with the simulator's contact radius. Existing projects retain their authored behavior.
+- A collection-only victory must account for all pickups even if the model checked only the outcome.
+- Failed multi-direction walking tests can receive one route correction before approval. Actions, goal and time limit stay fixed. Auto pauses for Review.
+- The native editor suite covers premature victory, a failed detour, scoring, Review and Undo with a local provider fixture.
 
-No migration. The local provider fixtures exercise the transport and native simulation. They do not measure live model accuracy. Android is the RailRunner sample game.
+Windows and Linux desktop packages. Android is the RailRunner sample. No migration or new services.
 
-[Planner details](https://github.com/rem1xzov/Tersivo/blob/v0.0.23/docs/autonomous-agent.md) · [Русский старт](https://github.com/rem1xzov/Tersivo/blob/v0.0.23/docs/start-ru.md)
+[Limits and coverage](https://github.com/rem1xzov/Tersivo/blob/v0.0.24/docs/autonomous-agent.md) · [Русский старт](https://github.com/rem1xzov/Tersivo/blob/v0.0.24/docs/start-ru.md)

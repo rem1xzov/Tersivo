@@ -1,3 +1,4 @@
+import { checkCollection, earlyFinish, routeCandidate } from "./plan-gameplay";
 import {repairContext} from "./scene-delta";
 import { repairTargets, focusedReport } from "./repair-evidence";
 import { proposalIssues } from "./proposal-diagnostic";
@@ -157,7 +158,7 @@ export function createAutonomousAgent(io) {
   }
   async function plan(r) {
     try {
-      let rejectedPlan, p, scope, probe, fixedTests;
+      let rejectedPlan, p, scope, probe, fixedTests, route;
       const testsOf = plan => ({
         final: plan.test,
         checkpoints: plan.stages?.map(stage => stage.test ?? null) ?? [],
@@ -173,6 +174,7 @@ export function createAutonomousAgent(io) {
               r.cfg.prompt,
               rejectedPlan ? { compact: true } : undefined,
             ),
+            ...(route ? { route } : {}),
             ...(fixedTests ? { fixedTests } : {}),
             ...(rejectedPlan ? { rejectedPlan } : {}),
           });
@@ -183,7 +185,7 @@ export function createAutonomousAgent(io) {
             state.usage.calls >= LIMITS.calls
           )
             throw e;
-          if (rejectedPlan?.code === "invalid_json") throw e;
+          if (route || rejectedPlan?.code === "invalid_json") throw e;
           rejectedPlan = {
             phase: "response",
             code: "invalid_json",
@@ -210,6 +212,10 @@ export function createAutonomousAgent(io) {
           p = parseProposal(data, r.cfg.prompt, r.base.rows, r.base.next);
           if (fixedTests && JSON.stringify(testsOf(p)) !== JSON.stringify(fixedTests))
             throw Error("Keep fixed tests and checkpoint positions unchanged.");
+          if (route && (p.stages || JSON.stringify(p.actions) !== JSON.stringify(route.actions) ||
+              JSON.stringify(p.test.expect) !== JSON.stringify(route.expect) ||
+              p.test.steps.some(s => s.expect || s.moveTo) || framesOf(p.test) > route.maxFrames))
+            throw Error("Change only route keys and frames within the original duration.");
           scope = scopeFor(p.actions, r.origin);
           scriptPermission(p.actions, r.scriptAuthoring);
           // Structural preflight does not run unapproved scripts. Only scratch rows change.
@@ -232,10 +238,28 @@ export function createAutonomousAgent(io) {
                 "Proposed edits exceed the 256-object playtest limit.",
               );
           }
+          const candidate = probe.rows();
+          const conflict = earlyFinish(r.base.rows,candidate);
+          if (conflict !== undefined) {
+            fixedTests = testsOf(p);
+            validation.code = "early_finish";
+            throw Error("Finish zone on #" + conflict + " activates before role contact. Remove duplicate finish or use a separate intentional zone.");
+          }
+          if (!fixedTests && (route || routeCandidate(p,candidate))) {
+            r.previewFrames = (r.previewFrames ?? 0) + framesOf(p.test);
+            const preview = io.test(candidate,p.test);
+            fence(r);
+            if (!preview.passed || preview.complete === false) {
+              if (route) throw Error("Corrected route still fails.");
+              route = {actions:p.actions,expect:p.test.expect,maxFrames:framesOf(p.test),failedSteps:p.test.steps};
+              validation.code = "failed_route";
+              throw Error("Route failed. Return the same actions and expectation with corrected keys within maxFrames.");
+            }
+          }
           break;
         } catch (e) {
           fence(r);
-          if (state.usage.calls >= LIMITS.calls) throw e;
+          if (state.usage.calls >= LIMITS.calls || (route && validation.code !== "failed_route")) throw e;
           rejectedPlan = { ...validation, detail: safeError(e,data),
             ...(e instanceof z.ZodError ? {fields:proposalIssues(e.issues,data)} : {}) };
           note(
@@ -250,7 +274,7 @@ export function createAutonomousAgent(io) {
       }
       fence(r);
       state.proposal = { ...p, scope };
-      if (r.autoApply && !fixedTests && !p.actions.some(hasScript)) {
+      if (r.autoApply && !route && !fixedTests && !p.actions.some(hasScript)) {
         note(
           r,
           "applying",
@@ -259,7 +283,7 @@ export function createAutonomousAgent(io) {
         await execute(r);
         return;
       }
-      note(r, "review", fixedTests
+      note(r, "review", route || fixedTests
         ? "Review the corrected movement plan and its fixed tests before applying."
         : "Review exact edits, test and permitted repairs.");
       r.reviewTimer = setTimeout(() => {
@@ -294,7 +318,7 @@ export function createAutonomousAgent(io) {
         authored = new Map<number, string>();
       let reserved = proposal.actions.length,
         checkpointTests = [],
-        simulationFrames = 0,
+        simulationFrames = r.previewFrames ?? 0,
         scriptCharsUsed = 0;
       function entry(actions) {
         const e: any = {
@@ -369,7 +393,10 @@ export function createAutonomousAgent(io) {
           simulationFrames += framesOf(target.test);
           if (simulationFrames > LIMITS.frames * 5)
             throw Error("Simulation budget reached. Nothing was committed.");
-          const report = io.test(stage.rows(), target.test);
+          const rows = stage.rows();
+          if (earlyFinish(r.base.rows, rows) !== undefined)
+            throw Error("Repair would finish before role contact.");
+          const report = checkCollection(rows, io.test(rows, target.test));
           fence(r);
           state.report = structuredClone(report);
           if (multi) {
