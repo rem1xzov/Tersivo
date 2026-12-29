@@ -1,6 +1,7 @@
 import { positionTestCorrection, contactTestCorrection, proposeEvidenceCorrection } from "./pre-review-correction";
 import { readContextQuery } from "./context-query";
-import { missedGoal, matchesGoalCorrection, authoredGoalRoute, specifiedRoute } from "./route-recovery";
+import {previewSuite,previewSummary} from "./suite-preflight";
+import { confirmedGateSequence, measuredGateAmendments, missedGoal, matchesGoalCorrection, authoredGoalRoute, specifiedRoute } from "./route-recovery";
 import { prepareTerminalTest } from "./terminal-test";
 import { checkCollection, earlyFinish, routeCandidate } from "./plan-gameplay";
 import {repairContext} from "./scene-delta";
@@ -198,7 +199,7 @@ export function createAutonomousAgent(io) {
       let rejectedPlan, p, scope, probe, fixedTests, route, waypointWarning;
       const rejections = [];
       let scenarioDraft, pinnedScenarios;
-      let testCorrection;
+      let testCorrection, geometryCorrections, amendedEvidence;
       let section: ReturnType<typeof sectionCorrection>;
       const testsOf = plan => ({
         ...(plan.tests ? {scenarios:plan.tests} : {final:plan.test}),
@@ -297,6 +298,7 @@ export function createAutonomousAgent(io) {
           scriptPermission(p.actions, r.scriptAuthoring);
           // Structural preflight does not run unapproved scripts. Only scratch rows change.
           validation = { phase: "preflight", code: "invalid_edit", stage: 0 };
+          const stageCheckpoints = [];
           probe = io.stage(r.base);
           for (const [index, s] of (
             p.stages ?? [{ actions: p.actions }]
@@ -304,6 +306,7 @@ export function createAutonomousAgent(io) {
             validation.stage = index + 1;
             probe.batch(s.actions);
             const rows = probe.rows();
+            if(s.test) stageCheckpoints.push({rows,test:s.test,stage:index+1,label:s.label});
             const tests = [s.test, ...(index + 1 === (p.stages?.length ?? 1) ? finalSuites(p).map(s=>s.test) : [])];
             if (missingPlayer(rows, tests)) {
               fixedTests = testsOf(p);
@@ -315,9 +318,20 @@ export function createAutonomousAgent(io) {
                 "Proposed edits exceed the 256-object playtest limit.",
               );
           }
-          const candidate = probe.rows();
+          let candidate = probe.rows();
+          const cache = new Map<any[],any[]>();
+          // Only identical tests of the exact immutable scratch snapshot may share
+          // observations during planning. Approval always runs every test anew.
+          const simulate=(rows,spec)=>{
+            const prior=cache.get(rows)??[];
+            const hit=prior.find(v=>isDeepStrictEqual(v.spec,spec));
+            if(hit)return hit.report;
+            const report=previewTest(r,rows,spec);
+            prior.push({spec:structuredClone(spec),report}); cache.set(rows,prior);
+            return report;
+          };
           if (testCorrection) {
-            const confirmation = previewTest(r,candidate,p.test);
+            const confirmation = simulate(candidate,p.test);
             if (confirmation.complete !== true || confirmation.passed !== true) {
               validation.code = "suggested_test_failed";
               throw Error("The proposed test correction did not pass. No changes were committed.");
@@ -334,18 +348,18 @@ export function createAutonomousAgent(io) {
           if (!rejectedPlan && !route && !section && !testCorrection && !p.stages &&
               !candidate.some(o=>o.script)) {
             const suggestion = proposeEvidenceCorrection(p,r.base.rows,candidate,r.cfg.prompt,
-              (rows,spec)=>previewTest(r,rows,spec));
+              simulate);
             if (suggestion) { p=suggestion.plan; testCorrection=suggestion; }
           }
           if (!p.stages && !p.tests && !candidate.some(o => o.script) &&
               p.test.steps.some(s => s.moveTo && ["win","lose"].includes(s.expect?.result ?? p.test.expect?.result))) {
-            const preview = previewTest(r,candidate,p.test);
+            const preview = simulate(candidate,p.test);
             waypointWarning = preview.testIssue;
             fence(r);
             if (!fixedTests && !route && !section && !testCorrection && waypointWarning) {
               const suggested = contactTestCorrection(p.test,candidate,preview,r.cfg.prompt);
               if (suggested) {
-                const corrected = checkCollection(candidate,previewTest(r,candidate,suggested.test));
+                const corrected = checkCollection(candidate,simulate(candidate,suggested.test));
                 fence(r);
                 if (corrected.complete === true && corrected.passed === true) {
                   testCorrection = suggested;
@@ -355,9 +369,44 @@ export function createAutonomousAgent(io) {
               }
             }
           }
+          const stagedRoute=p.stages && [p.test,...stageCheckpoints.map(s=>s.test)].some(t=>t &&
+            (t.steps.some(s=>s.moveTo) || t.steps.length>1 && t.steps.some(s=>s.keys?.length)));
+          if((p.tests || stagedRoute) && !r.base.rows.some(o=>o.script) && !candidate.some(o=>o.script) &&
+            !p.actions.some(a=>a.script) && !stageCheckpoints.some(s=>s.rows.some(o=>o.script))){
+            // Do not request a broad model rewrite of frozen tests after observing
+            // them. One measured position per eligible new trigger is the ceiling.
+            geometryCorrections=[];
+            for(;;){
+              const samples=previewSuite(p,candidate,stageCheckpoints,simulate);
+              state.preflight=previewSummary(samples);
+              if(samples.every(s=>s.report.complete===true&&s.report.passed===true)) {
+                if(geometryCorrections.length&&!confirmedGateSequence(candidate,samples)){
+                  validation.code="fixed_suite_failed";
+                  throw Error("The original checkpoint order could not be verified. No changes were committed.");
+                }
+                break;
+              }
+              const amendments=!testCorrection?measuredGateAmendments(p,candidate,samples,r.cfg.prompt,r.base.rows):[];
+              if(!amendments.length||geometryCorrections.length+amendments.length>2||
+                amendments.some(a=>geometryCorrections.some(b=>a.actionIndex===b.actionIndex))){
+                validation.code="fixed_suite_failed";
+                const failed=state.preflight.find(s=>!s.complete||!s.passed);
+                const step=failed.trace.find(t=>!t.skipped&&failed.failures.some(k=>k.startsWith("step"+t.step+".")))??failed.trace.filter(t=>!t.skipped).at(-1);
+                throw Error("Scratch playtest failed before Review: "+(failed.label??failed.phase)+" ("+
+                  (failed.failures.join(", ")||failed.code||"incomplete")+")"+(step?.player?"; player ["+step.player.join(",")+"].":".")+" No changes were committed.");
+              }
+              const actions=p.actions.map((a,i)=>{const change=amendments.find(v=>v.actionIndex===i);
+                return change?{...a,p:change.to}:a;});
+              p={...p,actions};
+              amendedEvidence??=state.preflight;
+              geometryCorrections.push(...amendments);
+              probe.close(); probe=null;
+              probe=io.stage(r.base); probe.batch(actions); candidate=probe.rows();
+            }
+          }
           const routeOnly = !p.tests && routeCandidate(p,candidate);
           if (!fixedTests && !testCorrection && (route || routeOnly || authoredGoalRoute(p,candidate))) {
-            const preview = previewTest(r,candidate,p.test);
+            const preview = simulate(candidate,p.test);
             fence(r);
             if (!preview.passed || preview.complete === false) {
               if (route || section) {
@@ -367,7 +416,10 @@ export function createAutonomousAgent(io) {
               const geometry = missedGoal(p,candidate,preview,r.cfg.prompt);
               // If a checked intermediate checkpoint failed before the gate,
               // this isn't evidence to reposition anything or rewrite its test.
-              if (!geometry && !routeOnly) break;
+              if (!geometry && !routeOnly) {
+                validation.code = "fixed_route_failed";
+                throw Error("A required route checkpoint failed before Review. No changes were committed.");
+              }
               const lockedInput = specifiedRoute(r.cfg.prompt,p.test.steps);
               if (!geometry && lockedInput) {
                 validation.code = "fixed_route_failed";
@@ -385,7 +437,7 @@ export function createAutonomousAgent(io) {
           break;
         } catch (e) {
           fence(r);
-          if (["terminal_conflict","fixed_route_failed","suggested_test_failed"].includes(validation.code) || !canWork(r) || (route && validation.code !== "failed_route")) throw e;
+          if (["terminal_conflict","fixed_route_failed","fixed_suite_failed","suggested_test_failed"].includes(validation.code) || !canWork(r) || (route && validation.code !== "failed_route")) throw e;
           if (!section && !route && !fixedTests && e instanceof z.ZodError)
             section = sectionCorrection(data);
           rejectedPlan = { ...validation, detail: safeError(e,data),
@@ -412,7 +464,8 @@ export function createAutonomousAgent(io) {
         }
       }
       fence(r);
-      state.proposal = { ...p, scope, ...(route?.geometry ? {geometryCorrection:{actionIndex:route.geometry.actionIndex,from:route.geometry.from,to:p.actions[route.geometry.actionIndex].p}} : {}), ...(testCorrection ? {testCorrection:{original:testCorrection.original,details:testCorrection.details}} : {}) };
+      state.proposal = { ...p, scope, ...(geometryCorrections?.length?{geometryCorrections}:{}), ...(route?.geometry ? {geometryCorrection:{actionIndex:route.geometry.actionIndex,from:route.geometry.from,to:p.actions[route.geometry.actionIndex].p}} : {}), ...(testCorrection ? {testCorrection:{original:testCorrection.original,details:testCorrection.details}} : {}) };
+      if(amendedEvidence)state.initialPreflight=amendedEvidence;
       if (p.tests) state.scenarios = finalSuites(p).map(({scenario,label})=>({index:scenario,label,report:null}));
       if (r.autoApply && !rejectedPlan && !p.tests && !testCorrection && !section && !waypointWarning && !route && !fixedTests && !p.actions.some(hasScript)) {
         note(
@@ -424,7 +477,7 @@ export function createAutonomousAgent(io) {
         return;
       }
       note(r, "review", testCorrection
-        ? "Review the proposed test correction. The original test is shown alongside it." : p.tests ? "Review all independent scenarios before applying." : waypointWarning ? waypointWarning.message : route?.geometry ? "Review the corrected finish position. The original route and assertions are unchanged." : route || fixedTests
+        ? "Review the proposed test correction. The original test is shown alongside it." : geometryCorrections?.length ? "Review the measured trigger positions. All original scenarios passed on a scratch scene." : p.tests ? "Review all independent scenarios before applying." : waypointWarning ? waypointWarning.message : route?.geometry ? "Review the corrected finish position. The original route and assertions are unchanged." : route || fixedTests
         ? "Review the corrected movement plan and its fixed tests before applying."
         : section || rejectedPlan ? "Review the corrected proposal before applying." : "Review exact edits, test and permitted repairs.");
       r.reviewTimer = setTimeout(() => {

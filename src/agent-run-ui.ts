@@ -9,9 +9,15 @@ registerRussian({
   "Added independent acceptance paths for explicitly requested outcomes; each starts at spawn.":"Для запрошенных исходов предложены независимые проверки. Каждая начинается с точки появления игрока.",
   "Review the corrected finish position. The original route and assertions are unchanged.":"Проверьте новое положение финиша. Исходный маршрут и условия проверки сохранены.",
   "Edit {n}: finish moved from {from} to {to}.":"Действие {n}: финиш перемещён из {from} в {to}.",
+  "Edit {n}: moved from {from} to {to}.":"Действие {n}: перемещено из {from} в {to}.",
   "Fetched a bounded read-only scene observation.":"Прочитана дополнительная часть описания сцены. Изменений нет.",
   "Read-only context query limit reached. Nothing was committed.":"Достигнут лимит запросов описания сцены. Изменения не применены.",
   "Repeated context query without a scene change. No further request was sent.":"Модель повторно запросила те же сведения о сцене. Новый запрос не отправлен.",
+  "A required route checkpoint failed before Review. No changes were committed.":"Предварительная проверка обязательной точки маршрута не прошла. Изменения не применены.",
+  "The original checkpoint order could not be verified. No changes were committed.":"Не удалось подтвердить исходный порядок контрольных точек. Изменения не применены.",
+  "Review the measured trigger positions. All original scenarios passed on a scratch scene.":"Проверьте измеренные положения триггеров. Все исходные сценарии прошли на временной сцене.",
+  "Return one field patch per listed slot with a valid value, or remove:true only for a removable slot.":"Верните по одной точечной правке на указанное поле; удалять можно только необязательное поле с remove:true.",
+  "Preflight checks: {passed}/{total}":"Предварительные проверки: {passed}/{total}",
   "Scene lookups: {count}/{max}":"Запросы описания сцены: {count}/{max}",
   "Within the approved scope: up to {work} further plan/repair requests and {reads} read-only lookups ({total} model requests at most).":"В разрешённых пределах осталось до {work} запросов плана или исправления и до {reads} запросов описания сцены. Всего не более {total} запросов к модели.",
   "The proposed test correction did not pass. No changes were committed.":"Предложенный вариант теста не прошёл. Изменения не применены.",
@@ -271,6 +277,7 @@ export function setupRunUI(config: () => Record<string, unknown>) {
       else if (usage.calls)
         info.push(t("Lead provider has not reported token usage."));
     }
+    if(snap?.preflight?.length)info.push(t("Preflight checks: {passed}/{total}",{passed:snap.preflight.filter(x=>x.complete===true&&x.passed===true).length,total:snap.preflight.length}));
     if(snap?.stage){const s=snap.stage;info.push(t(s.kind==="regression"?"Rechecking all checkpoints and final acceptance":"Stage {index}/{total}: {label}",s));}
     for(const scenario of snap?.scenarios??[])info.push(t("Scenario {index}/{total}: {label} — {status}",{index:scenario.index,total:snap.scenarios.length,label:scenario.label,status:t(!scenario.report?"Not tested":scenario.report.complete===true&&scenario.report.passed===true?"Passed":"Failed")}));
     if (finished.has(phase))
@@ -289,6 +296,7 @@ export function setupRunUI(config: () => Record<string, unknown>) {
       // A lookup is only offered while there is budget for a following substantive reply.
       const remainingReads=remainingWork? Math.max(0,Math.min(remainingTotal-1,(limits?.contextQueries??0)-lookupCount)) : 0;
       const geometry=proposal.geometryCorrection;
+      const corrections=proposal.geometryCorrections??[];
       const finalTests=proposal.tests??[proposal.test];
       const goals = [
         t("Review: {count} edits · {frames} test frames", {
@@ -321,6 +329,7 @@ export function setupRunUI(config: () => Record<string, unknown>) {
           ),
           proposal.tests?t("Each scenario starts from the same initial candidate scene. Every scenario must pass."):"",
           geometry?t("Edit {n}: finish moved from {from} to {to}.",{n:geometry.actionIndex+1,from:j(geometry.from).replace(/\s/g,''),to:j(geometry.to).replace(/\s/g,'')}):"",
+          ...corrections.map(c=>t("Edit {n}: moved from {from} to {to}.",{n:c.actionIndex+1,from:j(c.from).replace(/\s/g,''),to:j(c.to).replace(/\s/g,'')})),
           ...(proposal.testCorrection?.details ?? []).map(detail=>t(detail)),
           proposal.actions.some(a=>Object.hasOwn(a,"script"))?t("Script changes require review even with Auto. Repairs may rewrite only the proposed script slots."):"",
           limits?.contextQueries!==undefined
@@ -368,8 +377,9 @@ export function setupRunUI(config: () => Record<string, unknown>) {
     }
     get("runAttempts").hidden = !snap?.history?.length;
     if (snap?.history?.length) write("runAttemptsText", j(snap.history));
-    get("runResult").hidden = !snap?.report;
-    if (snap?.report) write("runReport", j(snap.report));
+    const result = snap?.preflight?.length ? {...(snap.initialPreflight?.length?{initialPreflight:snap.initialPreflight}:{}),preflight:snap.preflight,...(snap.report?{report:snap.report}:{})} : snap?.report;
+    get("runResult").hidden = !result;
+    if (result) write("runReport", j(result));
   }
   function schedule() {
     stopTimer();

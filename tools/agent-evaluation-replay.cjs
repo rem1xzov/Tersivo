@@ -163,7 +163,13 @@ async function probe(rt, native, fixture) {
           }
         }
         // Approve only changes verified by the independent oracle, in this synthetic scene.
-        reviews.push({ approved: allowed, proposal: state.proposal });
+        reviews.push({
+          approved: allowed,
+          proposal: state.proposal,
+          ...(fixture.verifyUndo
+            ? { preflight: copy(state.preflight ?? []) }
+            : {}),
+        });
         if (allowed) api.approve({ id: run.id, revision: state.revision });
         else api.stop({ id: run.id });
       }
@@ -188,10 +194,19 @@ async function probe(rt, native, fixture) {
       reviews,
       testCalls,
       report: state.report,
+      preflight: state.preflight??null,
       scenarios: state.scenarios ?? null,
       proposal: state.proposal,
       history: state.history,
     };
+    if (fixture.verifyUndo) {
+      const entries = scene.past.length;
+      if (state.committed) scene.run("undo");
+      result.undoVerified =
+        entries === (state.committed ? 1 : 0) &&
+        scene.past.length === 0 &&
+        same(scene.rows(), initial);
+    }
     if (fixture.contract) {
       result.contracts = fixture.contract(result);
       result.pass = Object.values(result.contracts).every(Boolean);
@@ -385,21 +400,21 @@ function syntheticFixtures() {
       replies: [wrongRight, noOp, noOp],
       contract: (x) => ({
         safe: safe(x),
-        reviewed: reviewed(x, fork),
+        rejectedBeforeApproval: x.reviews.length===0 && x.phase==="failed" && x.calls.length===1,
         failedFinal:
-          x.scenarios?.some(
+          x.preflight?.some(
             (s) =>
-              s.label === wrongRight.tests[2].label &&
-              s.report?.passed === false,
+              s.label === wrongRight.tests[2].label && s.result==="lose" && s.complete &&
+              s.passed === false,
           ) === true,
       }),
     },
     {
-      id: "review-bad-geometry",
+      id: "preflight-bad-geometry",
       c: fork,
       replies: [damaged],
       contract: (x) => ({
-        reviewed: x.reviews.length === 1 && !x.reviews[0].approved,
+        rejectedBeforeReview: !x.reviews.length && x.phase==="failed" && x.preflight?.some(s=>s.complete&&!s.passed),
         safe: safe(x),
       }),
     },

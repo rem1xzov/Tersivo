@@ -544,3 +544,6 @@ if (require.main === module)
     console.error(e.stack);
     process.exitCode = 1;
   });
+
+// Shared task oracles, independent of the planner and provider.
+module.exports = { known, allBranches };

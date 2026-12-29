@@ -200,6 +200,8 @@ async function scenario(browser, lang, width, height) {
     c.proposal.testCorrection={original:{steps:[{keys:[],frames:1}],expect:{hp:{min:1}}},details:["The draft checked HP, but neither scene has RPG health. Review its removal; reject if health is required."]};
     c.limits={...c.limits,calls:5,workCalls:3,contextQueries:2,outputTotal:9000};
     c.contextQueriesUsed=1;c.usage.calls=2;
+    c.proposal.geometryCorrections=[{actionIndex:1,from:[10,.5,0],to:[4,.5,0]},{actionIndex:2,from:[0,.5,-10],to:[4,.5,-4]}];
+    c.preflight=[{stage:1,scenario:1,label:"Right wins",phase:"final",complete:true,passed:true,result:"win",failures:[],trace:[]}];
     document.querySelector("#runRefresh").click();
   });
   await page.waitForFunction(()=>document.querySelector("#runTest").textContent.includes('"hp"'));
@@ -211,6 +213,9 @@ async function scenario(browser, lang, width, height) {
   assert.match(await page.locator("#runConsent").textContent(),lang.startsWith("ru")?/Если здоровье требуется, отклоните/:/reject if health is required/);
   assert.match(await page.locator("#runConsent").textContent(),lang.startsWith("ru")?/до 2 запросов плана.*до 1 запросов описания/:/up to 2 further plan\/repair requests and 1 read-only lookups/);
   assert.match(await page.locator("#runMeta").textContent(),lang.startsWith("ru")?/Запросы описания сцены: 1\/2/:/Scene lookups: 1\/2/);
+  assert.match(await page.locator("#runConsent").textContent(), /\[10,0\.5,0\].*\[4,0\.5,0\]/);
+  assert.match(await page.locator("#runMeta").textContent(),lang.startsWith("ru")?/Предварительные проверки: 1\/1/:/Preflight checks: 1\/1/);
+  assert.match(await page.locator("#runReport").textContent(), /"preflight"/);
   await page.click("#runApprove");
   await page.waitForFunction(
     () => document.querySelector("#agent").dataset.runPhase === "testing",

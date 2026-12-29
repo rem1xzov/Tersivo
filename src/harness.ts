@@ -39,6 +39,7 @@ export function playtest(rows, request) {
     return testDiagnostic(e, "compile", 0);
   }
   let frames = 0;
+  const routeFlags=new Set(copy.flatMap(o=>o.trigger?.finish&&o.trigger?.require?[o.trigger.require]:[]));
   const trace = [],
     seen = new Set<string>(),
     checks: Record<string, boolean> = {};
@@ -93,11 +94,13 @@ export function playtest(rows, request) {
       if (checkpoint)
         for (const [k, v] of Object.entries(checkpoint.checks))
           checks[prefix + "." + k] = v;
+      const observedFlags=routeFlags.size?(at.flags??[]).filter(f=>routeFlags.has(f)).slice(0,16):[];
       trace.push({
         step: index + 1,
         fromFrame,
         frame: frames,
         score: at.score,
+        ...(observedFlags.length ? {flags:observedFlags} : {}),
         player: game.player ? vector(game.player.p) : null,
         ...(at.rpg ? { hp: at.rpg.hp } : {}),
         ...(at.character ? { motion: at.character.motion } : {}),
@@ -258,6 +261,7 @@ export function editContext(
     frame: FRAME,
     ...assetPage(retrieval,!!options.compact),
     ...authoredSignals(retrieval.ranked),
+    ...(retrieval.evidence ? {relationEvidence:retrieval.evidence} : {}),
     ...(options.compact && options.ids ? {matchedIds:ordered.filter(x=>x.relevance>0).map(x=>x.row.id)} : {}),
     objects, totalObjects:rows.length, omittedObjects:rows.length-objects.length,
     ...(page.diagnostics ? {diagnostics:page.diagnostics} : {}),

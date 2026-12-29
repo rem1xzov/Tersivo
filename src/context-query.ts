@@ -5,16 +5,19 @@ import {z} from "zod";
 import {entityId} from "./scene-values";
 import {normalizeLabel} from "./context-terms";
 import {arr,round,spatialIndex} from "./spatial-index";
+import {rankOrigins} from "./context-distance";
 
 export const QUERY_PAGE = 6, QUERY_BYTES = 2400;
 const canonicalName = (s:string) => normalizeLabel(s).trim().replace(/\s+/gu," ");
 const offset = z.number().int().min(0).max(2000).optional();
+const name = z.string().max(64).transform(canonicalName).pipe(z.string().min(1).max(64));
+const role = z.enum(["None","Player","Pickup","Hazard"]);
 const selector = z.union([
   z.object({ids:z.array(entityId).min(1).max(8)
     .refine(ids=>new Set(ids).size===ids.length).transform(ids=>ids.sort((a,b)=>a-b)),offset}).strict(),
-  z.object({name:z.string().max(64).transform(canonicalName).pipe(z.string().min(1).max(64)),offset}).strict(),
-  z.object({role:z.enum(["None","Player","Pickup","Hazard"]),offset}).strict(),
-  z.object({near:entityId,offset}).strict(),
+  z.object({name,offset}).strict(),
+  z.object({role,offset}).strict(),
+  z.object({near:entityId,name:name.optional(),role:role.optional(),order:z.enum(["nearest","farthest"]).optional(),offset}).strict(),
 ]);
 const envelope = z.object({query:selector}).strict();
 const bytes = (v:unknown) => new TextEncoder().encode(JSON.stringify(v)).length;
@@ -32,21 +35,23 @@ function values(record:any, keys:string[]) {
 export function readContextQuery(reply:unknown, rows:any[], _assets:readonly unknown[], revision:number) {
   if (!reply || typeof reply!=="object" || !Object.hasOwn(reply,"query")) return null;
   const parsed = envelope.safeParse(reply);
-  if (!parsed.success) throw Error("Invalid context query. Use only one of ids, name, role or near, with optional offset; do not include edits/tests.");
+  if (!parsed.success) throw Error("Invalid context query. Use ids, name, role, or near (optional name/role/order); optional offset, no edits/tests.");
   const q = parsed.data.query, start=q.offset??0;
-  // offset:0 and an omitted offset identify the same read.
+  // Default order/offset and key order cannot turn one read into multiple reads.
   const {offset:_offset,...filter} = q;
+  if ("order" in filter && filter.order==="nearest") delete filter.order;
   const query = {...filter,...(start ? {offset:start} : {})}, key = JSON.stringify(query);
-  const ix=spatialIndex(rows);
-  const ref = "near" in q && rows.some(r=>r.id===q.near) ? ix.position(q.near) : null;
-  const matches = rows.filter(r =>
-    "ids" in q ? q.ids.includes(r.id) : "name" in q ? canonicalName(r.name??"").includes(q.name) :
-    "role" in q ? (r.role??"None")===q.role : !!ref && r.id!==q.near
-  ).map(r=>({r,d:ref ? ref.distanceTo(ix.position(r.id)) : 0})).sort((a,b)=>a.d-b.d || a.r.id-b.r.id);
+  const included=(r:any)=>(!("ids" in q) || q.ids.includes(r.id)) &&
+    (!("name" in q) || !q.name || canonicalName(r.name??"").includes(q.name)) &&
+    (!("role" in q) || !q.role || (r.role??"None")===q.role);
+  const ranked="near" in q ? rankOrigins(rows,q.near,included,q.order) : null;
+  const ix=ranked?.index??spatialIndex(rows),ref=ranked?.reference;
+  const matches=ranked ? ranked.ranked : rows.filter(included).sort((a,b)=>a.id-b.id).map(r=>({r,d:0}));
   const observation = {
     revision, query, total:matches.length, nextOffset:null as number|null, objects:[] as any[],
     ...("ids" in q ? {missingIds:q.ids.filter(id=>!matches.some(m=>m.r.id===id))} : {}),
     ...("near" in q && !ref ? {missingReferenceId:q.near} : {}),
+    ...(ref && ranked ? {metric:"world-origin",referenceWorld:arr(ref),tieCount:ranked.tieCount} : {}),
   };
   for (const {r,d} of matches.slice(start,start+QUERY_PAGE)) {
     const box=ix.bounds(r);
@@ -69,7 +74,7 @@ export function readContextQuery(reply:unknown, rows:any[], _assets:readonly unk
     if (bytes(observation)+16>QUERY_BYTES) {
       observation.objects.pop();
       if (!observation.objects.length) observation.objects.push({
-        id:row.id,name:row.name,kind:row.kind,world:row.world,detailsOmitted:true,
+        id:row.id,name:row.name,kind:row.kind,world:row.world,...(ref ? {distance:round(d)} : {}),detailsOmitted:true,
       });
       break;
     }

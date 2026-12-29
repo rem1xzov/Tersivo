@@ -100,3 +100,56 @@ test("local HTTP boundary: lookup is opt-in; observation, task and fixed asserti
   await ask("plan",{request:"fixture",rejectedPlan:{code:"failed_route"},route:{geometry:{actionIndex:1}}});
   assert.match(packets.at(-1).body.messages[0].content,/preserve its y, all other actions, assertions and route steps/);
 });
+test("relational context ranks all matching origins before the object page; edit permission and source scene unchanged",async t=>{
+  // Same object count, authored ids, benchmark wording, independent numeric distance oracle.
+  const scene=[...Array.from({length:3},(_,n)=>base(n+1)),{...base(44),name:"Survey Pin",kind:"Group",p:[1,.5,1]},
+    ...Array.from({length:42},(_,i)=>({...base(63+i*7),name:"Crate "+(100+i*9),p:[8+i*.75,.5,3+(i%11)*.85]})),
+    {...base(823),name:"Crate 238",p:[1.19,.5,1.14]}];
+  const prompt="In the warehouse scene, move only the existing crate nearest to the Survey Pin to world coordinates [6,0.5,-1]. Identify the true nearest crate even if the first page is incomplete. Keep its size, name, colour and all other objects unchanged. Verify its final world position.";
+  const before=JSON.stringify(scene), order=scene.filter(r=>r.name.startsWith("Crate ")).map(r=>[r.id,Math.hypot(r.p[0]-1,r.p[1]-.5,r.p[2]-1)]).sort((a,b)=>a[1]-b[1]);
+  const nameOnly=editContext(scene,"Find the crate",[],[],false,{revision:1});
+  assert(!nameOnly.objects.some(r=>r.id===823));assert.equal(nameOnly.relationEvidence,undefined);
+  for(const compact of [false,true]){
+    const ctx=editContext(scene,prompt,[],[],false,{revision:1},{compact}),e=ctx.relationEvidence;
+    assert.deepEqual(e.reference,{id:44,world:[1,.5,1]});assert.equal(e.metric,"world-origin");
+    assert.equal(e.order,"nearest");assert.equal(e.candidateCount,order.length);assert.equal(e.tieCount,1);
+    assert.deepEqual(e.ranked.map(r=>r.id),order.slice(0,3).map(r=>r[0]));
+    assert.equal(e.ranked[0].distance,Number(order[0][1].toFixed(3)));
+    assert(ctx.objects.slice(0,3).some(r=>r.id===823));assert(ctx.omittedObjects>20);
+    assert(Buffer.byteLength(JSON.stringify(e))<600);
+  }
+  const http=require("node:http"); let packet,wireBytes=0;
+  const server=http.createServer(async(req,res)=>{
+    const chunks=[];for await(const chunk of req)chunks.push(chunk);
+    const bytes=Buffer.concat(chunks);wireBytes=bytes.length;packet=JSON.parse(bytes.toString());
+    res.end(JSON.stringify({choices:[{message:{content:'{"message":"fixture","actions":[]}'}}]}));
+  });
+  await new Promise((ok,no)=>{server.once("error",no);server.listen(0,"127.0.0.1",ok)});
+  t.after(async()=>{server.closeAllConnections();await new Promise(ok=>server.close(ok));});
+  await requestPlan({format:"Chat",url:"http://127.0.0.1:"+server.address().port+"/v1",model:"fixture"},"plan",
+    {request:prompt,scene:editContext(scene,prompt,[],[],false,{revision:1}),canQuery:true},new AbortController().signal,()=>{},()=>"");
+  const delivered=JSON.parse(packet.messages.at(-1).content).scene;
+  assert.equal(delivered.relationEvidence.ranked[0].id,823);assert(delivered.objects.some(r=>r.id===823));assert(wireBytes<=24000);
+  assert(packet.messages[0].content.includes('{"near":7,"name":"crate"}'));
+  assert.equal(JSON.stringify(scene),before);
+});
+test("relational lookup: UTF8 labels, ambiguity, qualifiers, world parenting, ties and strict optional selectors",()=>{
+  const rows=[{...base(1),kind:"Group",name:"Столб",p:[100,0,0]}, {...base(2),name:"Ящик 1",p:[0,0,0],parent:1,role:"Pickup"},
+    {...base(3),name:"Ящик 2",p:[104,0,0],role:"Pickup"}, {...base(4),name:"Маяк",p:[102,0,0]}, {...base(5),name:"Ящик 3",p:[117,0,0]},
+    {...base(6),name:"Something else",role:"Pickup",p:[102,0,0]}];
+  const hint=(s,r=rows)=>editContext(r,s,[],[],false).relationEvidence;
+  const e=hint("Выбери ближайший ящик к маяку.");assert.equal(e.candidateCount,3);assert.equal(e.tieCount,2);assert.equal(e.reference.id,4);
+  assert.deepEqual(e.ranked.slice(0,2).map(o=>[o.id,o.world,o.distance]),[[2,[100,0,0],2],[3,[104,0,0],2]]);
+  assert.equal(hint("Выбери ящик, ближайший к маяку.").tieCount,2);
+  assert.equal(hint("Выбери дальний ящик от маяка.").ranked[0].id,5);
+  assert.equal(hint("Выбери ближайший красный ящик к маяку."),undefined);
+  assert.equal(hint("Выбери ближайший ящик к маяку возле склада."),undefined);
+  assert.equal(hint("Выбери ближайший ящик к маяку.",[...rows,{...base(7),name:"Маяк"}]),undefined);
+  assert.equal(hint("Find nearest ящик to Маяк at the hangar."),undefined);
+  const a=read(rows,{near:4,name:" яЩиК ",role:"Pickup"}),b=read(rows,{role:"Pickup",order:"nearest",offset:0,near:4,name:"ящик"});
+  assert.equal(a.key,b.key);assert.equal(a.observation.total,2);assert.equal(a.observation.tieCount,2);assert.deepEqual(a.observation.referenceWorld,[102,0,0]);
+  assert.deepEqual(a.observation.objects.map(r=>r.id),[2,3]);assert.equal(read(rows,{near:4,name:"ящик",order:"farthest"}).observation.objects[0].id,5);
+  assert.deepEqual(read(rows,{near:999,name:"ящик"}).observation.objects,[]);
+  for(const prompt of ["Find the second nearest ящик to Маяк.","Do not choose the nearest ящик to Маяк.","Выбери не ближайший ящик к маяку."])assert.equal(hint(prompt),undefined);
+  for(const q of [{ids:[2],near:4},{role:"Pickup",order:"farthest"},{near:4,order:"random"},{near:4,name:" "}])assert.throws(()=>read(rows,q),/Invalid context query/);
+});

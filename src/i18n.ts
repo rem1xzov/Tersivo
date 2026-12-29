@@ -107,6 +107,7 @@ export function diagnostic(raw: unknown): string {
   const text = String(raw ?? "");
   if (!text || current === "en") return text;
   if (Object.hasOwn(russian, text)) return t(text);
+  if (text.startsWith("Scratch playtest failed before Review: ")) return "Предварительная игровая проверка не прошла: "+text.slice("Scratch playtest failed before Review: ".length).replace(/ No changes were committed\.$/," Изменения не применены.");
   const ref=text.match(/^(Missing model asset|Missing texture|Missing audio) (\(.*\))$/);
   if(ref)return t(ref[1])+" "+ref[2].replace(/^\(level /,"(уровень ").replace(/^\(prefab /,"(префаб ").replace(/^\(scene /,"(сцена ").replace(" / missing)"," / отсутствует)");
   const missingCli = text.match(

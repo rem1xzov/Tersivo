@@ -47,10 +47,10 @@ exports.scenario = async function (call) {
       input = JSON.parse(body.messages.at(-1).content);
     reqs.push(input);
     let value = first;
-    if(reqs.length===18) {
+    if(reqs.length===16) {
       value={message:"Move the existing starter cube.",actions:[{op:"set",id:player.id,p:[2,.5,-1]}],
         test:{steps:[{frames:1}],expect:{playerAt:{p:[2,.5,-1],tolerance:.01}}}};
-    } else if(reqs.length===17) {
+    } else if(reqs.length===15) {
       value={...first,actions:[first.actions[0],{...first.actions[1],p:[-2,0.5,0]}],
         test:{steps:[{keys:[],frames:30,expect:{result:"running"}},{moveTo:{p:[-2,0.5,0],tolerance:0.5},frames:60,expect:{result:"win",minScore:1}}],expect:{result:"win",minScore:1}}};
     } else if (reqs.length >= 13) {
@@ -205,6 +205,14 @@ exports.scenario = async function (call) {
     console.log("PASS section-only HTTP correction: retained pickup edits, fixed score and inputs, real victory and one Undo.");
     for(const positive of [true,false]){
       const run=await call("autoPlan",{...cfg,autoApply:true,prompt:"The game must win walking left, lose walking right, and be safe while idle."});
+      if(!positive) {
+        const denied=await wait("failed");
+        assert.deepEqual(denied.preflight.map(s=>s.result),["running","win","lose"]);
+        assert.deepEqual(denied.preflight.map(s=>s.passed),[true,true,false]);
+        assert.equal(denied.proposal,null);assert.equal(denied.committed,false);
+        assert.equal(denied.usage.calls,1);assert.deepEqual((await call("state")).objects,initial.objects);
+        continue;
+      }
       const review=await wait("review");
       assert.deepEqual((await call("state")).objects,initial.objects);
       assert.equal(review.proposal.tests.length,3);

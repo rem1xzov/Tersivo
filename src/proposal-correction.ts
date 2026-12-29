@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { singleStagePlan } from "./autonomous-plan";
 import {lockActionFields,actionFieldHint,actionFieldsPreserved} from "./action-field-correction";
+import {prepareFieldPatch,fieldPatchHint,applyFieldPatch,fullReplyMatchesPatch} from "./action-field-patch";
 import { inputStep, playExpectation } from "./playtest-spec";
 
 // An incomplete *schema*, not an incomplete provider turn. Only retain one
@@ -14,6 +15,7 @@ type SectionCorrection = {
   hint: object;
   preserved?: any;
   locked?: LockedField[];
+  patch?: ReturnType<typeof prepareFieldPatch>;
   actionFields?: ReturnType<typeof lockActionFields>;
 };
 // Null is a hole, not a default: a replacement must still supply the field,
@@ -124,14 +126,15 @@ export function sectionCorrection(raw: any): SectionCorrection | undefined {
   if (goodActions.success === goodTest.success) return;
   if (goodTest.success) {
     const actionFields=lockActionFields(raw.actions);
+    const patch=actionFields && prepareFieldPatch(raw.actions,actionFields);
     // A malformed operation or macro cannot be safely pinned field by field.
     // Keep an independently valid test anyway and require Review of all corrected edits.
     return {
       replace: "actions",
       retained: structuredClone(raw.test),
       message: raw.message,
-      actionFields,
-      hint: { replace: "actions", fixedTest: goodTest.data, ...(actionFields?{actionFields:actionFieldHint(actionFields)}:{}) },
+      actionFields,patch,
+      hint: { replace: "actions", fixedTest: goodTest.data, ...(patch?{patchSlots:fieldPatchHint(patch)}:actionFields?{actionFields:actionFieldHint(actionFields)}:{}) },
     };
   }
   if (!goodActions.success) return;
@@ -164,6 +167,11 @@ export function sectionCorrection(raw: any): SectionCorrection | undefined {
   };
 }
 export function completeSection(c: SectionCorrection, reply: any) {
+  if (c.patch && reply && typeof reply==="object" && !Array.isArray(reply) &&
+      Object.keys(reply).length===1 && Object.hasOwn(reply,"patch"))
+    reply={actions:applyFieldPatch(c.patch,reply.patch)};
+  else if (c.patch && reply && Object.hasOwn(reply,"actions") && !fullReplyMatchesPatch(c.patch,reply.actions))
+    throw Error("The full correction changed fields outside the permitted patch slots.");
   const fixed = c.replace === "test" ? "actions" : "test";
   if (
     !reply ||

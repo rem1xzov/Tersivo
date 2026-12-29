@@ -3,6 +3,8 @@
 import { keyForAsset, worldCatalog } from "./asset-registry";
 import { objectIdPattern, normalizeLabel, labelWords, wordKey } from "./context-terms";
 
+import {relationEvidence} from "./context-relation";
+
 const safeName = (s: unknown) =>
   typeof s === "string" ? (s.split(/[\\/]/).at(-1) || "").slice(0, 80) : "";
 const labels = (v: unknown): string[] =>
@@ -40,6 +42,12 @@ export function sceneRetrieval(
   priorityIds.slice(0,32).forEach(pin);
   for (const match of request.matchAll(objectIdPattern)) pin(Number(match[1]));
   if (selectedId) pin(selectedId);
+  const evidence=relationEvidence(rows,prompt);
+  if(evidence){
+    // Evidence is not edit authority; ties are explicit, not broken by page order.
+    pin(evidence.reference.id);
+    evidence.ranked.forEach(hit=>pin(hit.id));
+  }
   const byAsset = new Map<string, any>(assets.map((a) => [a.id, a]));
   const ranked = rows
     .map((o) => {
@@ -99,7 +107,7 @@ export function sceneRetrieval(
         15 * membership(a.tags),
     }))
     .sort(rankAssets);
-  return { ranked, assetRows, kit };
+  return { ranked, assetRows, kit, evidence };
 }
 
 export function assetPage(

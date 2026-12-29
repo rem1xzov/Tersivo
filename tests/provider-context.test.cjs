@@ -201,6 +201,11 @@ test("actual request uses validator guide and mode-specific correction/repair in
   assert.match(repair,/Can create only scope.createKinds/);
   assert.match(repair,/All approved assertions fixed/);
   assert.equal(packets[2].max_tokens,1800);
+  const patch=await request("plan",{rejectedPlan:{code:"invalid"},correction:{patchSlots:[{index:0,path:"character3d.jumpSpeed",removable:true}]}});
+  assert.match(patch,/correction.patchSlots entry exactly once/);
+  assert.match(patch,/jumpSpeed\?:1\.\.15/);
+  assert.ok(patch.includes('{"patch":[{"index":0,"path":"character3d.jumpSpeed","value":1}]}'));
+  assert.ok(patch.includes('"remove":true'));
 });
 test("repair keeps contacts and failed intermediate expectations, not just the final waypoint", () => {
   const report = {

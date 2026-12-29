@@ -716,7 +716,8 @@ test("Independent scenarios require Review, execute all and report each result w
   assert.equal(done.scenarios.length,3);assert.equal(done.usage.calls,1);
   assert.deepEqual(done.scenarios.map(s=>s.report.result),["running","win","lose"]);
   assert.deepEqual(done.report.checks,{scenario1:true,scenario2:true,scenario3:true});
-  assert.deepEqual(results,independent.map(({label,...t})=>t));
+  assert.deepEqual(results,[...independent,...independent].map(({label,...t})=>t));
+  assert.ok(reviewed.preflight.every(s=>s.passed&&s.complete));
   assert.deepEqual(done.history[0].checks.map(c=>c.scenario),[1,2,3]);
 });
 test("A scenario failure blocks commit and all checks are re-run after repair, including previously green cases",async()=>{
@@ -725,7 +726,8 @@ test("A scenario failure blocks commit and all checks are re-run after repair, i
     {message:"Scoped repair",actions:[{op:"set",id:3,p:[1,.5,0]}]},
   {test(rows,spec){
     const fixed=rows.some(o=>o.id===3&&o.p[0]===1);
-    const ok=spec.expect.result==="running" || (fixed?spec.expect.result==="lose":spec.expect.result==="win");
+    // Allow original preview to pass, then introduce an execution-time failure at approval.
+    const ok=seen.length<independent.length || spec.expect.result==="running" || (fixed?spec.expect.result==="lose":spec.expect.result==="win");
     seen.push([spec.expect.result,fixed]);
     return {complete:true,passed:ok,checks:{result:ok},result:ok?spec.expect.result:"running",score:ok&&spec.expect.result==="win"?1:0};
   }});
@@ -769,7 +771,7 @@ test("Staged plan re-runs both checkpoint and final test suite after final repai
     const changed=rows.find(o=>o.id===3)?.p[0]===1;
     const final=spec.expect.result!==undefined;
     observations.push([final?spec.expect.result:"checkpoint",changed]);
-    const ok=!final?!changed:spec.expect.result!=="lose"||changed;
+    const ok=observations.length<=independent.length+2||(!final?!changed:spec.expect.result!=="lose"||changed);
     return {complete:true,passed:ok,checks:{ok},result:spec.expect.result,score:spec.expect.minScore??0};
   }});
   const run=h.h.start(cfg);await at(h.h,"review");h.h.approve(run);
@@ -789,7 +791,7 @@ test("A malformed edit or over-budget candidate may not silently discard a valid
     assert.deepEqual(x.calls[1][2].fixedTests.scenarios,broken.tests);
   }
   const broken={...fixtureSuite,actions:[{op:"set",id:2,position:[1,.5,0]}]};
-  const x=mock((_cfg,_kind,input)=>input.rejectedPlan?fixtureSuite:broken);
+  const x=mock((_cfg,_kind,input)=>input.rejectedPlan?fixtureSuite:broken,{test:(_rows,spec)=>({complete:true,passed:true,result:spec.expect?.result,score:1,checks:{result:true}})});
   x.h.start({...cfg,autoApply:true});
   const result=await at(x.h,"review");
   assert.deepEqual(result.proposal.tests,independent);x.h.stop(result);
@@ -800,7 +802,7 @@ test("Pinned suite uses canonical terminal-folded tests after a later structural
   const source=structuredClone(fixtureSuite);
   source.tests[1]={label:"Repeated idle",steps:[{keys:["KeyA"],frames:10,expect:terminal},{keys:[],frames:10,expect:terminal}],expect:terminal};
   const invalid={...source,actions:[{op:"set",id:99,p:[1,.5,0]}]};
-  const x=mock((_cfg,_kind,input)=>input.rejectedPlan?{...source,tests:input.fixedTests.scenarios}:invalid);
+  const x=mock((_cfg,_kind,input)=>input.rejectedPlan?{...source,tests:input.fixedTests.scenarios}:invalid,{test:(_rows,spec)=>({complete:true,passed:true,result:spec.expect?.result,score:1,checks:{result:true}})});
   x.h.start({...cfg,autoApply:true});
   const result=await at(x.h,"review");
   assert.equal(result.proposal.tests[1].steps.length,1);x.h.stop(result);
@@ -993,5 +995,103 @@ test("evidence-based geometry correction retains intermediate checkpoint asserti
     const run=x.h.start({...cfg,autoApply:true});
     const s=await at(x.h,drop?"failed":"review");assert.equal(x.commits,0);
     if(!drop){assert.deepEqual(s.proposal.test,plan.test);x.h.stop(run);}
+  }
+});
+
+test("field-only correction edits a held draft, keeps omitted siblings, requires Review even in Auto",async()=>{
+  for (const change of [{value:1},{remove:true}]) {
+    const draft={message:"Move the marker",actions:[
+      {op:"set",id:2,role:"Player",body:"Dynamic",color:"#6444ab",
+       collider3d:{parts:[{shape:"box",size:[1,1,1],offset:[0,-.5,0]}]},
+       character3d:{view:"third",distance:4,jumpSpeed:0,runMultiplier:1}},
+      {op:"create",kind:"Sphere",p:[1,.5,0],s:[.4,.4,.4],role:"Pickup",color:"#003300"}
+    ],test:check};
+    const original=structuredClone(draft);
+    const x=mock((_c,_k,input)=>input.rejectedPlan?{patch:[{index:0,path:"character3d.jumpSpeed",...change}]}:draft);
+    const run=x.h.start({...cfg,autoApply:true});
+    const result=await at(x.h,"review");
+    const expected=structuredClone(draft.actions);
+    if(change.remove) delete expected[0].character3d.jumpSpeed; else expected[0].character3d.jumpSpeed=1;
+    assert.deepEqual(result.proposal.actions,expected); assert.deepEqual(result.proposal.test,check);
+    assert.deepEqual(draft,original);assert.equal(x.calls.length,2);assert.equal(x.commits,0);
+    assert.deepEqual(x.calls[1][2].correction.patchSlots,[{index:0,path:"character3d.jumpSpeed",removable:true}]);
+    x.h.approve(run);assert.equal((await at(x.h,"done")).committed,true);assert.equal(x.calls.length,2);
+  }
+});
+
+test("field patches respect action locks, exact paths, count, array shape, required fields and fixed tests",async()=>{
+  const actions=[{op:"set",id:2,role:"Player",character3d:{view:"fourth",jumpSpeed:0},
+    collider3d:{parts:[{shape:"box",size:[0,1,1]},{shape:"sphere",size:[1,1,1]}]},p:[0,.5,0],color:"#abcdef"},
+    first.actions[1]];
+  const draft={message:"Play",actions,test:check}, original=structuredClone(draft);
+  const a={index:0,path:"character3d.view",value:"third"},
+    b={index:0,path:"character3d.jumpSpeed",value:2}, c={index:0,path:"collider3d.parts.0.size.0",value:1};
+  const corrected=structuredClone(actions);
+  corrected[0].character3d={view:"third",jumpSpeed:2};corrected[0].collider3d.parts[0].size[0]=1;
+  for(const [response,works] of [
+    [{patch:[c,b,a]},true],[{actions:corrected},true],
+    [{patch:[{...c,path:"collider3d.parts.0.size.1"},b,a]},false],
+    [{patch:[{...c,path:"collider3d.parts.constructor"},b,a]},false],
+    [{patch:[{...c,path:"__proto__.polluted"},b,a]},false],
+    [{patch:[c,b,{index:0,path:a.path,remove:true}]},false],
+    [{patch:[{index:0,path:c.path,remove:true},b,a]},false],
+    [{patch:[c,b,{...a,index:1}]},false],[{patch:[a,a,c]},false],[{patch:[c,b]},false],
+    [{patch:[c,{...b,value:16},a]},false],[{patch:[c,{...b,remove:true},a]},false],
+    [{patch:[c,{...b,value:{view:"third"}},a]},false],
+    [{patch:[c,b,a],test:check},false],[{patch:[c,b,a],actions:corrected},false],
+    [{actions:[{...corrected[0],color:"#ffffff"},corrected[1]]},false],
+    [{actions:[{...corrected[0],collider3d:{parts:corrected[0].collider3d.parts.slice(0,1)}},corrected[1]]},false]
+  ]){
+    const x=mock((_c,_k,input)=>input.rejectedPlan?structuredClone(response):draft);
+    const run=x.h.start({...cfg,autoApply:true});
+    const r=await at(x.h,works?"review":"failed");
+    if(works){assert.deepEqual(r.proposal.actions,corrected);assert.deepEqual(r.proposal.test,check);x.h.stop(run);}
+    assert.deepEqual(draft,original);assert.equal(x.commits,0);assert(x.calls.length<=3);
+  }
+});
+
+test("patch protocol is unavailable for unknown fields, missing required values or valid first turns",async()=>{
+  for(const original of [
+    {...first,actions:[{op:"set",id:2,role:"Player",character3d:{jumpSpeed:0}}]},
+    {...first,actions:[{op:"set",id:2,role:"Player",character3d:{view:"third",jumpSpeed:0,unknown:1}}]},
+    {patch:[{index:0,path:"speed",value:8}]}
+  ]){
+    const patch={patch:[{index:0,path:"character3d.jumpSpeed",value:1}]};
+    const x=mock((_c,_k,input)=>input.rejectedPlan?patch:original);
+    x.h.start({...cfg,autoApply:true});await at(x.h,"failed");
+    assert.equal(x.commits,0);assert.equal(x.calls[1][2].correction?.patchSlots,undefined);
+  }
+});
+
+test("route amendments cannot fit correct-looking checkpoints to the wrong spawn, speed, duration or user coordinates",async()=>{
+  for(const [violation,allowed] of [["none",true],["speed",false],["spawn",false],["duration",false],["pinned",false]]){
+    const plan=structuredClone(gatePlan);
+    plan.tests=[
+      {label:"Turn and win",steps:plan.test.steps,expect:plan.test.expect},
+      {label:"Forward only",steps:[{keys:["KeyW"],frames:60}],expect:{result:"running"}}
+    ];delete plan.test;
+    plan.actions[1].p=[14,.5,0];
+    if(violation==="speed")plan.actions[0].speed=8;
+    if(violation==="spawn")plan.actions[0].p=[1,.5,0];
+    if(violation==="duration")plan.tests[0].steps[0].frames=30;
+    const prompt="Walk right for 1 second, then forward for 1 second. Use speed 4."+
+      (violation==="pinned"?" Leave the first trigger at x=14.":"");
+    let samples=0; const x=mock(()=>plan,{test(rows,spec){
+      samples++;
+      if(spec.steps.length===1)return {complete:true,passed:true,result:"running",checks:{result:true}};
+      const first=rows.find(o=>o.name==="Stamp"),last=rows.find(o=>o.name==="Exit"),
+        start=rows.find(o=>o.role==="Player"),
+        t=spec.steps[0].frames,d=(start.speed/60)*t+start.p[0],
+        stamped=Math.abs(first.p[0]-d)<=first.trigger.radius,
+        done=stamped&&Math.abs(last.p[0]-d)<=last.trigger.radius;
+      return {complete:true,passed:done,result:done?"win":"running",checks:{result:done},flags:stamped?["stamp"]:[],
+        trace:[{step:1,frame:t,player:[d,.5,0],...(stamped?{flags:["stamp"]}:{})},{step:2,frame:t+60,player:[d,.5,-4]}]};
+    }});
+    const run=x.h.start({...cfg,prompt,autoApply:true});
+    const result=await at(x.h,allowed?"review":"failed");
+    assert.equal(x.calls.length,1);assert.equal(x.commits,0);assert.equal(samples,allowed?4:2);
+    if(allowed){assert.deepEqual(result.proposal.tests,plan.tests);assert.equal(result.proposal.geometryCorrections.length,2);
+      assert.equal(result.initialPreflight[0].passed,false);assert.equal(result.preflight[0].passed,true);x.h.stop(run);}
+    else assert.equal(result.proposal,null);
   }
 });
