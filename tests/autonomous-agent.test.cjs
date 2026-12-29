@@ -82,7 +82,7 @@ function mock(fn, opts = {}) {
     stage(b) {
       const copy = structuredClone(b.rows);
       return {
-        rows: () => copy,
+        rows: () => structuredClone(copy),
         batch(actions) {
           return actions.map((a) => {
             let row =
@@ -90,7 +90,8 @@ function mock(fn, opts = {}) {
                 ? { id: Math.max(...copy.map((o) => o.id)) + 1 }
                 : copy.find((o) => o.id === a.id);
             if (!row) throw Error("Missing id");
-            Object.assign(row, a);
+            const {op, ...fields} = a;
+            Object.assign(row, fields);
             if (a.op === "create") copy.push(row);
             return { op: a.op, id: row.id };
           });
@@ -164,6 +165,52 @@ test("no mutation before explicit scope review, fixed test survives repair, repo
   assert.equal(done.usage.reportedCalls, 2);
   assert.equal(done.actionsUsed, 3);
   assert.equal(x.closed, 2);
+});
+test("a repeated rejected proposal stops before a third request, not merely for the same error code", async () => {
+  const unknown = id => ({...first, actions:[{op:"set",id,role:"Player"}]});
+  const responses=[unknown(82),{test:check, actions:[{role:"Player",id:82,op:"set"}],message:"Rephrased."},first];
+  const repeated=mock(()=>responses.shift());
+  repeated.h.start(cfg);
+  let stop=await at(repeated.h,"failed");
+  assert.match(stop.error,/repeated/i);
+  assert.equal(stop.usage.calls,2);
+  assert.equal(repeated.commits,0);
+  const progressing=[unknown(82),unknown(83),first];
+  const changed=mock(()=>progressing.shift());
+  const run=changed.h.start(cfg);
+  const review=await at(changed.h,"review");
+  assert.equal(review.usage.calls,3);
+  assert.equal(changed.commits,0);
+  changed.h.stop(run);
+});
+test("no-op repairs retain failed evidence, skip redundant tests and allow a genuine remaining repair",async()=>{
+  for (const recover of [false,true]) {
+    const noop={message:"A different route.",actions:[{op:"set",id:3,p:[0,.5,0]},{op:"set",id:3,p:[6,.5,0]}]};
+    let simulations=0; const alerts=[],requests=[first,noop,recover?fix:noop];
+    const x=mock((_cfg,_kind,input)=>{alerts.push(input);return requests.shift();},{
+      test(rows){simulations++;
+        const ok=rows.find(o=>o.id===3)?.p[0]===1;
+        return {passed:ok,score:ok?1:0,result:ok?"win":"running",complete:true,checks:{minScore:ok}};
+      }
+    });
+    x.h.start({...cfg,autoApply:true});
+    const result=await at(x.h,recover?"done":"failed");
+    assert.equal(alerts[2].validation.code,"unchanged_scene");
+    assert.equal(alerts[2].report.passed,false);
+    assert.deepEqual(alerts[2].test,check);
+    assert.equal(simulations,recover?2:1);
+    assert.equal(result.usage.calls,3);
+    assert.equal(result.history[1].outcome,"unchanged");
+    assert.equal(x.commits,recover?1:0);
+  }
+});
+test("a pre-existing green assertion plus net-zero actions never claims a commit or creates undo", async()=>{
+   const p={...first,actions:[{op:"set",id:2,p:[99,.5,0]},{op:"set",id:2,p:[0,.5,0]}]};
+   const x=mock(()=>p,{test:()=>({passed:true,complete:true,checks:{minScore:true}})});
+   x.h.start({...cfg,autoApply:true});
+   const s=await at(x.h,"failed");
+   assert.match(s.error,/did not change/i);assert.equal(s.report.passed,true);
+   assert.equal(s.committed,false);assert.equal(x.commits,0);
 });
 test("outside-scope repairs and changing assertions cannot escape approval or call budgets", async () => {
   for (const bad of [
@@ -381,7 +428,7 @@ test("stage expansion budget, combined test frames, new script scope and guessed
  const tooMany={...stagedPlan,stages:[{label:"World",actions:[{op:"place",key:"oak",p:[0,0,0],repeat:{count:12,step:[1,0]}},{op:"place",key:"birch",p:[0,0,1],repeat:{count:12,step:[1,0]}}]},{label:"Setup",actions:first.actions}]};
  const frames={...stagedPlan,test:{...check,steps:[{keys:[],frames:240}]}};
  const id={...stagedPlan,stages:[stagedPlan.stages[0],{label:"Guess",actions:[{op:"set",id:3,p:[0,0,0]}]}]};
- for(const proposal of [tooMany,frames,id]){const x=mock(()=>proposal);x.h.start({...cfg,autoApply:true});const end=await at(x.h,"failed");assert.equal(end.usage.calls,3);assert.equal(x.commits,0);}
+ for(const proposal of [tooMany,frames,id]){const x=mock(()=>proposal);x.h.start({...cfg,autoApply:true});const end=await at(x.h,"failed");assert.match(end.error,/repeated/i);assert.equal(end.usage.calls,2);assert.equal(x.commits,0);}
 });
 test("Stop while waiting on checkpoint repair keeps every stage and later completion off the live project",async()=>{
  let finish,signal;const x=mock((_,kind,input,sig)=>kind==="plan"?stagedPlan:new Promise(r=>{finish=r;signal=sig;}),{test(){return {passed:false,checks:{condition:false},complete:true}}});
@@ -397,7 +444,8 @@ test("rejected unknown field labels do not echo private text to retry provider o
  assert.equal(x.commits,0);
  assert.equal(JSON.stringify(x.calls.slice(1).map(c=>c[2])).includes(unknown),false);
  assert.equal(JSON.stringify(final).includes(unknown),false);
- assert.match(final.error,/Invalid proposal/);
+ assert.match(final.error,/repeated/);
+ assert.ok(final.events.some(e=>/Invalid proposal/.test(e.detail)));
 });
 
 test("layout expands to reviewed position fields and respects the revision fence", async () => {
@@ -485,7 +533,8 @@ test("missing Player for trigger movement pins tests and prompts Review even in 
 });
 test("wrapped proposals, boolean triggers, invalid result and absent keys get targeted corrections",async()=>{
   for(const [bad,path] of [[{proposal:first},"proposal"],[{...first,actions:[{op:"create",kind:"Sphere",trigger:true}]},"actions.0.trigger"],[{...first,test:{steps,expect:{result:"playing"}}},"test.expect.result"],[{...first,test:{steps:[{frames:2}],expect:check.expect}},"test.steps.0.keys"]]){
-    const x=mock((_,kind,input)=>input.rejectedPlan?first:bad);
+    const corrected=path==="test.steps.0.keys" ? {...first,test:{...check,steps:[{keys:["KeyD"],frames:2}]}} : first;
+    const x=mock((_,kind,input)=>input.rejectedPlan?corrected:bad);
     x.h.start(cfg);
     const s=await at(x.h,"review");
     const fields=x.calls[1][2].rejectedPlan.fields;
@@ -554,4 +603,91 @@ test("Anthropic and Responses normalize only identical idle loss assertions befo
     assert.deepEqual(review.proposal.test,{steps:plan.test.steps.slice(0,1),expect});
     x.h.stop(review);
   }
+});
+
+test("repair just the malformed test, keep reviewed edits identical and pause even in Auto",async()=>{
+  const broken={...first,test:{...check,expect:{...check.expect,result:"victory"}}};
+  const x=mock((_cfg,_kind,input)=>input.rejectedPlan?{test:check}:broken);
+  x.h.start({...cfg,autoApply:true});
+  const s=await at(x.h,"review");
+  assert.equal(s.usage.calls,2);
+  assert.deepEqual(x.calls[1][2].correction.replace,"test");
+  assert.deepEqual(s.proposal.actions,first.actions);
+  assert.deepEqual(s.proposal.test,check);
+  assert.equal(x.commits,0);
+  x.h.stop(s);
+});
+
+test("wrong action shape: keep original test and reject full replies that change it",async()=>{
+  const target={...first,test:{steps:[{keys:[],frames:1}],expect:{objectAt:{id:2,p:[3,0.5,0],tolerance:.01}}}};
+  const broken={...target,actions:[{op:"set",id:2,position:[3,.5,0]}]};
+  const actions=[{op:"set",id:2,p:[3,.5,0]}];
+  for(const [reply,phase] of [
+    [{actions},"review"],
+    [{...target,actions},"review"],
+    [{...target,actions,test:{...target.test,expect:{objectAt:{id:2,p:[0,.5,0],tolerance:2}}}},"failed"],
+    [{...target,actions,stages:[]},"failed"],
+  ]){
+    const x=mock((_cfg,_kind,input)=>input.rejectedPlan?reply:broken);
+    x.h.start({...cfg,autoApply:true});
+    const s=await at(x.h,phase);
+    assert.equal(x.calls[1][2].correction.replace,"actions");
+    assert.deepEqual(x.calls[1][2].correction.fixedTest,target.test);
+    assert.equal(x.commits,0);
+    if(phase==="review"){assert.deepEqual(s.proposal.test,target.test);x.h.stop(s);}
+  }
+});
+
+test("partial corrections cannot be used to replace retained edits or skip normal validation",async()=>{
+  const bad={...first,test:{steps:[{keys:["Right"],frames:2}],expect:{result:"win"}}};
+  for(const reply of [
+    {...first,actions:[{op:"set",id:2,name:"Unexpected"}]},
+    {test:{steps:[{keys:[],frames:500}],expect:{result:"win"}}},
+    {test:{steps:[{keys:[],frames:2}],expect:{result:"running"}}},
+  ]){
+    const x=mock((_cfg,_kind,input)=>input.rejectedPlan?reply:bad);
+    x.h.start({...cfg,autoApply:true});
+    const f=await at(x.h,"failed");
+    assert.equal(x.commits,0); assert.ok(f.usage.calls<=3);
+  }
+  for(const raw of [
+    {...bad,meta:1},
+    {message:"ambiguous",actions:[{op:"??"}],test:{}},
+    {proposal:bad},
+  ]){
+    const x=mock((_cfg,_kind,input)=>input.rejectedPlan?first:raw);
+    x.h.start(cfg);
+    const s=await at(x.h,"review");assert.equal(x.calls[1][2].correction,undefined);x.h.stop(s);
+  }
+});
+
+
+test("fixing one test field cannot weaken terminal checkpoints, omit goals or change valid coordinates", async () => {
+  const move={p:[2,0.5,0],tolerance:.1};
+  const expect={result:"win",minScore:2,objectAt:{name:"Key",...move}};
+  const test={steps:[{keys:["KeyD"],frames:45,expect:{result:"win"}}],expect};
+  const orig={...first,test:{...test,expect:{...expect,objectAt:{name:"Key",p:move.p,tolerance:"near"}}}};
+  for (const [retry,phase] of [
+    [test,"review"], [{...test,expect:{...expect,result:"lose"}},"failed"],
+    [{...test,expect:{result:"win",minScore:1}},"failed"],
+    [{...test,expect:{result:"win",minScore:2}},"failed"],
+    [{...test,expect:{...expect,objectAt:{...expect.objectAt,name:"Other"}}},"failed"],
+    [{...test,steps:[{keys:[],frames:1}]},"failed"],
+  ]) {
+    const x=mock((_cfg,_kind,input)=>input.rejectedPlan?{test:retry}:orig);
+    x.h.start({...cfg,autoApply:true});const s=await at(x.h,phase);
+    assert.deepEqual(x.calls[1][2].correction.preserve.expect,{...expect,objectAt:{...expect.objectAt,tolerance:null}});
+    assert.equal(x.commits,0);
+    if(phase==="review") x.h.stop(s);
+  }
+});
+
+
+test("correcting a final result cannot silently change waypoint speed that defaulted to walking", async () => {
+  const waypoint={moveTo:{p:[2,0.5,0],tolerance:.1},frames:45};
+  const broken={...first,test:{steps:[waypoint],expect:{result:"victory"}}};
+  const x=mock((_cfg,_kind,input)=>!input.rejectedPlan?broken:
+    {test:{steps:[{...waypoint,moveTo:{...waypoint.moveTo,run:true}}],expect:{result:"win"}}});
+  x.h.start({...cfg,autoApply:true});
+  const f=await at(x.h,"failed");assert.equal(f.committed,false);assert.equal(x.commits,0);
 });

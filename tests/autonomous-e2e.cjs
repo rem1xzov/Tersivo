@@ -38,7 +38,13 @@ exports.scenario = async function (call) {
       input = JSON.parse(body.messages.at(-1).content);
     reqs.push(input);
     let value = first;
-    if (reqs.length >= 9) {
+    if (reqs.length >= 11) {
+      // Only a corrected test comes back; no scene edits are echoed.
+      value = reqs.length === 11
+        ? {...first,actions:[first.actions[0],{...first.actions[1],p:[1.65,0.55,0]}],
+            test:{...first.test,expect:{...first.test.expect,result:"victory"}}}
+        : {test:first.test};
+    } else if (reqs.length >= 9) {
       const expect={result:"win",minScore:1};
       const steps=[{keys:[],frames:30,expect:{result:"running"}}];
       if(reqs.length===9) steps.push({keys:["KeyA"],frames:30,expect},{keys:[],frames:30,expect});
@@ -164,6 +170,20 @@ exports.scenario = async function (call) {
       assert.deepEqual((await call("state")).objects,initial.objects);
     }
     console.log("PASS duplicate terminal checkpoint and strict unreachable waypoint, one request each");
+    const correctedRun = await call("autoPlan",{...cfg,autoApply:true});
+    const held = await wait("review");
+    assert.equal(reqs.length,12);
+    assert.deepEqual(reqs[11].correction.preserve.expect,{result:null,minScore:1});
+    assert.deepEqual(held.proposal.test,first.test);
+    assert.deepEqual((await call("state")).objects, initial.objects);
+    await call("autoApprove",{id:correctedRun.id,revision:correctedRun.revision});
+    const accepted=await wait("done");
+    assert.equal(accepted.usage.calls,2);
+    assert.deepEqual([accepted.report.result,accepted.report.score,accepted.committed],["win",1,true]);
+    await call("undo");
+    assert.deepEqual((await call("state")).objects,initial.objects);
+    console.log("PASS section-only HTTP correction: retained pickup edits, fixed score and inputs, real victory and one Undo.");
+
   } finally {
     await new Promise((r) => server.close(r));
   }

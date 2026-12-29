@@ -2,6 +2,7 @@ import { terminalIssue } from "./terminal-test";
 import { tileSummary } from "./tilemap";
 import {timelineSummary} from "./timeline";
 import { resolveLayout } from "./layout";
+import { requiredInputStep } from "./playtest-spec";
 import { driveStep } from "./playtest-drive";
 import {terrainEvidence} from "./world-terrain";
 import { observation, checkPlayback, testDiagnostic } from "./playtest-observe";
@@ -63,10 +64,10 @@ export function playtest(rows, request) {
   }
   try {
     for (const [index, step] of a.steps.entries()) {
-      // Preserve the original behavior for trailing key-only inputs when the game
-      // ends, but never silently pass a required checkpoint that was not visited.
+      // A nonempty input segment is part of the specified route, even without
+      // its own assertion. Only pure, unasserted waits can be skipped.
       const prefix = "step" + (index + 1);
-      const required = "moveTo" in step || !!step.expect;
+      const required = requiredInputStep(step);
       if (stopped || game.result) {
         if (required) {
           checks[prefix + ".executed"] = false;

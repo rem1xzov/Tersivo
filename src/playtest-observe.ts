@@ -1,5 +1,5 @@
 import {readSceneChannel} from "./timeline";
-import { visibleInHierarchy } from "./world-transform";
+import { visibleInHierarchy, worldTransforms } from "./world-transform";
 // Expose measured numbers and identifiers, never script sources, stacks or thrown text.
 const word = (s: unknown) =>
   typeof s === "string" && /^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(s);
@@ -141,8 +141,8 @@ export function evaluateExtras(
     checks.tagCount=details.tagCount===q.count;
   }
   if (expect?.objectAt) {
-    // Keep local coordinates, but require the same visible ancestor chain
-    // as the runtime script query. A collected parent hides its entire tree.
+    // Both spaces use the same live visible ancestor chain as script queries.
+    // Matrices must be resolved from this tick, not design-time transforms.
     const rows = new Map<number, any>(game.rows.map(o => [o.id,o]));
     const q = expect.objectAt,
       matches = game.rows.filter(
@@ -151,10 +151,13 @@ export function evaluateExtras(
           visibleInHierarchy(o,rows,game.hidden),
       );
     const obj = matches.length === 1 ? matches[0] : null;
-    const dist = obj ? Math.hypot(...obj.p.map((n, i) => n - q.p[i])) : null;
+    const space = q.space ?? "local";
+    const p = obj && (space === "local" ? obj.p :
+      worldTransforms(rows,game.hidden)(obj.id)?.elements.slice(12,15));
+    const dist = p ? Math.hypot(...p.map((n, i) => n - q.p[i])) : null;
     checks.objectAt = dist !== null && dist <= q.tolerance;
-    details.objectAt = obj
-      ? { id: obj.id, p: vector(obj.p), distance: rounded(dist) }
+    details.objectAt = p
+      ? { id: obj.id, space, p: vector(p), distance: rounded(dist) }
       : { matches: matches.length };
   }
   return { checks, details };

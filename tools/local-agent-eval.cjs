@@ -178,10 +178,17 @@ async function runCase(rt, native, c, opts) {
         autoApply: true,
         scriptAuthoring: false,
       });
-      let state;
+      let state, awaitingReview = false;
       const limit = rt.LIMITS.calls * rt.LIMITS.timeoutMs + 20000;
       do {
         state = api.status();
+        // Human review is an outcome of an unattended run, not a model timeout.
+        // Stop without approving, while retaining the observed phase in the report.
+        if (state.phase === "review") {
+          awaitingReview = true;
+          api.stop({ id: run.id });
+          break;
+        }
         if (["done", "failed", "stopped"].includes(state.phase)) break;
         if (performance.now() - begun > limit) {
           api.stop({ id: run.id });
@@ -194,6 +201,7 @@ async function runCase(rt, native, c, opts) {
       return {
         id: c.id,
         phase: state.phase,
+        ...(awaitingReview ? { awaitingReview: true } : {}),
         committed: state.committed,
         providerCalls: bytes.length,
         requestBytes: bytes,
@@ -266,7 +274,8 @@ async function main() {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 }
-main().catch((e) => {
+module.exports = { load, verdict };
+if (require.main === module) main().catch((e) => {
   console.error(e.message);
   process.exitCode = 1;
 });

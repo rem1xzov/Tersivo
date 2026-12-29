@@ -113,6 +113,67 @@ module.exports = function routes(playtest, row) {
   assert.equal(loss.checks.result, true);
   assert.equal(loss.checks["step2.executed"], false);
   assert.equal(loss.passed, false);
+  // A positive final outcome must not hide an unexecuted interaction/movement.
+  // An unasserted, empty wait has no input to deliver and remains optional.
+  const path = [{ keys: ["KeyD"], frames: 50 }];
+  for (const key of ["KeyE", "KeyW"]) {
+    const skipped = drive(
+      [...base, hazard],
+      [...path, { keys: [key], frames: 1 }],
+      { result: "lose" },
+    );
+    assert.equal(skipped.checks.result, true);
+    assert.equal(
+      skipped.passed,
+      false,
+      "an unexecuted " + key + " cannot pass",
+    );
+    assert.equal(skipped.checks["step2.executed"], false);
+    assert.equal(skipped.trace.at(-1).skipped, true);
+  }
+  assert.equal(
+    drive([...base, hazard], [...path, wait(2)], { result: "lose" }).passed,
+    true,
+  );
+  const hierarchy = [
+    row(40, { kind: "Group", p: [10, 0, 0], r: [0, 90, 0], s: [2, 3, 4] }),
+    row(41, { kind: "Group", parent: 40, p: [1, 1, 0] }),
+    row(42, { name: "Lamp", parent: 41, p: [1, 0, 1] }),
+  ];
+  const position = (obj, rs = hierarchy) =>
+    drive(rs, [wait()], { objectAt: obj });
+  const local = { name: "Lamp", p: [1, 0, 1], tolerance: 0.001 };
+  const world = { id: 42, p: [14, 3, -4], tolerance: 0.001, space: "world" };
+  assert.equal(position(local).passed, true);
+  assert.equal(position({ ...local, space: "local" }).passed, true);
+  const measured = position(world);
+  assert.equal(measured.passed, true);
+  assert.deepEqual(measured.observed.objectAt.p, world.p);
+  assert.equal(measured.observed.objectAt.space, "world");
+  assert.equal(position({ ...local, space: "world" }).passed, false);
+  assert.equal(position({ ...world, space: "local" }).passed, false);
+  assert.throws(() => position({ ...world, space: "screen" }));
+  assert.equal(
+    position({ ...world, id: undefined, name: "Lamp" }, [
+      ...hierarchy,
+      row(43, { name: "Lamp" }),
+    ]).passed,
+    false,
+  );
+  const collected = drive(
+    [
+      ...base,
+      row(50, { role: "Pickup", p: [0, 0.5, 0] }),
+      row(51, { parent: 50, p: [0, 0, 0] }),
+    ],
+    [wait()],
+    {
+      result: "win",
+      objectAt: { id: 51, p: [0, 0.5, 0], space: "world", tolerance: 0.1 },
+    },
+  );
+  assert.equal(collected.checks.result, true);
+  assert.equal(collected.checks.objectAt, false);
   const ended = drive([...base, hazard], [move(target)], { result: "lose" });
   assert.equal(ended.trace[0].route.status, "game_ended");
   assert.equal(ended.passed, false);

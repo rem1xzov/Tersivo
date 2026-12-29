@@ -55,6 +55,26 @@ module.exports = async function routePreview(tool) {
   assert.equal(blocked.trace[0].route.status, "frame_limit");
   assert(blocked.trace[0].route.contactIds.includes(blocked.edits.at(-1).id));
   assert.equal(blocked.checks["step2.executed"], false);
+  // This is the editor/MCP entry point, not just a direct Game call. The
+  // hazard ends the first segment before the agent's interaction is delivered.
+  const ending = {
+    op: "create",
+    kind: "Cube",
+    name: "End zone",
+    role: "Hazard",
+    p: [50, 0.5, 50],
+  };
+  const skipped = await tool("playtest", {
+    preview: { revision, actions: [...actions, ending] },
+    steps: [
+      { keys: [], frames: 1 },
+      { keys: ["KeyE"], frames: 1 },
+    ],
+    expect: { result: "lose" },
+  });
+  assert.equal(skipped.checks.result, true);
+  assert.equal(skipped.checks["step2.executed"], false);
+  assert.equal(skipped.passed, false);
   assert.deepEqual((await tool("state")).objects, before.objects);
   console.log(
     "PASS route preview: the same inputs reach an open waypoint, contact a blocking wall on the candidate, and do not mutate the real scene.",

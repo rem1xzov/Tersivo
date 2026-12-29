@@ -36,8 +36,9 @@ const stage = z
     test: test.optional(),
   })
   .strict();
+export const singleStagePlan = z.object({ message, actions, test }).strict();
 const plan = z.union([
-  z.object({ message, actions, test }).strict(),
+  singleStagePlan,
   z
     .object({ message, stages: z.array(stage).min(2).max(LIMITS.stages), test })
     .strict(),

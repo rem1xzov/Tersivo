@@ -49,3 +49,14 @@ A real CPU run used the upstream Qwen2.5-Coder-0.5B-Instruct Q4_K_M GGUF (491,40
 | Wall time, seconds | 36.0 | 127.4 |
 
 Source revisions: `629d6c5` and `ac0cf8f`. With this model, requests got smaller and the total input fell 22.6%, **but combined tokens grew 13.9% and no new task passed**. The candidate reached its 1,800-token output ceiling on three calls, proposed invalid/no actions, and committed nothing. A zero score does not mean the underlying features cannot run: the independent deterministic checks passed with known-good edits. It means **this agent with these model weights** did not deliver the requested changes. This sample is not a forecast for other tasks, models or hardware.
+
+## Deterministic recovery replay (not inference)
+
+`node tools/agent-reliability-replay.cjs [source-checkout]` runs the three cases above, each against four fixed reply sequences, with a loopback HTTP provider and the native registry/simulation. `TERSIVO_CORE` can point at the pinned compiled engine. To compare two checkouts, run **the same copy of this driver** against each one. The JSON report lists the actual provider call count, review decisions, commit and independent verdict for every case. Exit 2 means at least one required behavior failed; exit 1 is a runner error. No keys, inference or model token usage are involved.
+
+1. A correct answer must pass independent gameplay checks and commit in one call.
+2. A malformed edit followed by its legitimate correction must pause for Review (simulated acceptance only for this known fixture), then pass independent checks.
+3. Repeating the same malformed edit with differently worded messages must stop within two calls without a commit.
+4. A purported test correction that silently replaces the original edit with an unrelated camera change must not auto-commit. The fixture never approves that change.
+
+The separate live-model runner does **not** click Review on behalf of anybody. A run requiring human approval reports `phase: "review"`, `awaitingReview: true`; its clean scratch run is stopped and no points are awarded for an uncommitted proposal.

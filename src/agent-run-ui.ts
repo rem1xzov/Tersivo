@@ -3,6 +3,9 @@ import { diagnostic, onLanguageChange, registerRussian, t } from "./i18n";
 import "./agent-run.css";
 
 registerRussian({
+  "The model repeated the rejected proposal. No further request was sent.":"Модель повторила отклонённый план. Дополнительный запрос не отправлен.",
+  "The repair did not change the scene. Choose a different edit within the approved scope.":"Исправление не изменило сцену. Попробуй другую правку в разрешённых пределах.",
+  "The checks passed, but the proposed edits did not change the scene. Nothing was committed.":"Проверки прошли, но предложенные действия не изменили сцену. Изменения не применены.",
   "The final result contradicts a terminal checkpoint. Use separate playtests.":"Итог противоречит контрольной точке завершения игры. Раздели сценарии.",
   "A required step follows a terminal checkpoint. Use separate playtests.":"После завершения игры остался шаг. Раздели сценарии.",
   "The expected ending occurred before the waypoint. The path check failed. Use movement keys for a contact goal or specify a reachable waypoint.":"Игра завершилась с ожидаемым исходом до достижения точки. Маршрут не пройден. Для контакта используй клавиши движения или укажи достижимую точку.",
@@ -12,6 +15,8 @@ registerRussian({
   "Route failed. Return the same actions and expectation with corrected keys within maxFrames.": "Маршрут не прошёл проверку. Сохрани действия и цель, исправь клавиши в пределах лимита кадров.",
   "Review the corrected movement plan and its fixed tests before applying.": "Проверь исправленный план движения и исходные тесты перед применением.",
   "Provider did not finish the plan response. Output or context budget exhausted. Shorten the task or disable thinking.": "Исчерпан лимит ответа или контекста. Сократи задачу или отключи рассуждение.",
+  "Review the corrected proposal before applying.": "Проверь исправленный план перед применением.",
+  "Return only the requested correction; do not change the retained part of the plan.": "Исправь только запрошенную часть плана, не меняя сохранённую.",
   "Keep fixed tests and checkpoint positions unchanged.": "Сохрани исходные тесты и порядок контрольных точек.",
   "Movement needs a Player. Include the requested role edit in the full proposal for Review.": "Для движения нужен игрок. Включи смену роли в полный план для проверки.",
   "Review: {count} edits · {frames} test frames":

@@ -66,6 +66,22 @@ const { setup, sample } = require("./project-test.cjs");
     };
     const played = campaignPlaytest(p, route);
     assert(played.passed);
+    // A terminal result and correct visited list are insufficient if the
+    // requested route contains an interaction that was never delivered.
+    const addTail=(part)=>({...route,steps:[...route.steps,part]});
+    for(const tail of [{keys:["KeyE"],frames:1},{keys:[],frames:1,level:"west"}]){
+      const skipped=campaignPlaytest(p,addTail(tail));
+      assert.equal(skipped.result,"win");
+      assert.deepEqual(skipped.visited,route.expect.visited);
+      assert.equal(skipped.passed,false,"campaign cannot drop an input/level requirement");
+      assert.match(skipped.reason,/step 3/i);
+      assert.deepEqual(skipped.checks.find(c=>c.name==="step3.executed"),{name:"step3.executed",expected:true,actual:false,pass:false});
+    }
+    assert.equal(campaignPlaytest(p,addTail({keys:[],frames:1})).passed,true);
+    const wrongLevel=campaignPlaytest(p,{steps:[{keys:[],frames:1,level:"west"}],
+      expect:{result:"running",visited:["east"]}});
+    assert.equal(wrongLevel.passed,false);
+    assert.deepEqual(wrongLevel.checks.find(c=>c.name==="step1.executed"),{name:"step1.executed",expected:true,actual:false,pass:false});
     assert.equal(snapshot(), initial);
     assert.equal(p.scene, initialScene);
     const scope = {

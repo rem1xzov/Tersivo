@@ -74,7 +74,7 @@ using the captured scene allocator. They remain unavailable to repair plans.
 
 ### Reliability checks (0.0.17)
 
-The objectAt assertion checks local position and requires a visible ancestor chain.
+The objectAt assertion checks local position by default. Set `space:"world"` to check the measured origin after applying ancestor translation, rotation and scale. Both spaces require a visible ancestor chain; names must resolve uniquely.
 A collected parent hides its children even if the child ID is still present.
 Repair context prioritizes the failed step before the final assertion and unrelated
 successful targets. Use explicit IDs to disambiguate names. See the

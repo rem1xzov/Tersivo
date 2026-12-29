@@ -6,6 +6,7 @@ import {
   campaignTestSchema,
   projectPlanSchema,
 } from "./campaign-schema";
+import { requiredInputStep } from "./playtest-spec";
 import { Game } from "./simulation";
 import { compile } from "./compile";
 import { Project } from "./project";
@@ -114,6 +115,7 @@ export function campaignPlaytest(p: Project, raw: any) {
     frames = 0,
     outcome = "running",
     why = "",
+    failedStep: number | undefined,
     observed: any = null;
   const visited: string[] = [],
     events: any[] = [],
@@ -132,9 +134,16 @@ export function campaignPlaytest(p: Project, raw: any) {
   };
   try {
     enter(d.start);
-    for (const s of spec.steps) {
+    for (const [index, s] of spec.steps.entries()) {
+      if (outcome !== "running") {
+        if (!requiredInputStep(s)) continue;
+        failedStep = index + 1;
+        why = `Input step ${index + 1} was not executed: the campaign already ended`;
+        break;
+      }
       if (s.level && l.id !== s.level) {
-        why = "Input level did not match the running level";
+        failedStep = index + 1;
+        why = `Input step ${failedStep} level did not match the running level`;
         break;
       }
       game!.keys = new Set(s.keys);
@@ -163,7 +172,6 @@ export function campaignPlaytest(p: Project, raw: any) {
         if (s.level) break;
         game!.keys = new Set(s.keys);
       }
-      if (outcome !== "running") break;
     }
     observed = game!.status();
     const checks = [
@@ -181,8 +189,10 @@ export function campaignPlaytest(p: Project, raw: any) {
         actual: visited,
         pass: JSON.stringify(visited) === JSON.stringify(spec.expect.visited),
       });
+    if (failedStep !== undefined)
+      checks.push({name:`step${failedStep}.executed`,expected:true,actual:false,pass:false});
     return {
-      passed: !why && checks.every((x) => x.pass),
+      passed: checks.every((x) => x.pass),
       launch: d.menu ? "start-menu selection (simulated)" : "direct entry",
       start: d.start,
       end: l.id,

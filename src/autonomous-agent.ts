@@ -5,7 +5,9 @@ import { repairTargets, focusedReport } from "./repair-evidence";
 import { proposalIssues } from "./proposal-diagnostic";
 import {checkSemanticProxies} from "./semantic-catalog";
 import { z } from "zod";
+import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
+import { sectionCorrection, completeSection } from "./proposal-correction";
 import { parseProposal, repair, framesOf } from "./autonomous-plan";
 import {
   checkedConfig,
@@ -160,6 +162,8 @@ export function createAutonomousAgent(io) {
   async function plan(r) {
     try {
       let rejectedPlan, p, scope, probe, fixedTests, route, waypointWarning;
+      let lastRejection;
+      let section: ReturnType<typeof sectionCorrection>;
       const testsOf = plan => ({
         final: plan.test,
         checkpoints: plan.stages?.map(stage => stage.test ?? null) ?? [],
@@ -177,6 +181,7 @@ export function createAutonomousAgent(io) {
             ),
             ...(route ? { route } : {}),
             ...(fixedTests ? { fixedTests } : {}),
+            ...(section ? { correction: section.hint } : {}),
             ...(rejectedPlan ? { rejectedPlan } : {}),
           });
         } catch (e) {
@@ -210,6 +215,7 @@ export function createAutonomousAgent(io) {
           stage: 0,
         };
         try {
+          if (section) data = completeSection(section,data);
           p = parseProposal(data, r.cfg.prompt, r.base.rows, r.base.next);
           // Validate the original frame budget first. Never normalize a pinned retry.
           if (!fixedTests && !route) {
@@ -267,7 +273,10 @@ export function createAutonomousAgent(io) {
             const preview = io.test(candidate,p.test);
             fence(r);
             if (!preview.passed || preview.complete === false) {
-              if (route) throw Error("Corrected route still fails.");
+              if (route || section) {
+                validation.code = "fixed_route_failed";
+                throw Error("Corrected route still fails.");
+              }
               route = {actions:p.actions,expect:p.test.expect,maxFrames:framesOf(p.test),failedSteps:p.test.steps};
               validation.code = "failed_route";
               throw Error("Route failed. Return the same actions and expectation with corrected keys within maxFrames.");
@@ -276,9 +285,22 @@ export function createAutonomousAgent(io) {
           break;
         } catch (e) {
           fence(r);
-          if (validation.code === "terminal_conflict" || state.usage.calls >= LIMITS.calls || (route && validation.code !== "failed_route")) throw e;
+          if (["terminal_conflict","fixed_route_failed"].includes(validation.code) || state.usage.calls >= LIMITS.calls || (route && validation.code !== "failed_route")) throw e;
+          if (!section && !route && !fixedTests && e instanceof z.ZodError)
+            section = sectionCorrection(data);
           rejectedPlan = { ...validation, detail: safeError(e,data),
             ...(e instanceof z.ZodError ? {fields:proposalIssues(e.issues,data)} : {}) };
+          // Compare rejected work, not the wording of a valid human-facing message.
+          // Keep the rejection itself in the key: a new failure on the same shape is progress.
+          const candidate = data && typeof data === "object" && !Array.isArray(data) &&
+            typeof data.message === "string" && data.message.trim() && data.message.trim().length <= 900
+            ? { ...data, message: "" } : data;
+          const rejection = { candidate, issue: rejectedPlan };
+          if (lastRejection && isDeepStrictEqual(lastRejection, rejection)) {
+            note(r, "planning", rejectedPlan.detail);
+            throw Error("The model repeated the rejected proposal. No further request was sent.");
+          }
+          lastRejection = rejection;
           note(
             r,
             "planning",
@@ -291,7 +313,7 @@ export function createAutonomousAgent(io) {
       }
       fence(r);
       state.proposal = { ...p, scope };
-      if (r.autoApply && !waypointWarning && !route && !fixedTests && !p.actions.some(hasScript)) {
+      if (r.autoApply && !section && !waypointWarning && !route && !fixedTests && !p.actions.some(hasScript)) {
         note(
           r,
           "applying",
@@ -300,7 +322,8 @@ export function createAutonomousAgent(io) {
         await execute(r);
         return;
       }
-      note(r, "review", waypointWarning ? waypointWarning.message : route || fixedTests
+      note(r, "review", waypointWarning ? waypointWarning.message : section
+        ? "Review the corrected proposal before applying." : route || fixedTests
         ? "Review the corrected movement plan and its fixed tests before applying."
         : "Review exact edits, test and permitted repairs.");
       r.reviewTimer = setTimeout(() => {
@@ -545,6 +568,17 @@ export function createAutonomousAgent(io) {
             e.validation = { phase: "repair_batch", code: "invalid_edit" };
             continue;
           }
+          // Scratch rows (not the model's description) are the proof of a change.
+          // A net-zero batch may even set a value and then restore it. Keep the failed
+          // report; avoid repeating an identical simulation and give the remaining
+          // scoped request actionable feedback rather than a second identical trace.
+          if (isDeepStrictEqual(currentRows, stage.rows())) {
+            all.splice(all.length - next.length, next.length);
+            e.outcome = "unchanged";
+            e.diagnostic = "The repair did not change the scene. Choose a different edit within the approved scope.";
+            e.validation = { phase: "repair_batch", code: "unchanged_scene" };
+            continue;
+          }
           failed = await check(e, checks);
           if (!failed) return;
         }
@@ -602,6 +636,9 @@ export function createAutonomousAgent(io) {
       }
       await stepAside();
       fence(r);
+      // A test that was already green must not manufacture a live change or an Undo entry.
+      if (isDeepStrictEqual(r.base.rows, stage.rows()))
+        throw Error("The checks passed, but the proposed edits did not change the scene. Nothing was committed.");
       io.commit(r.base, all);
       state.committed = true;
       end(

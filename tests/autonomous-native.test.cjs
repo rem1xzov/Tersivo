@@ -76,6 +76,25 @@ async function run() {
     };
     await require("./playtest-route-preview.cjs")(call);
     await require("./autonomous-e2e.cjs").scenario(call);
+    // Real native transform roundtrip and real gameplay assertion, not a shallow JS fixture.
+    const cube=scene.rows().find(row=>row.kind==="Cube");
+    const noChange={message:"Set the cube position.",actions:[{op:"set",id:cube.id,p:cube.p}],
+      test:{steps:[{keys:[],frames:1}],expect:{objectAt:{id:cube.id,p:cube.p,tolerance:.01}}}};
+    const beforeRows=scene.rows(),beforeRevision=revision;
+    const noOpApi=createAutonomousAgent({
+      capture:()=>({revision,rows:scene.rows(),next:scene.next}), unchanged:b=>b.revision===revision,
+      stage:b=>new Scene(native,b.rows), test:playtest, context:()=>({}), model:async()=>noChange,
+      commit(){assert.fail("No-op must not reach the live scene.");}
+    });
+    const once=noOpApi.start({url:"http://localhost/v1/chat/completions",format:"Chat",model:"fixture",prompt:"Set the cube.",autoApply:true});
+    const until=Date.now()+5000;
+    while(!["failed","done"].includes(noOpApi.status().phase) && Date.now()<until)
+      await new Promise(resolve=>setImmediate(resolve));
+    const unchanged=noOpApi.status();
+    assert.equal(unchanged.id,once.id);assert.equal(unchanged.phase,"failed");
+    assert.equal(unchanged.report.passed,true);assert.match(unchanged.error,/did not change/);
+    assert.deepEqual(scene.rows(),beforeRows);assert.equal(revision,beforeRevision);
+    console.log("PASS no-op on a real native scene: green playtest, no commit or live revision change.");
     await require("./script-run-e2e.cjs")(call);
     await require("./staged-run-e2e.cjs")(call);
     await require("./world-staged-e2e.cjs")(call);

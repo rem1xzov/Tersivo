@@ -52,6 +52,7 @@ export const extraExpectations = {
     .object({
       id: z.number().int().positive().optional(),
       name: z.string().min(1).max(64).optional(),
+      space: z.enum(["local", "world"]).optional(), // Existing playtests use local space.
       p: z.tuple([z.number(), z.number(), z.number()]),
       tolerance: z.number().min(0.001).max(2),
     })
@@ -95,6 +96,13 @@ export const inputStep = z.union([
     .strict(),
 ]);
 export type PlayStep = z.infer<typeof inputStep>;
+// An idle with no checkpoints or level constraint is the only segment a
+// terminal simulation may omit. Use the same rule for scene and campaign runs.
+export function requiredInputStep(step: {
+  keys?: readonly string[]; moveTo?: unknown; expect?: unknown; level?: string;
+}) {
+  return !!(step.keys?.length || step.moveTo || step.expect || step.level);
+}
 export function meaningfulGoal(e?: PlayExpectation) {
   return (
     !!e &&
