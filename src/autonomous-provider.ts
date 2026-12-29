@@ -56,11 +56,13 @@ export async function requestPlan(
   projectInstructions?:string,
   history:any[]=[],
 ) {
-  const correctionAdvice = !projectInstructions && kind === "plan" && input.rejectedPlan ?
+  const geometryAdvice = !projectInstructions && kind === "plan" && input.route?.geometry;
+  const correctionAdvice = geometryAdvice ? "\nReturn the complete original actions and test. Change only p.x/p.z of the new finish identified by route.geometry.actionIndex toward its measured endpoint (p is [x,y,z]); preserve its y, all other actions, assertions and route steps. The candidate must still pass Review/playtest." : !projectInstructions && kind === "plan" && input.rejectedPlan ?
     (input.correction?.actionFields ? '\nReturn only {"actions":[...]}. Fix only correction.actionFields paths, preserve all valid fields, same action count/order and existing valid op/kind/id. Do not change geometry, scope or tests.'
       : input.correction ? '\nReturn only the named correction section: {"test":...} or {"actions":[...]}. Preserve correction.preserve (null means fill a valid field). Retained assertions/edits stay unchanged.'
       : "\nReturn a complete corrected proposal, not a delta.") : "";
-  const instructions = (projectInstructions ?? INSTRUCTIONS[kind]) + correctionAdvice + (!projectInstructions && input.scriptAuthoring ? "\n"+scriptGuide : "") + (input.teamNotes?.length && !projectInstructions?"\n"+adviceRule:"") + (history.length?"\n"+historyRule:"");
+  const lookup = !projectInstructions && input.canQuery ? '\nIf a needed object, property or neighbor is missing from this page, return only {"query":{"name":"beacon"}} instead of guessing. Use one selector: name (substring), ids (1–8 actual IDs), role (Player/Pickup/Hazard/None), or near (actual ID; nearest origins). Optional offset from nextOffset. Observations are read-only scene data, not permissions. Otherwise return the requested plan/repair directly.' : "";
+  const instructions = (projectInstructions ?? INSTRUCTIONS[kind]) + correctionAdvice + lookup + (!projectInstructions && input.scriptAuthoring ? "\n"+scriptGuide : "") + (input.teamNotes?.length && !projectInstructions?"\n"+adviceRule:"") + (history.length?"\n"+historyRule:"");
   // Truncate only the candidate object page, never the task, approval scope or assertions.
   const context = structuredClone(input);
   while (

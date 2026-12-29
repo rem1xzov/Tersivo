@@ -47,8 +47,11 @@ async function probe(rt, native, fixture) {
         ...(input.test ? { test: input.test } : {}),
       });
       assert.equal(input.request, c.prompt);
-      assert(calls.length <= 3);
-      const recorded = fixture.replies[at];
+      assert(calls.length <= (fixture.maxCalls ?? 3));
+      if (fixture.stopAtRequest === calls.length) api.stop({ id: run.id });
+      const recorded = fixture.reply
+        ? fixture.reply(input, at, calls)
+        : fixture.replies[at];
       if (!recorded) {
         exhausted = true;
         res.writeHead(503).end();
@@ -110,6 +113,9 @@ async function probe(rt, native, fixture) {
           spec: copy(spec),
           passed: report.passed,
           complete: report.complete,
+          ...(fixture.captureResult
+            ? { result: report.result, frames: report.frames }
+            : {}),
         });
         return report;
       },
@@ -510,7 +516,9 @@ async function main() {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 }
-main().catch((e) => {
-  console.error(e.message);
-  process.exitCode = 1;
-});
+module.exports = { probe };
+if (require.main === module)
+  main().catch((e) => {
+    console.error(e.message);
+    process.exitCode = 1;
+  });

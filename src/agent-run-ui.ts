@@ -3,6 +3,17 @@ import { diagnostic, onLanguageChange, registerRussian, t } from "./i18n";
 import "./agent-run.css";
 
 registerRussian({
+  "The draft checked HP, but neither scene has RPG health. Review its removal; reject if health is required.":"В исходном тесте проверялось здоровье, но ни в одной сцене нет механики здоровья RPG. Если здоровье требуется, отклоните вариант без этой проверки.",
+  "The draft checked a flag without a producer in either scene. Review its removal; reject if that flag is required.":"Исходный тест требовал флаг, который не выставляется ни в одной сцене. Если этот флаг нужен, отклоните вариант без него.",
+  "Moved the frozen terminal result from an unreachable idle checkpoint to the final assertion. Input and duration are unchanged.":"Проверка того же исхода перенесена из недостижимого шага после конца игры в итоговые условия. Клавиши и длительность не изменены.",
+  "Added independent acceptance paths for explicitly requested outcomes; each starts at spawn.":"Для запрошенных исходов предложены независимые проверки. Каждая начинается с точки появления игрока.",
+  "Review the corrected finish position. The original route and assertions are unchanged.":"Проверьте новое положение финиша. Исходный маршрут и условия проверки сохранены.",
+  "Edit {n}: finish moved from {from} to {to}.":"Действие {n}: финиш перемещён из {from} в {to}.",
+  "Fetched a bounded read-only scene observation.":"Прочитана дополнительная часть описания сцены. Изменений нет.",
+  "Read-only context query limit reached. Nothing was committed.":"Достигнут лимит запросов описания сцены. Изменения не применены.",
+  "Repeated context query without a scene change. No further request was sent.":"Модель повторно запросила те же сведения о сцене. Новый запрос не отправлен.",
+  "Scene lookups: {count}/{max}":"Запросы описания сцены: {count}/{max}",
+  "Within the approved scope: up to {work} further plan/repair requests and {reads} read-only lookups ({total} model requests at most).":"В разрешённых пределах осталось до {work} запросов плана или исправления и до {reads} запросов описания сцены. Всего не более {total} запросов к модели.",
   "The proposed test correction did not pass. No changes were committed.":"Предложенный вариант теста не прошёл. Изменения не применены.",
   "Made a static position observation explicitly idle.":"Для проверки положения явно добавлено ожидание без нажатий.",
   "Suggested observing the edited object rather than a nonexistent player. Verify the target.":"Предложена проверка изменённого объекта вместо отсутствующего игрока. Проверьте цель.",
@@ -243,6 +254,8 @@ export function setupRunUI(config: () => Record<string, unknown>) {
           cap: limits.actions,
         }),
       );
+      if (limits.contextQueries !== undefined)
+        info.push(t("Scene lookups: {count}/{max}",{count:snap.contextQueriesUsed??0,max:limits.contextQueries}));
       if (usage.reportedCalls)
         info.push(
           t(
@@ -270,6 +283,12 @@ export function setupRunUI(config: () => Record<string, unknown>) {
     get("runReview").hidden = !proposal;
     if (proposal) {
       const expected = proposal.test?.expect || {};
+      const remainingTotal = Math.max(0,(limits?.calls??3)-(usage?.calls??1));
+      const lookupCount=snap?.contextQueriesUsed??0;
+      const remainingWork=Math.max(0, Math.min(remainingTotal,(limits?.workCalls??limits?.calls??3)-((usage?.calls??1)-lookupCount)));
+      // A lookup is only offered while there is budget for a following substantive reply.
+      const remainingReads=remainingWork? Math.max(0,Math.min(remainingTotal-1,(limits?.contextQueries??0)-lookupCount)) : 0;
+      const geometry=proposal.geometryCorrection;
       const finalTests=proposal.tests??[proposal.test];
       const goals = [
         t("Review: {count} edits · {frames} test frames", {
@@ -301,12 +320,12 @@ export function setupRunUI(config: () => Record<string, unknown>) {
             "Approved changes are made on a copy. The live scene changes only if the agreed checks pass; one Undo restores it.",
           ),
           proposal.tests?t("Each scenario starts from the same initial candidate scene. Every scenario must pass."):"",
+          geometry?t("Edit {n}: finish moved from {from} to {to}.",{n:geometry.actionIndex+1,from:j(geometry.from).replace(/\s/g,''),to:j(geometry.to).replace(/\s/g,'')}):"",
           ...(proposal.testCorrection?.details ?? []).map(detail=>t(detail)),
           proposal.actions.some(a=>Object.hasOwn(a,"script"))?t("Script changes require review even with Auto. Repairs may rewrite only the proposed script slots."):"",
-          t(
-            "Up to {count} more model requests are allowed within the reviewed scope.",
-            {count: Math.max(0,(limits?.calls??3)-(usage?.calls??1))},
-          ),
+          limits?.contextQueries!==undefined
+            ? t("Within the approved scope: up to {work} further plan/repair requests and {reads} read-only lookups ({total} model requests at most).",{work:remainingWork,reads:remainingReads,total:remainingWork+remainingReads})
+            : t("Up to {count} more model requests are allowed within the reviewed scope.",{count:remainingTotal}),
           limits
             ? t(
                 "Lead limits: {calls} calls, {actions} edits, {tokens} output tokens. Teammate calls are additional.",
@@ -322,7 +341,7 @@ export function setupRunUI(config: () => Record<string, unknown>) {
           .join(" "),
       );
       write("runActions", j(proposal.stages?.map(({label,actions})=>({label,actions}))??proposal.actions));
-      write("runTest", proposal.testCorrection ? t("Original test")+":\n"+j(proposal.testCorrection.original)+"\n\n"+t("Proposed test")+":\n"+j(proposal.test) : j(proposal.stages?{checkpoints:proposal.stages.flatMap((s,i)=>s.test?[{stage:i+1,label:s.label,test:s.test}]:[]),...(proposal.tests?{scenarios:proposal.tests}:{final:proposal.test})}:proposal.tests??proposal.test));
+      write("runTest", proposal.testCorrection ? t("Original test")+":\n"+j(proposal.testCorrection.original)+"\n\n"+t("Proposed test")+":\n"+j(proposal.tests??proposal.test) : j(proposal.stages?{checkpoints:proposal.stages.flatMap((s,i)=>s.test?[{stage:i+1,label:s.label,test:s.test}]:[]),...(proposal.tests?{scenarios:proposal.tests}:{final:proposal.test})}:proposal.tests??proposal.test));
       write("runScope", j(proposal.scope));
     }
     const events = snap?.events || [];

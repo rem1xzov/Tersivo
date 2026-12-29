@@ -141,3 +141,20 @@ export function assetPage(
     omittedAssets: ordered.assetRows.length - assets.length,
   };
 }
+
+// An index of authored connections, not current runtime state or proof a flag
+// will fire. IDs from outside the text page provide useful next lookup targets.
+export function authoredSignals(ranked:ReturnType<typeof sceneRetrieval>["ranked"]) {
+  const sources:any[]=[];
+  let total=0, size=0;
+  for (const {row:r} of ranked) {
+    const t=r.trigger, flag=r.door?.flag, meter=t?.meter;
+    if (!t?.set && !t?.require && !flag && !meter?.key) continue;
+    total++;
+    const entry={id:r.id,...(t?.set?{setsFlag:t.set}:{}),...(t?.require?{requiresFlag:t.require}:{}),
+      ...(flag?{opensOnFlag:flag}:{}),...(meter?.key?{meter:meter.key}:{})};
+    const n=Buffer.byteLength(JSON.stringify(entry))+1;
+    if (sources.length<12 && size+n<=850) { sources.push(entry); size+=n; }
+  }
+  return total ? {authoredSignals:{sources,omitted:total-sources.length}} : {};
+}

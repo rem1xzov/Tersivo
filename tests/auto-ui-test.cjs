@@ -193,6 +193,24 @@ async function scenario(browser, lang, width, height) {
     idle,
     "unnecessary polling while reviewing",
   );
+  // Ask the production renderer to display a different review snapshot; a
+  // stopped poll must not hide edits to tests, even when a test becomes a suite.
+  await page.evaluate(()=>{
+    const c=window.ctrl; delete c.proposal.stages;
+    c.proposal.testCorrection={original:{steps:[{keys:[],frames:1}],expect:{hp:{min:1}}},details:["The draft checked HP, but neither scene has RPG health. Review its removal; reject if health is required."]};
+    c.limits={...c.limits,calls:5,workCalls:3,contextQueries:2,outputTotal:9000};
+    c.contextQueriesUsed=1;c.usage.calls=2;
+    document.querySelector("#runRefresh").click();
+  });
+  await page.waitForFunction(()=>document.querySelector("#runTest").textContent.includes('"hp"'));
+  const comparison=await page.locator("#runTest").textContent();
+  const halves=comparison.split(lang.startsWith("ru")?"Предложенный тест:\n":"Proposed test:\n");
+  assert.equal(halves.length,2);assert.match(halves[0],/"hp"/);
+  assert.deepEqual(JSON.parse(halves[1]).map(s=>s.label),["Win <foo>","Right loses"]);
+  assert.doesNotMatch(halves[1],/"hp"/);
+  assert.match(await page.locator("#runConsent").textContent(),lang.startsWith("ru")?/Если здоровье требуется, отклоните/:/reject if health is required/);
+  assert.match(await page.locator("#runConsent").textContent(),lang.startsWith("ru")?/до 2 запросов плана.*до 1 запросов описания/:/up to 2 further plan\/repair requests and 1 read-only lookups/);
+  assert.match(await page.locator("#runMeta").textContent(),lang.startsWith("ru")?/Запросы описания сцены: 1\/2/:/Scene lookups: 1\/2/);
   await page.click("#runApprove");
   await page.waitForFunction(
     () => document.querySelector("#agent").dataset.runPhase === "testing",

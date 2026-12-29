@@ -1,4 +1,6 @@
-import { positionTestCorrection, contactTestCorrection } from "./pre-review-correction";
+import { positionTestCorrection, contactTestCorrection, proposeEvidenceCorrection } from "./pre-review-correction";
+import { readContextQuery } from "./context-query";
+import { missedGoal, matchesGoalCorrection, authoredGoalRoute, specifiedRoute } from "./route-recovery";
 import { prepareTerminalTest } from "./terminal-test";
 import { checkCollection, earlyFinish, routeCandidate } from "./plan-gameplay";
 import {repairContext} from "./scene-delta";
@@ -146,24 +148,55 @@ export function createAutonomousAgent(io) {
     note(r, phase, msg);
     current = null;
   }
-  async function model(r, kind, data) {
+  function canWork(r) {
+    return state.usage.calls < LIMITS.calls && state.usage.calls - r.queryCount < LIMITS.workCalls;
+  }
+  async function model(r, kind, data, rows = r.base.rows) {
+    // Observations are local to this exact disposable-scene snapshot; a later
+    // repair must never reuse evidence collected before a successful edit.
+    if (!r.reads || r.reads.kind !== kind || !isDeepStrictEqual(r.reads.rows,rows))
+      r.reads = {kind, rows, observations:[], seenKeys:new Set<string>()};
+    const {observations,seenKeys} = r.reads;
+    for (;;) {
+      fence(r);
+      if (!canWork(r)) throw Error("Model call limit reached.");
+      const canQuery = r.queryCount < LIMITS.contextQueries && state.usage.calls+1 < LIMITS.calls;
+      state.usage.calls++;
+      const response = await io.model(r.cfg, kind, {...data, canQuery,
+        ...(observations.length ? {observations:structuredClone(observations)} : {})}, r.abort.signal, (u) => {
+        if (current !== r || !u) return;
+        state.usage.reportedCalls++;
+        state.usage.inputTokens += u.inputTokens;
+        state.usage.outputTokens += u.outputTokens;
+      });
+      fence(r);
+      const query = readContextQuery(response, rows, [], r.base.revision);
+      if (!query) return response;
+      if (!canQuery) throw Error("Read-only context query limit reached. Nothing was committed.");
+      const page = query.observation;
+      if (seenKeys.has(query.key) || (page.objects.length && observations.some(o=>
+          o.total===page.total && o.nextOffset===page.nextOffset && isDeepStrictEqual(o.objects,page.objects) &&
+          isDeepStrictEqual(o.missingIds??[],("missingIds" in page ? page.missingIds : [])??[]))))
+        throw Error("Repeated context query without a scene change. No further request was sent.");
+      seenKeys.add(query.key);
+      observations.push(query.observation);
+      state.contextQueriesUsed = ++r.queryCount;
+      note(r, kind==="repair" ? "repairing" : "planning", "Fetched a bounded read-only scene observation.");
+    }
+  }
+  function previewTest(r, rows, spec) {
     fence(r);
-    if (state.usage.calls >= LIMITS.calls)
-      throw Error("Model call limit reached.");
-    state.usage.calls++;
-    const response = await io.model(r.cfg, kind, data, r.abort.signal, (u) => {
-      if (current !== r || !u) return;
-      state.usage.reportedCalls++;
-      state.usage.inputTokens += u.inputTokens;
-      state.usage.outputTokens += u.outputTokens;
-    });
+    const total = (r.previewFrames ?? 0) + framesOf(spec);
+    if (total > LIMITS.frames * 4) throw Error("Simulation budget reached. Nothing was committed.");
+    r.previewFrames = total;
+    const report = io.test(rows,spec);
     fence(r);
-    return response;
+    return report;
   }
   async function plan(r) {
     try {
       let rejectedPlan, p, scope, probe, fixedTests, route, waypointWarning;
-      let lastRejection;
+      const rejections = [];
       let scenarioDraft, pinnedScenarios;
       let testCorrection;
       let section: ReturnType<typeof sectionCorrection>;
@@ -191,7 +224,7 @@ export function createAutonomousAgent(io) {
           fence(r);
           if (
             !(e instanceof InvalidPlanResponse) ||
-            state.usage.calls >= LIMITS.calls
+            !canWork(r)
           )
             throw e;
           if (route || rejectedPlan?.code === "invalid_json") throw e;
@@ -247,8 +280,12 @@ export function createAutonomousAgent(io) {
           }
           if (fixedTests && !isDeepStrictEqual(testsOf(p),fixedTests))
             throw Error("Keep fixed tests and checkpoint positions unchanged.");
-          if (route && (p.stages || p.tests || JSON.stringify(p.actions) !== JSON.stringify(route.actions) ||
-              JSON.stringify(p.test.expect) !== JSON.stringify(route.expect) ||
+          if (route?.geometry) {
+            if (!matchesGoalCorrection(p,route))
+              throw Error("Keep the original route, tests and edits. Only the missed new finish position may change.");
+          } else if (route && (p.stages || p.tests || !isDeepStrictEqual(p.actions, route.actions) ||
+              !isDeepStrictEqual(p.test.expect,route.expect) ||
+              (route.lockedInput && !isDeepStrictEqual(p.test.steps,route.failedSteps)) ||
               p.test.steps.some(s => s.expect || s.moveTo) || framesOf(p.test) > route.maxFrames))
             throw Error("Change only route keys and frames within the original duration.");
           // Preserve all valid scenarios if the subsequent structural preflight fails.
@@ -280,9 +317,7 @@ export function createAutonomousAgent(io) {
           }
           const candidate = probe.rows();
           if (testCorrection) {
-            r.previewFrames = (r.previewFrames ?? 0) + framesOf(p.test);
-            const confirmation = io.test(candidate,p.test);
-            fence(r);
+            const confirmation = previewTest(r,candidate,p.test);
             if (confirmation.complete !== true || confirmation.passed !== true) {
               validation.code = "suggested_test_failed";
               throw Error("The proposed test correction did not pass. No changes were committed.");
@@ -294,17 +329,23 @@ export function createAutonomousAgent(io) {
             validation.code = "early_finish";
             throw Error("Finish zone on #" + conflict + " activates before role contact. Remove duplicate finish or use a separate intentional zone.");
           }
+          // Unsupported draft assertions can only be suggested for review on a
+          // first valid proposal. A retry or an approved test is never normalized.
+          if (!rejectedPlan && !route && !section && !testCorrection && !p.stages &&
+              !candidate.some(o=>o.script)) {
+            const suggestion = proposeEvidenceCorrection(p,r.base.rows,candidate,r.cfg.prompt,
+              (rows,spec)=>previewTest(r,rows,spec));
+            if (suggestion) { p=suggestion.plan; testCorrection=suggestion; }
+          }
           if (!p.stages && !p.tests && !candidate.some(o => o.script) &&
               p.test.steps.some(s => s.moveTo && ["win","lose"].includes(s.expect?.result ?? p.test.expect?.result))) {
-            r.previewFrames = (r.previewFrames ?? 0) + framesOf(p.test);
-            const preview = io.test(candidate,p.test);
+            const preview = previewTest(r,candidate,p.test);
             waypointWarning = preview.testIssue;
             fence(r);
             if (!fixedTests && !route && !section && !testCorrection && waypointWarning) {
               const suggested = contactTestCorrection(p.test,candidate,preview,r.cfg.prompt);
               if (suggested) {
-                r.previewFrames += framesOf(suggested.test);
-                const corrected = checkCollection(candidate,io.test(candidate,suggested.test));
+                const corrected = checkCollection(candidate,previewTest(r,candidate,suggested.test));
                 fence(r);
                 if (corrected.complete === true && corrected.passed === true) {
                   testCorrection = suggested;
@@ -314,24 +355,37 @@ export function createAutonomousAgent(io) {
               }
             }
           }
-          if (!fixedTests && (route || (!p.tests && routeCandidate(p,candidate)))) {
-            r.previewFrames = (r.previewFrames ?? 0) + framesOf(p.test);
-            const preview = io.test(candidate,p.test);
+          const routeOnly = !p.tests && routeCandidate(p,candidate);
+          if (!fixedTests && !testCorrection && (route || routeOnly || authoredGoalRoute(p,candidate))) {
+            const preview = previewTest(r,candidate,p.test);
             fence(r);
             if (!preview.passed || preview.complete === false) {
               if (route || section) {
                 validation.code = "fixed_route_failed";
                 throw Error("Corrected route still fails.");
               }
-              route = {actions:p.actions,expect:p.test.expect,maxFrames:framesOf(p.test),failedSteps:p.test.steps};
+              const geometry = missedGoal(p,candidate,preview,r.cfg.prompt);
+              // If a checked intermediate checkpoint failed before the gate,
+              // this isn't evidence to reposition anything or rewrite its test.
+              if (!geometry && !routeOnly) break;
+              const lockedInput = specifiedRoute(r.cfg.prompt,p.test.steps);
+              if (!geometry && lockedInput) {
+                validation.code = "fixed_route_failed";
+                throw Error("The requested route failed. No safe pre-review geometry correction was found; the requested inputs remain fixed.");
+              }
+              route = {actions:p.actions,expect:p.test.expect,maxFrames:framesOf(p.test),failedSteps:p.test.steps,
+                ...(geometry ? {geometry} : {}), ...(lockedInput ? {lockedInput:true} : {})};
               validation.code = "failed_route";
+              if (geometry) throw Error("Route reached the prerequisite but missed the new finish. Keep all test input unchanged; correct only the indicated finish position toward the observed endpoint.");
               throw Error("Route failed. Return the same actions and expectation with corrected keys within maxFrames.");
+            } else if (route?.geometry && preview.complete !== true) {
+              throw Error("Corrected route did not complete.");
             }
           }
           break;
         } catch (e) {
           fence(r);
-          if (["terminal_conflict","fixed_route_failed","suggested_test_failed"].includes(validation.code) || state.usage.calls >= LIMITS.calls || (route && validation.code !== "failed_route")) throw e;
+          if (["terminal_conflict","fixed_route_failed","suggested_test_failed"].includes(validation.code) || !canWork(r) || (route && validation.code !== "failed_route")) throw e;
           if (!section && !route && !fixedTests && e instanceof z.ZodError)
             section = sectionCorrection(data);
           rejectedPlan = { ...validation, detail: safeError(e,data),
@@ -342,11 +396,11 @@ export function createAutonomousAgent(io) {
             typeof data.message === "string" && data.message.trim() && data.message.trim().length <= 900
             ? { ...data, message: "" } : data;
           const rejection = { candidate, issue: rejectedPlan };
-          if (lastRejection && isDeepStrictEqual(lastRejection, rejection)) {
+          if (rejections.some(prior=>isDeepStrictEqual(prior,rejection))) {
             note(r, "planning", rejectedPlan.detail);
             throw Error("The model repeated the rejected proposal. No further request was sent.");
           }
-          lastRejection = rejection;
+          rejections.push(rejection);
           note(
             r,
             "planning",
@@ -358,7 +412,7 @@ export function createAutonomousAgent(io) {
         }
       }
       fence(r);
-      state.proposal = { ...p, scope, ...(testCorrection ? {testCorrection:{original:testCorrection.original,details:testCorrection.details}} : {}) };
+      state.proposal = { ...p, scope, ...(route?.geometry ? {geometryCorrection:{actionIndex:route.geometry.actionIndex,from:route.geometry.from,to:p.actions[route.geometry.actionIndex].p}} : {}), ...(testCorrection ? {testCorrection:{original:testCorrection.original,details:testCorrection.details}} : {}) };
       if (p.tests) state.scenarios = finalSuites(p).map(({scenario,label})=>({index:scenario,label,report:null}));
       if (r.autoApply && !rejectedPlan && !p.tests && !testCorrection && !section && !waypointWarning && !route && !fixedTests && !p.actions.some(hasScript)) {
         note(
@@ -370,7 +424,7 @@ export function createAutonomousAgent(io) {
         return;
       }
       note(r, "review", testCorrection
-        ? "Review the proposed test correction. The original test is shown alongside it." : p.tests ? "Review all independent scenarios before applying." : waypointWarning ? waypointWarning.message : route || fixedTests
+        ? "Review the proposed test correction. The original test is shown alongside it." : p.tests ? "Review all independent scenarios before applying." : waypointWarning ? waypointWarning.message : route?.geometry ? "Review the corrected finish position. The original route and assertions are unchanged." : route || fixedTests
         ? "Review the corrected movement plan and its fixed tests before applying."
         : section || rejectedPlan ? "Review the corrected proposal before applying." : "Review exact edits, test and permitted repairs.");
       r.reviewTimer = setTimeout(() => {
@@ -542,10 +596,11 @@ export function createAutonomousAgent(io) {
       async function verify(e, checks) {
         let failed = await check(e, checks);
         if (!failed) return;
+        const attemptedRepairs = [];
         for (;;) {
           fence(r);
           if (
-            state.usage.calls >= LIMITS.calls ||
+            !canWork(r) ||
             state.actionsUsed + reserved >= LIMITS.actions
           )
             throw Error(
@@ -603,7 +658,7 @@ export function createAutonomousAgent(io) {
               diagnostic: e.diagnostic,
               validation: e.validation,
               remainingActions: LIMITS.actions - state.actionsUsed - reserved,
-            });
+            }, currentRows);
           } catch (error) {
             fence(r);
             if (!(error instanceof InvalidPlanResponse)) throw error;
@@ -618,6 +673,9 @@ export function createAutonomousAgent(io) {
             continue;
           }
           const next = parsed.data.actions;
+          if (attemptedRepairs.some(a=>isDeepStrictEqual(a.actions,next) && isDeepStrictEqual(a.rows,currentRows)))
+            throw Error("Repeated repair on the same scene. " + e.diagnostic);
+          attemptedRepairs.push({rows:currentRows,actions:next});
           e = entry(next);
           try {
             checkSemanticProxies(next,r.cfg.prompt);
@@ -727,6 +785,7 @@ export function createAutonomousAgent(io) {
           id: randomUUID(),
           autoApply: raw.autoApply === true,
           scriptAuthoring: raw.scriptAuthoring === true,
+          queryCount: 0,
           base,
           cfg,
           origin: new Set(base.rows.map((o) => o.id)),

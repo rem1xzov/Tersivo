@@ -2,6 +2,8 @@ import { isDeepStrictEqual as equal } from "node:util";
 import { z } from "zod";
 import { contactRadius } from "./gameplay-rules";
 import { playtestShape } from "./harness-schema";
+import { requiresExactArrival } from "./requirement-evidence";
+export {proposeEvidenceCorrection} from "./evidence-test-correction";
 
 const shape = z.object(playtestShape).strict();
 const terminal = (v: unknown) => v === "win" || v === "lose";
@@ -73,7 +75,7 @@ export function contactTestCorrection(test: any, rows: any[], report: any, reque
         o.timeline || o.spin) ||
       // Explicit arrival requirements should not be converted into contact checks.
       // This negative check is deliberately broad, not a proof of user intent.
-      /waypoint|arriv|reach(?:es|ed|ing)?\s+(?:the\s+)?(?:point|coordinate|position)|coordinates?|position|exact|точк|координат|позици/i.test(request) ||
+      requiresExactArrival(request) ||
       !/collect|pickup|hazard|contact|touch|соб(е|и)р|подбер|ловуш|касани|контакт/i.test(request)) return;
   const i = report.testIssue.step - 1;
   const step = test.steps[i];

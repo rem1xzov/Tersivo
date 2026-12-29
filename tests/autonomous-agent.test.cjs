@@ -901,3 +901,97 @@ test("ambiguous action correction preserves valid tests and malformed retries ne
     assert.deepEqual(result.proposal.test,first.test);x.h.stop(run);
   }
 });
+
+// These are observable transport/engine boundaries, not measured LLM quality.
+const queryBase=()=>({revision:0,rows:[{id:2,kind:"Cube",name:"Courier",p:[0,.5,0],r:[0,0,0],s:[1,1,1]}]});
+test("read-only lookups deliver observations before the next plan, not extra ordinary repairs",async()=>{
+  const answers=[{query:{ids:[2]}},{query:{name:"Nonexistent"}},first,
+    {message:"retry",actions:[{op:"set",id:2,name:"outside scope"}]},fix];
+  const x=mock((_c,_k,_i)=>answers.shift(),{capture:queryBase});
+  x.h.start({...cfg,autoApply:true});
+  const done=await at(x.h,"done");
+  assert.equal(done.usage.calls,5);assert.equal(done.contextQueriesUsed,2);assert.equal(x.commits,1);
+  assert.deepEqual(x.calls.slice(0,3).map(a=>a[2].canQuery),[true,true,false]);
+  assert.equal(x.calls[2][2].observations[0].objects[0].id,2);
+  assert.equal(x.calls[2][2].observations[1].total,0);
+  assert.equal(x.calls[3][2].observations,undefined); // planning is not repair evidence
+  assert.deepEqual(x.calls.slice(3).map(c=>c[2].test),[check,check]);
+});
+test("repeated, mixed or excess read envelopes never stage a scene",async()=>{
+  for(const [answers,n] of [
+    [[{query:{ids:[2]}},{query:{ids:[2],offset:0}}],2],
+    [[{query:{name:"courier"}},{query:{ids:[2]}}],2],
+    [[{query:{ids:[2]},actions:first.actions}],1],
+    [[{query:{near:4}},{query:{name:"none"}},{query:{ids:[2]}}],3],
+    [[{query:{ids:[2]}},{bad:1},{query:{ids:[2]}}],3],
+  ]){
+    const x=mock(()=>answers.shift(),{capture:queryBase});x.h.start({...cfg,autoApply:true});
+    const fail=await at(x.h,"failed");assert.match(fail.error,/query/i);
+    assert.equal(x.commits,0);assert.equal(x.calls.length,n);
+  }
+});
+test("in-flight scene-query results are fenced by cancellation and live edits",async()=>{
+  for(const changed of [true,false]){
+    let finish;
+    const x=mock(()=>new Promise(r=>finish=r),{capture:queryBase});
+    const run=x.h.start(cfg);
+    if(changed)x.edit();else x.h.stop(run);
+    finish({query:{ids:[2]}});await timer();
+    assert.equal(x.h.status().phase,changed?"failed":"stopped");
+    assert.equal(x.calls.length,1);assert.equal(x.commits,0);
+  }
+});
+
+const gatePlan={
+  message:"Stamp then exit", actions:[
+    {op:"set",id:2,role:"Player",speed:4},
+    {op:"create",kind:"Cube",name:"Stamp",p:[4,.5,0],trigger:{when:"enter",radius:1,set:"stamp"}},
+    {op:"create",kind:"Cube",name:"Exit",p:[0,.5,-4],trigger:{when:"enter",radius:1,require:"stamp",finish:"win"}},
+  ],test:{steps:[{keys:["KeyD"],frames:60},{keys:["KeyW"],frames:60}],expect:{result:"win"}}
+};
+function gateReport(rows,options={}){
+  const zone=rows.find(o=>o.name==="Exit");const ok=zone?.p[0]===4&&zone?.p[2]===-4;
+  return {complete:true,passed:ok,checks:{result:ok},result:ok?"win":"running",flags:["stamp"],
+    trace:[{step:1,frame:60,player:[4,.5,0]},{step:2,frame:120,player:[4,.5,-4]}],...options};
+}
+test("a missed newly authored gated finish allows one position amendment after measured input, explicit Review and a full rerun",async()=>{
+  const replies=[gatePlan,structuredClone(gatePlan)];replies[1].actions[2].p=[4,.5,-4];let sims=0;
+  const x=mock(()=>replies.shift(),{test(rows){sims++;return gateReport(rows)}});
+  const run=x.h.start({...cfg,prompt:"Right then forward to win, not forward first",autoApply:true});
+  const s=await at(x.h,"review");
+  assert.equal(x.calls[1][2].route.geometry.actionIndex,2);assert.equal(sims,2);
+  assert.deepEqual(s.proposal.test,gatePlan.test);
+  assert.deepEqual(s.proposal.geometryCorrection,{actionIndex:2,from:[0,.5,-4],to:[4,.5,-4]});assert.equal(x.commits,0);
+  x.h.approve(run);assert.equal((await at(x.h,"done")).committed,true);assert.equal(sims,3);
+});
+test("geometry scope never allows changing the route, gate semantics, another edit or an explicitly fixed position",async()=>{
+  for(const [mutate,prompt,report,expectedHint] of [
+    [p=>p.test.steps[0].frames=30,"Right then forward",{},true],
+    [p=>p.actions[2].trigger.require="other","Right then forward",{},true],
+    [p=>p.actions[0].speed=8,"Right then forward",{},true],
+    [p=>p.actions[2].p=[1,.5,-4],"Right then forward",{},true],
+    [p=>{}, "Put finish at [0,0.5,-4]. Right then forward",{},false],
+    [p=>{}, "Right then forward",{flags:[]},false],
+  ]){
+    const retry=structuredClone(gatePlan);retry.actions[2].p=[4,.5,-4];mutate(retry);
+    const x=mock((_c,_k,i)=>i.route?retry:gatePlan,{test:rows=>gateReport(rows,report)});
+    x.h.start({...cfg,prompt,autoApply:true});await at(x.h,"failed");
+    assert.equal(!!x.calls[1]?.[2].route?.geometry,expectedHint);
+    assert.equal(x.commits,0);assert.equal(x.calls.length,expectedHint?2:1);
+  }
+});
+test("evidence-based geometry correction retains intermediate checkpoint assertions and all three directional segments",async()=>{
+  const plan=structuredClone(gatePlan);
+  plan.test.steps=[{keys:["KeyD"],frames:30},{keys:["KeyD"],frames:30,expect:{flag:"stamp",result:"running"}},{keys:["KeyW"],frames:60}];
+  const fixed=structuredClone(plan);fixed.actions[2].p=[4,.5,-4];
+  for (const drop of [false,true]) {
+    const changed=structuredClone(fixed);if(drop) delete changed.test.steps[1].expect;
+    const x=mock((_c,_k,i)=>i.route?changed:plan,{test(rows){
+      const o=gateReport(rows);return {...o,checks:{...o.checks,"step2.flag":true,"step2.result":true},trace:[
+        {step:1,frame:30,player:[2,.5,0]},{step:2,frame:60,player:[4,.5,0]},{step:3,frame:120,player:[4,.5,-4]}]};
+    }});
+    const run=x.h.start({...cfg,autoApply:true});
+    const s=await at(x.h,drop?"failed":"review");assert.equal(x.commits,0);
+    if(!drop){assert.deepEqual(s.proposal.test,plan.test);x.h.stop(run);}
+  }
+});

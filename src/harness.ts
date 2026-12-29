@@ -7,7 +7,7 @@ import { driveStep } from "./playtest-drive";
 import {terrainEvidence} from "./world-terrain";
 import { observation, checkPlayback, testDiagnostic } from "./playtest-observe";
 import { expandPlaces } from "./semantic-catalog";
-import { sceneRetrieval, assetPage } from "./context-retrieval";
+import { sceneRetrieval, assetPage, authoredSignals } from "./context-retrieval";
 import { recipeSummary } from "./mesh-recipe";
 import { z } from "zod";
 import { semanticPage, FRAME } from "./semantic-scene";
@@ -257,6 +257,7 @@ export function editContext(
     ...meta,
     frame: FRAME,
     ...assetPage(retrieval,!!options.compact),
+    ...authoredSignals(retrieval.ranked),
     ...(options.compact && options.ids ? {matchedIds:ordered.filter(x=>x.relevance>0).map(x=>x.row.id)} : {}),
     objects, totalObjects:rows.length, omittedObjects:rows.length-objects.length,
     ...(page.diagnostics ? {diagnostics:page.diagnostics} : {}),
