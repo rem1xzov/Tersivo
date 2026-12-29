@@ -18,7 +18,7 @@ function load(root, name, extensions) {
       contents:
         'export {requestPlan} from "./autonomous-provider";export {editContext} from "./harness";export {parseProposal} from "./autonomous-plan";' +
         (extensions
-          ? 'export {proposalIssues} from "./proposal-diagnostic";export * from "./repair-evidence";'
+          ? 'export {proposalIssues} from "./proposal-diagnostic";export * from "./repair-evidence";export * from "./planner-wire-guide";export {trigger} from "./props";export {sceneEdits} from "./scene-contract";export {inputStep} from "./playtest-spec";export {z} from "zod";'
           : ""),
     },
     bundle: true,
@@ -144,6 +144,63 @@ test("small-model context: target retrieval and UTF8 request bytes at an actual 
   }
   assert.equal(now.hits, 4);
   assert(now.totalRequestBytes < 4 * 12000);
+});
+test("wire guide exposes actual nested fields and validated examples", () => {
+  const shape=current.wireShape(current.trigger);
+  assert.match(shape,/when:"enter"\|"leave"/);
+  assert.match(shape,/require\?:str/);
+  assert.match(shape,/set\?:str/);
+  assert.match(shape,/finish\?:"win"\|"lose"/);
+  assert.match(shape,/meter\?:\{key:str,/);
+  assert.match(shape,/clock\?:\{seconds:int1\.\.3600,label:str\}/);
+  const component=/\{"trigger":\{[^{}]+\}\}/g;
+  const samples=[...current.triggerWire.matchAll(component)].map(m=>JSON.parse(m[0]));
+  assert.equal(samples.length,2);
+  for(const props of samples)
+    assert(current.sceneEdits.action.safeParse({op:"create",kind:"Cube",...props}).success);
+  assert.equal(samples[0].trigger.set,samples[1].trigger.require);
+  // A schema addition appears without hand-editing the guide.
+  const newer=current.trigger.safeExtend({extra:current.z.enum(["go","stop"]).optional()});
+  assert.match(current.wireShape(newer),/extra\?:"go"\|"stop"/);
+  for(const bad of [
+    {...samples[0],set:"ready"},
+    {trigger:{when:"enter",radius:1,requires:"ready",finish:"win"}},
+    {trigger:{when:"enter",radius:1,finish:null}},
+  ])
+    assert.equal(current.sceneEdits.action.safeParse({op:"create",kind:"Cube",...bad}).success,false);
+  const idle=JSON.parse(current.playbackWire.match(/\{"keys":\[\],"frames":1\}/)[0]);
+  assert(current.inputStep.safeParse(idle).success);
+  assert(!current.inputStep.safeParse({frames:1}).success);
+  assert.match(current.playbackWire,/playerAt\/moveTo require Player, not marker/);
+  assert.match(current.playbackWire,/Contact ends at touch, not center/);
+});
+test("actual request uses validator guide and mode-specific correction/repair instructions",async(t)=>{
+  const packets=[];
+  const server=http.createServer(async(req,res)=>{
+    const chunks=[];for await(const chunk of req)chunks.push(chunk);
+    packets.push(JSON.parse(Buffer.concat(chunks).toString()));
+    res.end(JSON.stringify({choices:[{message:{content:'{"message":"fixture only","actions":[]}'}}]}));
+  });
+  await new Promise(ok=>server.listen(0,"127.0.0.1",ok));
+  t.after(async()=>{server.closeAllConnections();await new Promise(ok=>server.close(ok));});
+  const config={format:"Chat",url:"http://127.0.0.1:"+server.address().port+"/v1",model:"fixture"};
+  const request=async(kind,input)=>{
+    await current.requestPlan(config,kind,input,new AbortController().signal,()=>{},()=>"");
+    return packets.at(-1).messages[0].content;
+  };
+  const planner=await request("plan",{request:"fixture",scene:{objects:[]}});
+  assert(planner.includes(current.triggerWire));
+  assert(planner.includes(current.playbackWire));
+  assert.match(planner,/Choose actions OR stages, test OR tests; NEVER both or a wrapper/);
+  assert.match(planner,/fresh scene per scenario/);
+  assert.match(planner,/240 total test ticks/);
+  const fixed=await request("plan",{rejectedPlan:{code:"invalid"},correction:{actionFields:[{index:0}]}});
+  assert.match(fixed,/Fix only correction.actionFields paths, preserve all valid fields/);
+  const repair=await request("repair",{scope:{editable:[{id:2,fields:["p"]}],createKinds:["Sphere"]}});
+  assert.match(repair,/fields listed for that ID in scope.editable/);
+  assert.match(repair,/Can create only scope.createKinds/);
+  assert.match(repair,/All approved assertions fixed/);
+  assert.equal(packets[2].max_tokens,1800);
 });
 test("repair keeps contacts and failed intermediate expectations, not just the final waypoint", () => {
   const report = {

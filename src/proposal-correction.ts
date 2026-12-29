@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { singleStagePlan } from "./autonomous-plan";
+import {lockActionFields,actionFieldHint,actionFieldsPreserved} from "./action-field-correction";
 import { inputStep, playExpectation } from "./playtest-spec";
 
 // An incomplete *schema*, not an incomplete provider turn. Only retain one
@@ -13,6 +14,7 @@ type SectionCorrection = {
   hint: object;
   preserved?: any;
   locked?: LockedField[];
+  actionFields?: ReturnType<typeof lockActionFields>;
 };
 // Null is a hole, not a default: a replacement must still supply the field,
 // and the complete test must subsequently satisfy the unmodified schema.
@@ -120,13 +122,18 @@ export function sectionCorrection(raw: any): SectionCorrection | undefined {
   const goodActions = actions.safeParse(raw.actions),
     goodTest = test.safeParse(raw.test);
   if (goodActions.success === goodTest.success) return;
-  if (goodTest.success)
+  if (goodTest.success) {
+    const actionFields=lockActionFields(raw.actions);
+    // A malformed operation or macro cannot be safely pinned field by field.
+    // Keep an independently valid test anyway and require Review of all corrected edits.
     return {
       replace: "actions",
       retained: structuredClone(raw.test),
       message: raw.message,
-      hint: { replace: "actions", fixedTest: goodTest.data },
+      actionFields,
+      hint: { replace: "actions", fixedTest: goodTest.data, ...(actionFields?{actionFields:actionFieldHint(actionFields)}:{}) },
     };
+  }
   if (!goodActions.success) return;
   const locked: LockedField[] = [];
   const preserved = preservedTest(raw.test, locked);
@@ -168,6 +175,7 @@ export function completeSection(c: SectionCorrection, reply: any) {
     ) ||
     (Object.hasOwn(reply, fixed) &&
       !isDeepStrictEqual(reply[fixed], c.retained)) ||
+    (c.actionFields && !actionFieldsPreserved(c.actionFields,reply.actions)) ||
     (c.preserved && !preserves(c.preserved, reply.test)) ||
     c.locked?.some(
       ({ path, value }) =>

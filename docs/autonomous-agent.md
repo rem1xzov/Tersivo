@@ -109,3 +109,30 @@ The native replay in [local agent evaluation](local-agent-eval.md) exercises the
 Before approval, a single-stage proposal may have valid edits but a malformed test, or a valid test but malformed edits. For an otherwise exact envelope, Tersivo keeps the valid section locally and asks for just the other one. In a partially valid test the step order, valid input fields and recognized assertion fields remain fixed: a provider cannot replace an already-valid win, score or ordered checkpoint with an easier check. A reply that changes the retained section is never applied. The reconstructed proposal passes the ordinary schema, permissions, native preflight and **Review even in Auto**, within the same three provider calls. If both sections fail, the shape is ambiguous or a stage is involved, there is no section merge. Explicitly truncated responses are never salvaged.
 
 The deterministic HTTP/native test in `tests/autonomous-e2e.cjs` submits a pickup game with an invalid result, then only its corrected test. It requires two requests, one approval, an observed win with score one, and Undo restoring the original scene. This is a protocol check, not a measured improvement on DeepSeek.
+
+
+## Independent scenarios in 0.0.27
+
+Terminal results stop their own game simulation. Distinct outcomes, such as a safe idle state, left-hand victory and right-hand defeat, use separate scenarios on the **same** candidate scene. Each starts a new game with independent input, physics and script state.
+
+Instead of the top-level `test`, a single-stage or staged proposal may supply `tests`: an array of 2–3 differently labeled tests. Example (assumes proposed edits include a player and both outcomes):
+
+```json
+[
+  {"label":"Idle is safe","steps":[{"keys":[],"frames":60}],"expect":{"result":"running"}},
+  {"label":"Left wins","steps":[{"keys":["KeyA"],"frames":60}],"expect":{"result":"win","minScore":1}},
+  {"label":"Right loses","steps":[{"keys":["KeyD"],"frames":60}],"expect":{"result":"lose"}}
+]
+```
+
+Every scenario needs an assertion or waypoint, and at least one must require an observable nontrivial goal (a terminal state, collected item, changed position, flag, etc.). A negative/safety scenario on its own does not substitute for the original meaningful-goal rule. There is still a single 240-requested-frame limit over all scenarios **and** stage checkpoints, 25 expanded edits, three model requests, and the same cumulative simulation/retry budget. No model can remove or loosen a validated scenario, change its label/order, or replace the suite with a single test. Before validation ordinary invalid-plan correction is still available. Legacy `test` and staged checkpoint syntax are unchanged.
+
+Scenario suites require Review even with Auto on. After repairs the entire final suite runs again, including earlier passed scenarios and all stage checkpoints. Only complete, passing checks allow the same single Undo transaction. The report lists each scenario and marks those not yet run; the overall result never passes on one successful scenario alone. A failed or interrupted run has no live edits. MCP's direct playtest/preview tool still runs its existing single requested test and optional stage checkpoints; invoke it separately for independent outcomes.
+
+This has a deterministic HTTP integration test through native WASM and the actual editor-IPC entry point. It checks idle → win → lose on three fresh game instances, an invalid third expectation (whole candidate rejected), and a single Undo; it is not itself a measured model-quality gain.
+
+### Reviewed test recovery in 0.0.27
+
+For unambiguous single-stage, single-test proposals, a static position observer or a contact-input check may be suggested when the original test is wrong. The scratch engine must first pass the proposed test. The original and proposed tests are displayed together and the user must explicitly approve, even with Auto enabled. A contact check does not assert arrival at the old waypoint; an explicit arrival request or other failing assertion is not silently removed. Already approved acceptance tests stay fixed. For independent scenario suites, all existing tests remain pinned; the automatic suggestions above are limited to the legacy single-test format.
+
+Run `node tools/agent-evaluation-replay.cjs` to exercise the deterministic native-engine contracts. Historical replies may also be replayed offline with an external redacted recording; this is a fixed-response counterfactual, not a model-quality benchmark, and exhausted recordings are inconclusive.

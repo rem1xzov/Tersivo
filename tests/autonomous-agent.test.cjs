@@ -444,8 +444,7 @@ test("rejected unknown field labels do not echo private text to retry provider o
  assert.equal(x.commits,0);
  assert.equal(JSON.stringify(x.calls.slice(1).map(c=>c[2])).includes(unknown),false);
  assert.equal(JSON.stringify(final).includes(unknown),false);
- assert.match(final.error,/repeated/);
- assert.ok(final.events.some(e=>/Invalid proposal/.test(e.detail)));
+ assert.match(final.error,/retained part|repeated/);
 });
 
 test("layout expands to reviewed position fields and respects the revision fence", async () => {
@@ -533,7 +532,7 @@ test("missing Player for trigger movement pins tests and prompts Review even in 
 });
 test("wrapped proposals, boolean triggers, invalid result and absent keys get targeted corrections",async()=>{
   for(const [bad,path] of [[{proposal:first},"proposal"],[{...first,actions:[{op:"create",kind:"Sphere",trigger:true}]},"actions.0.trigger"],[{...first,test:{steps,expect:{result:"playing"}}},"test.expect.result"],[{...first,test:{steps:[{frames:2}],expect:check.expect}},"test.steps.0.keys"]]){
-    const corrected=path==="test.steps.0.keys" ? {...first,test:{...check,steps:[{keys:["KeyD"],frames:2}]}} : first;
+    const corrected=path==="test.steps.0.keys" ? {...first,test:{...check,steps:[{keys:["KeyD"],frames:2}]}} : path==="actions.0.trigger" ? {...bad,actions:[{op:"create",kind:"Sphere"}]} : first;
     const x=mock((_,kind,input)=>input.rejectedPlan?corrected:bad);
     x.h.start(cfg);
     const s=await at(x.h,"review");
@@ -690,4 +689,215 @@ test("correcting a final result cannot silently change waypoint speed that defau
     {test:{steps:[{...waypoint,moveTo:{...waypoint.moveTo,run:true}}],expect:{result:"win"}}});
   x.h.start({...cfg,autoApply:true});
   const f=await at(x.h,"failed");assert.equal(f.committed,false);assert.equal(x.commits,0);
+});
+
+const independent=[
+  {label:"Idle safety",steps:[{keys:[],frames:60}],expect:{result:"running"}},
+  {label:"Left wins",steps:[{keys:["KeyA"],frames:60}],expect:{result:"win",minScore:1}},
+  {label:"Right loses",steps:[{keys:["KeyD"],frames:60}],expect:{result:"lose"}},
+];
+const fixtureSuite={message:"Three checks",actions:first.actions,tests:independent};
+test("Independent scenarios require Review, execute all and report each result with one atomic commit",async()=>{
+  const results=[];
+  const h=mock(()=>fixtureSuite,{test(_,spec){
+    // Labels are not part of the strict single-playtest schema.
+    assert.equal(spec.label,undefined);
+    results.push(spec);
+    return {complete:true,passed:true,result:spec.expect.result,checks:{result:true},score:spec.expect.minScore??0};
+  }});
+  const run=h.h.start({...cfg,autoApply:true});
+  const reviewed=await at(h.h,"review");
+  assert.deepEqual(reviewed.proposal.tests,independent);
+  assert.equal(reviewed.proposal.test,undefined);assert.equal(h.commits,0);
+  assert.ok(reviewed.scenarios.every(s=>s.report===null));
+  h.h.approve(run);
+  const done=await at(h.h,"done");
+  assert.equal(done.report.passed,true);assert.equal(done.report.complete,true);assert.equal(h.commits,1);
+  assert.equal(done.scenarios.length,3);assert.equal(done.usage.calls,1);
+  assert.deepEqual(done.scenarios.map(s=>s.report.result),["running","win","lose"]);
+  assert.deepEqual(done.report.checks,{scenario1:true,scenario2:true,scenario3:true});
+  assert.deepEqual(results,independent.map(({label,...t})=>t));
+  assert.deepEqual(done.history[0].checks.map(c=>c.scenario),[1,2,3]);
+});
+test("A scenario failure blocks commit and all checks are re-run after repair, including previously green cases",async()=>{
+  const seen=[];
+  const h=mock((_,kind,input)=>kind==="plan"?fixtureSuite:
+    {message:"Scoped repair",actions:[{op:"set",id:3,p:[1,.5,0]}]},
+  {test(rows,spec){
+    const fixed=rows.some(o=>o.id===3&&o.p[0]===1);
+    const ok=spec.expect.result==="running" || (fixed?spec.expect.result==="lose":spec.expect.result==="win");
+    seen.push([spec.expect.result,fixed]);
+    return {complete:true,passed:ok,checks:{result:ok},result:ok?spec.expect.result:"running",score:ok&&spec.expect.result==="win"?1:0};
+  }});
+  const run=h.h.start(cfg);await at(h.h,"review");h.h.approve(run);
+  const done=await at(h.h,"failed");
+  assert.equal(h.commits,0);assert.equal(done.committed,false);
+  assert.equal(done.report.passed,false);
+  assert.equal(done.scenarios[1].report.passed,false);assert.equal(done.scenarios[2].report,null);
+  assert.deepEqual(h.calls[1][2].finalTests,independent);
+  assert.deepEqual(h.calls[1][2].scenario,{index:3,label:"Right loses"});
+  assert.ok(seen.some(([result,fixed])=>fixed&&result==="win"));
+});
+test("Scenario suite is fixed after validation, including stage checkpoints, labels and negative checks",async()=>{
+  const bad={...fixtureSuite,actions:[{op:"set",id:99,p:[1,.5,0]}]};
+  for(const candidate of [{...fixtureSuite,tests:independent.slice(0,2)}, {...fixtureSuite,tests:[...independent.slice(0,2),{...independent[2],expect:{result:"running"}}]}, {...fixtureSuite,test:check,tests:undefined}]){
+    const x=mock((_cfg,_kind,input)=>input.rejectedPlan?candidate:bad);
+    x.h.start({...cfg,autoApply:true});
+    const f=await at(x.h,"failed");assert.equal(f.committed,false);
+    assert.deepEqual(x.calls[1][2].fixedTests.scenarios,independent);
+  }
+  for(const bad of [
+    {...fixtureSuite,test:check},
+    {...fixtureSuite,tests:independent.slice(0,1)},
+    {...fixtureSuite,tests:[...independent,...independent.slice(0,1)]},
+    {...fixtureSuite,tests:independent.map(t=>({...t,label:"duplicate"}))},
+    {...fixtureSuite,tests:independent.map(t=>({...t,expect:{result:"running"}}))},
+    {...fixtureSuite,tests:independent.map(t=>({...t,expect:undefined}))},
+    {...fixtureSuite,tests:independent.map(t=>({...t,steps:[{keys:["KeyA"],frames:100}]}))},
+    {message:"combined overflow",stages:[{label:"A",actions:first.actions,test:{...check,steps:[{keys:["KeyD"],frames:61}]}},{label:"B",actions:[{op:"create",kind:"Group"}]}],tests:independent},
+  ]){
+    const x=mock(()=>bad);
+    x.h.start({...cfg,autoApply:true});
+    const f=await at(x.h,"failed");assert.equal(f.committed,false);assert.equal(x.commits,0);
+  }
+});
+test("Staged plan re-runs both checkpoint and final test suite after final repair",async()=>{
+  const goal={...check,expect:{objectAt:{name:"Key",p:[6,.5,0],tolerance:.1}}};
+  const proposal={message:"stages",stages:[{label:"Seed",actions:first.actions,test:goal},{label:"Color",actions:[{op:"set",id:2,color:"#ff0000"}]}],tests:independent};
+  const observations=[];
+  const h=mock((_cfg,kind)=>kind==="plan"?proposal:fix,{test(rows,spec){
+    const changed=rows.find(o=>o.id===3)?.p[0]===1;
+    const final=spec.expect.result!==undefined;
+    observations.push([final?spec.expect.result:"checkpoint",changed]);
+    const ok=!final?!changed:spec.expect.result!=="lose"||changed;
+    return {complete:true,passed:ok,checks:{ok},result:spec.expect.result,score:spec.expect.minScore??0};
+  }});
+  const run=h.h.start(cfg);await at(h.h,"review");h.h.approve(run);
+  const done=await at(h.h,"failed");assert.equal(done.committed,false);
+  assert.ok(observations.some(([name,changed])=>name==="checkpoint"&&changed));
+  assert.equal(done.report.passed,false);assert.ok(done.scenarios.every(s=>s.report===null));
+});
+
+test("A malformed edit or over-budget candidate may not silently discard a valid scenario suite",async()=>{
+  for(const broken of [
+    {...fixtureSuite,actions:[{op:"set",id:2,position:[1,.5,0]}]},
+    {...fixtureSuite,tests:independent.map(t=>({...t,steps:[{keys:[],frames:120}]}))},
+  ]){
+    const x=mock((_cfg,_kind,input)=>input.rejectedPlan?first:broken);
+    x.h.start({...cfg,autoApply:true});
+    const result=await at(x.h,"failed");assert.equal(result.committed,false);
+    assert.deepEqual(x.calls[1][2].fixedTests.scenarios,broken.tests);
+  }
+  const broken={...fixtureSuite,actions:[{op:"set",id:2,position:[1,.5,0]}]};
+  const x=mock((_cfg,_kind,input)=>input.rejectedPlan?fixtureSuite:broken);
+  x.h.start({...cfg,autoApply:true});
+  const result=await at(x.h,"review");
+  assert.deepEqual(result.proposal.tests,independent);x.h.stop(result);
+});
+
+test("Pinned suite uses canonical terminal-folded tests after a later structural retry",async()=>{
+  const terminal={result:"win",minScore:1};
+  const source=structuredClone(fixtureSuite);
+  source.tests[1]={label:"Repeated idle",steps:[{keys:["KeyA"],frames:10,expect:terminal},{keys:[],frames:10,expect:terminal}],expect:terminal};
+  const invalid={...source,actions:[{op:"set",id:99,p:[1,.5,0]}]};
+  const x=mock((_cfg,_kind,input)=>input.rejectedPlan?{...source,tests:input.fixedTests.scenarios}:invalid);
+  x.h.start({...cfg,autoApply:true});
+  const result=await at(x.h,"review");
+  assert.equal(result.proposal.tests[1].steps.length,1);x.h.stop(result);
+});
+
+test("static position observer correction retains exact edit, discloses original and requires Review",async()=>{
+  for(const field of ["playerAt","objectAt"]){
+    const target={p:[2,.5,-1],tolerance:.01};
+    const original={message:"Move marker",actions:[{op:"set",id:2,p:target.p}],
+      test:{steps:[{frames:1}],expect:{[field]:{...target,...(field==="objectAt"?{id:2}:{})}}}};
+    const checks=[];
+    const x=mock(()=>original,{test(rows,spec){
+      checks.push(spec);
+      const q=spec.expect.objectAt;
+      const pass=q?.id===2 && q.tolerance===target.tolerance && rows.some(o=>o.id===q.id && o.p.join(",")===q.p.join(","));
+      return {passed:pass,complete:true,checks:{objectAt:pass}};
+    }});
+    const run=x.h.start({...cfg,prompt:"Move cube",autoApply:true});
+    const review=await at(x.h,"review");
+    assert.equal(x.calls.length,1);assert.equal(x.commits,0);
+    assert.deepEqual(review.proposal.testCorrection.original,original.test);
+    assert.deepEqual(review.proposal.actions,original.actions);
+    assert.deepEqual(review.proposal.test.steps,[{keys:[],frames:1}]);
+    assert.deepEqual(review.proposal.test.expect.objectAt,{id:2,p:target.p,tolerance:target.tolerance,...(field==="playerAt"?{space:"world"}:{})});
+    assert.equal(checks.length,1);
+    x.h.approve(run);
+    assert.equal((await at(x.h,"done")).committed,true);
+    assert.equal(checks.length,2);
+  }
+});
+
+test("contact test correction only offers a replayed directional key under explicit Review",async()=>{
+  const terminal={result:"win",minScore:1};
+  const pickup={...first.actions[1],p:[-3,.5,0],s:[.8,.8,.8]};
+  const player={...first.actions[0],s:[1,1,1]};
+  const testSpec={steps:[{keys:[],frames:30,expect:{result:"running"}},{moveTo:{p:pickup.p,tolerance:.8},frames:70,expect:terminal}],expect:terminal};
+  for(const [request,otherFailure,expectCorrection] of [
+    ["Collect the pickup",false,true],
+    ["Collect the pickup, then arrive at exact coordinates",false,false],
+    ["Collect the pickup",true,false],
+  ]){
+    const x=mock(()=>({...first,actions:[player,pickup],test:testSpec}),{test(_rows,spec){
+      const route=spec.steps[1].moveTo;
+      const correction=!route && spec.steps[1].keys.join(",")==="KeyA";
+      if(correction)return {complete:true,passed:true,result:"win",score:1,checks:{result:true,minScore:true}};
+      return {complete:true,passed:false,result:"win",score:1,checks:{"step1.result":true,"step2.reached":false,result:true,minScore:!otherFailure},trace:[
+        {step:1,player:[0,.5,0]},{step:2,route:{status:"game_ended"},player:[-2.133,.5,0]}
+      ],testIssue:{code:"terminal_before_waypoint",step:2,message:"The expected ending occurred before the waypoint."}};
+    }});
+    const run=x.h.start({...cfg,prompt:request,autoApply:true});
+    const review=await at(x.h,"review");
+    assert.equal(x.commits,0);
+    assert.deepEqual(review.proposal.actions,[player,pickup]);
+    assert.equal(!!review.proposal.testCorrection,expectCorrection);
+    if(expectCorrection){
+      assert.deepEqual(review.proposal.testCorrection.original,testSpec);
+      assert.deepEqual(review.proposal.test.steps[1],{keys:["KeyA"],frames:70,expect:terminal});
+      assert.deepEqual(review.proposal.test.expect,terminal);
+      x.h.approve(run);assert.equal((await at(x.h,"done")).committed,true);
+    }else{
+      assert.deepEqual(review.proposal.test,testSpec);x.h.stop(run);
+    }
+  }
+});
+
+test("action corrections move rejected fields into the schema without replacing valid geometry or identifiers",async()=>{
+  const p={message:"Play the two checkpoint route",actions:[
+    {op:"set",id:2,role:"Player"},
+    {op:"create",kind:"Cube",name:"Stamp",p:[2,.5,0],trigger:{when:"enter",radius:1},set:"stamp"},
+    {op:"create",kind:"Cube",name:"Finish",p:[4,.5,-3],trigger:{when:"enter",radius:1},requires:"stamp",finish:"win"},
+  ],test:check};
+  const corrected=structuredClone(p.actions);
+  corrected[1].trigger.set="stamp";delete corrected[1].set;
+  corrected[2].trigger.require="stamp";corrected[2].trigger.finish="win";delete corrected[2].requires;delete corrected[2].finish;
+  for(const [alter,works] of [
+    [a=>a,true],[a=>{a[2].p=[0,.5,-3];return a},false],
+    [a=>{a[1].trigger.set="other";return a},false],
+    [a=>{a[2].s=[99,99,99];return a},false],
+    [a=>{a[0].id=9;return a},false],
+    [a=>a.slice(1),false]
+  ]){
+    const x=mock((_cfg,_kind,input)=>input.rejectedPlan?{actions:alter(structuredClone(corrected))}:p);
+    const run=x.h.start({...cfg,autoApply:true});
+    const result=await at(x.h,works?"review":"failed");
+    assert.equal(x.commits,0);
+    assert.ok(x.calls[1][2].correction.actionFields.length===3);
+    if(works){assert.deepEqual(result.proposal.actions,corrected);assert.deepEqual(result.proposal.test,check);x.h.stop(run);}
+  }
+});
+
+test("ambiguous action correction preserves valid tests and malformed retries never bypass Auto Review",async()=>{
+  for(const payload of [{...first,actions:[{op:"change",id:2,role:"Player"}]},{proposal:first}]){
+    const x=mock((_cfg,_kind,input)=>input.rejectedPlan?first:payload);
+    const run=x.h.start({...cfg,autoApply:true});
+    const result=await at(x.h,"review");
+    assert.equal(x.commits,0);assert.equal(x.calls.length,2);
+    if(payload.actions){assert.deepEqual(x.calls[1][2].correction.fixedTest,first.test);assert.equal(x.calls[1][2].correction.actionFields,undefined);}
+    assert.deepEqual(result.proposal.test,first.test);x.h.stop(run);
+  }
 });

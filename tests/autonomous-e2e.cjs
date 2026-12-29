@@ -31,6 +31,15 @@ exports.scenario = async function (call) {
       p:[3,0.75,0], trigger:{when:"enter",radius:1.4,finish:"win"}}],
     test:{steps:first.test.steps,expect:{result:"win"}},
   };
+  const fork = {
+    message:"Independent outcomes.",
+    actions:[first.actions[0],{...first.actions[1],p:[-1.65,.55,0]},{op:"create",kind:"Cube",name:"Branch trap",p:[1.65,.55,0],s:[.4,.4,.4],role:"Hazard"}],
+    tests:[
+      {label:"Idle safety",steps:[{keys:[],frames:60}],expect:{result:"running"}},
+      {label:"Left wins",steps:[{keys:["KeyA"],frames:60}],expect:{result:"win",minScore:1}},
+      {label:"Right loses",steps:[{keys:["KeyD"],frames:60}],expect:{result:"lose"}},
+    ],
+  };
   const server = http.createServer(async (req, res) => {
     let text = "";
     for await (const c of req) text += c;
@@ -38,7 +47,18 @@ exports.scenario = async function (call) {
       input = JSON.parse(body.messages.at(-1).content);
     reqs.push(input);
     let value = first;
-    if (reqs.length >= 11) {
+    if(reqs.length===18) {
+      value={message:"Move the existing starter cube.",actions:[{op:"set",id:player.id,p:[2,.5,-1]}],
+        test:{steps:[{frames:1}],expect:{playerAt:{p:[2,.5,-1],tolerance:.01}}}};
+    } else if(reqs.length===17) {
+      value={...first,actions:[first.actions[0],{...first.actions[1],p:[-2,0.5,0]}],
+        test:{steps:[{keys:[],frames:30,expect:{result:"running"}},{moveTo:{p:[-2,0.5,0],tolerance:0.5},frames:60,expect:{result:"win",minScore:1}}],expect:{result:"win",minScore:1}}};
+    } else if (reqs.length >= 13) {
+      // A wrong third scenario must leave the entire editor scene untouched.
+      if(reqs.length===13)value=fork;
+      else if(reqs.length===14)value={...fork,tests:[...fork.tests.slice(0,2),{...fork.tests[2],expect:{result:"win"}}]};
+      else value={message:"No change",actions:[{op:"set",id:player.id,p:[0,.65,0]}]};
+    } else if (reqs.length >= 11) {
       // Only a corrected test comes back; no scene edits are echoed.
       value = reqs.length === 11
         ? {...first,actions:[first.actions[0],{...first.actions[1],p:[1.65,0.55,0]}],
@@ -154,7 +174,7 @@ exports.scenario = async function (call) {
       console.log("PASS reviewed gameplay correction",code);
     }
     for(const waypoint of [false,true]){
-      const run=await call("autoPlan",{...cfg,autoApply:waypoint,prompt:"Collect the beacon on the left after waiting."});
+      const run=await call("autoPlan",{...cfg,autoApply:waypoint,prompt:waypoint?"Collect the beacon; reach the exact waypoint.":"Collect the beacon on the left after waiting."});
       const review=await wait("review");
       assert.equal(review.proposal.test.steps.length,2);
       assert.deepEqual(review.proposal.test.steps[1].expect,{result:"win",minScore:1});
@@ -183,6 +203,45 @@ exports.scenario = async function (call) {
     await call("undo");
     assert.deepEqual((await call("state")).objects,initial.objects);
     console.log("PASS section-only HTTP correction: retained pickup edits, fixed score and inputs, real victory and one Undo.");
+    for(const positive of [true,false]){
+      const run=await call("autoPlan",{...cfg,autoApply:true,prompt:"The game must win walking left, lose walking right, and be safe while idle."});
+      const review=await wait("review");
+      assert.deepEqual((await call("state")).objects,initial.objects);
+      assert.equal(review.proposal.tests.length,3);
+      await call("autoApprove",{id:run.id,revision:run.revision});
+      const result=await wait(positive?"done":"failed");
+      assert.equal(result.report.complete,true);
+      assert.equal(result.report.passed,positive);
+      assert.deepEqual(result.scenarios.map(s=>s.report.result),["running","win","lose"]);
+      assert.equal(result.scenarios[2].report.passed,positive);
+      assert.equal(result.committed,positive);
+      if(positive)await call("undo");
+      assert.deepEqual((await call("state")).objects,initial.objects);
+    }
+    console.log("PASS independent idle/win/loss on fresh native games, one Undo, incorrect third expectation rejected atomically.");
+    for(const [prompt,field] of [
+      ["Collect the beacon on the left after waiting.","contact"],
+      ["Move the existing starter cube to world coordinates [2,0.5,-1].","position"],
+    ]) {
+      const proposed = await call("autoPlan",{...cfg,autoApply:true,prompt});
+      const reviewed = await wait("review");
+      assert.ok(reviewed.proposal.testCorrection,JSON.stringify(reviewed));
+      assert.equal(reviewed.usage.calls,1);
+      assert.deepEqual((await call("state")).objects, initial.objects);
+      if(field==="contact"){
+        assert.deepEqual(reviewed.proposal.test.steps[1].keys,["KeyA"]);
+        assert.deepEqual(reviewed.proposal.testCorrection.original.steps[1].moveTo.p,[-2,.5,0]);
+      }else{
+        assert.deepEqual(reviewed.proposal.test.expect.objectAt,{id:player.id,space:"world",p:[2,.5,-1],tolerance:.01});
+        assert.deepEqual(reviewed.proposal.testCorrection.original.steps,[{frames:1}]);
+      }
+      await call("autoApprove",{id:proposed.id,revision:proposed.revision});
+      const applied=await wait("done");assert.equal(applied.committed,true);assert.equal(applied.usage.calls,1);
+      await call("undo");
+      assert.deepEqual((await call("state")).objects,initial.objects);
+      console.log("PASS explicit corrected self-test Review, native acceptance and one Undo:",field);
+    }
+
 
   } finally {
     await new Promise((r) => server.close(r));

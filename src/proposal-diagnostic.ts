@@ -48,7 +48,7 @@ export function proposalIssues(issues: Issue[], input: unknown): FieldIssue[] {
       // issue on a real field of the chosen operation.
       cost +=
         1 +
-        (missing ? (path.length === 1 && (key === "actions" || key === "stages") ? 80 : 4) : 0) +
+        (missing ? (path.length === 1 && (["actions","stages","test","tests"].includes(String(key))) ? 80 : 4) : 0) +
         (["kind", "op", "shape", "type"].includes(String(key)) &&
         i.code === "invalid_value"
           ? 20

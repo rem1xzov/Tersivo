@@ -1,3 +1,4 @@
+import { positionTestCorrection, contactTestCorrection } from "./pre-review-correction";
 import { prepareTerminalTest } from "./terminal-test";
 import { checkCollection, earlyFinish, routeCandidate } from "./plan-gameplay";
 import {repairContext} from "./scene-delta";
@@ -8,7 +9,7 @@ import { z } from "zod";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { sectionCorrection, completeSection } from "./proposal-correction";
-import { parseProposal, repair, framesOf } from "./autonomous-plan";
+import { parseProposal, repair, framesOf, finalSuites, scenarioTests } from "./autonomous-plan";
 import {
   checkedConfig,
   InvalidPlanResponse,
@@ -163,9 +164,11 @@ export function createAutonomousAgent(io) {
     try {
       let rejectedPlan, p, scope, probe, fixedTests, route, waypointWarning;
       let lastRejection;
+      let scenarioDraft, pinnedScenarios;
+      let testCorrection;
       let section: ReturnType<typeof sectionCorrection>;
       const testsOf = plan => ({
-        final: plan.test,
+        ...(plan.tests ? {scenarios:plan.tests} : {final:plan.test}),
         checkpoints: plan.stages?.map(stage => stage.test ?? null) ?? [],
       });
       for (;;) {
@@ -180,7 +183,7 @@ export function createAutonomousAgent(io) {
               rejectedPlan ? { compact: true } : undefined,
             ),
             ...(route ? { route } : {}),
-            ...(fixedTests ? { fixedTests } : {}),
+            ...(fixedTests ? { fixedTests } : pinnedScenarios ? {fixedTests:{scenarios:pinnedScenarios}} : {}),
             ...(section ? { correction: section.hint } : {}),
             ...(rejectedPlan ? { rejectedPlan } : {}),
           });
@@ -216,23 +219,43 @@ export function createAutonomousAgent(io) {
         };
         try {
           if (section) data = completeSection(section,data);
+          if (data && typeof data==="object" && Object.hasOwn(data,"tests")) scenarioDraft=true;
+          if (scenarioDraft && !Array.isArray(data?.tests))
+            throw Error("Keep all independent scenarios in the corrected proposal.");
+          if (scenarioDraft && !pinnedScenarios) {
+            const parsedScenarios=scenarioTests.safeParse(data.tests);
+            if(parsedScenarios.success) pinnedScenarios=structuredClone(parsedScenarios.data);
+          }
+          if(pinnedScenarios){
+            const parsedScenarios=scenarioTests.safeParse(data.tests);
+            if(!parsedScenarios.success || !isDeepStrictEqual(parsedScenarios.data,pinnedScenarios))
+              throw Error("Keep all independent scenarios in the corrected proposal.");
+          }
+          testCorrection = !fixedTests && !route && !section && !data?.stages && !data?.tests
+            ? positionTestCorrection(data,r.base.rows) : undefined;
+          if (testCorrection) data = {...data,test:testCorrection.test};
           p = parseProposal(data, r.cfg.prompt, r.base.rows, r.base.next);
           // Validate the original frame budget first. Never normalize a pinned retry.
           if (!fixedTests && !route) {
             try {
-              prepareTerminalTest(p.test);
+              for (const {test} of finalSuites(p)) prepareTerminalTest(test);
               for (const stage of p.stages ?? []) if (stage.test) prepareTerminalTest(stage.test);
             } catch (error) {
               validation.code = "terminal_conflict";
               throw error;
             }
           }
-          if (fixedTests && JSON.stringify(testsOf(p)) !== JSON.stringify(fixedTests))
+          if (fixedTests && !isDeepStrictEqual(testsOf(p),fixedTests))
             throw Error("Keep fixed tests and checkpoint positions unchanged.");
-          if (route && (p.stages || JSON.stringify(p.actions) !== JSON.stringify(route.actions) ||
+          if (route && (p.stages || p.tests || JSON.stringify(p.actions) !== JSON.stringify(route.actions) ||
               JSON.stringify(p.test.expect) !== JSON.stringify(route.expect) ||
               p.test.steps.some(s => s.expect || s.moveTo) || framesOf(p.test) > route.maxFrames))
             throw Error("Change only route keys and frames within the original duration.");
+          // Preserve all valid scenarios if the subsequent structural preflight fails.
+          if (p.tests && !fixedTests) {
+            fixedTests = structuredClone(testsOf(p));
+            pinnedScenarios = structuredClone(p.tests);
+          }
           scope = scopeFor(p.actions, r.origin);
           scriptPermission(p.actions, r.scriptAuthoring);
           // Structural preflight does not run unapproved scripts. Only scratch rows change.
@@ -244,7 +267,7 @@ export function createAutonomousAgent(io) {
             validation.stage = index + 1;
             probe.batch(s.actions);
             const rows = probe.rows();
-            const tests = [s.test, ...(index + 1 === (p.stages?.length ?? 1) ? [p.test] : [])];
+            const tests = [s.test, ...(index + 1 === (p.stages?.length ?? 1) ? finalSuites(p).map(s=>s.test) : [])];
             if (missingPlayer(rows, tests)) {
               fixedTests = testsOf(p);
               validation.code = "missing_player";
@@ -256,19 +279,42 @@ export function createAutonomousAgent(io) {
               );
           }
           const candidate = probe.rows();
+          if (testCorrection) {
+            r.previewFrames = (r.previewFrames ?? 0) + framesOf(p.test);
+            const confirmation = io.test(candidate,p.test);
+            fence(r);
+            if (confirmation.complete !== true || confirmation.passed !== true) {
+              validation.code = "suggested_test_failed";
+              throw Error("The proposed test correction did not pass. No changes were committed.");
+            }
+          }
           const conflict = earlyFinish(r.base.rows,candidate);
           if (conflict !== undefined) {
             fixedTests = testsOf(p);
             validation.code = "early_finish";
             throw Error("Finish zone on #" + conflict + " activates before role contact. Remove duplicate finish or use a separate intentional zone.");
           }
-          if (!p.stages && !candidate.some(o => o.script) &&
+          if (!p.stages && !p.tests && !candidate.some(o => o.script) &&
               p.test.steps.some(s => s.moveTo && ["win","lose"].includes(s.expect?.result ?? p.test.expect?.result))) {
             r.previewFrames = (r.previewFrames ?? 0) + framesOf(p.test);
-            waypointWarning = io.test(candidate,p.test).testIssue;
+            const preview = io.test(candidate,p.test);
+            waypointWarning = preview.testIssue;
             fence(r);
+            if (!fixedTests && !route && !section && !testCorrection && waypointWarning) {
+              const suggested = contactTestCorrection(p.test,candidate,preview,r.cfg.prompt);
+              if (suggested) {
+                r.previewFrames += framesOf(suggested.test);
+                const corrected = checkCollection(candidate,io.test(candidate,suggested.test));
+                fence(r);
+                if (corrected.complete === true && corrected.passed === true) {
+                  testCorrection = suggested;
+                  p = {...p,test:suggested.test};
+                  waypointWarning = undefined;
+                }
+              }
+            }
           }
-          if (!fixedTests && (route || routeCandidate(p,candidate))) {
+          if (!fixedTests && (route || (!p.tests && routeCandidate(p,candidate)))) {
             r.previewFrames = (r.previewFrames ?? 0) + framesOf(p.test);
             const preview = io.test(candidate,p.test);
             fence(r);
@@ -285,7 +331,7 @@ export function createAutonomousAgent(io) {
           break;
         } catch (e) {
           fence(r);
-          if (["terminal_conflict","fixed_route_failed"].includes(validation.code) || state.usage.calls >= LIMITS.calls || (route && validation.code !== "failed_route")) throw e;
+          if (["terminal_conflict","fixed_route_failed","suggested_test_failed"].includes(validation.code) || state.usage.calls >= LIMITS.calls || (route && validation.code !== "failed_route")) throw e;
           if (!section && !route && !fixedTests && e instanceof z.ZodError)
             section = sectionCorrection(data);
           rejectedPlan = { ...validation, detail: safeError(e,data),
@@ -312,8 +358,9 @@ export function createAutonomousAgent(io) {
         }
       }
       fence(r);
-      state.proposal = { ...p, scope };
-      if (r.autoApply && !section && !waypointWarning && !route && !fixedTests && !p.actions.some(hasScript)) {
+      state.proposal = { ...p, scope, ...(testCorrection ? {testCorrection:{original:testCorrection.original,details:testCorrection.details}} : {}) };
+      if (p.tests) state.scenarios = finalSuites(p).map(({scenario,label})=>({index:scenario,label,report:null}));
+      if (r.autoApply && !rejectedPlan && !p.tests && !testCorrection && !section && !waypointWarning && !route && !fixedTests && !p.actions.some(hasScript)) {
         note(
           r,
           "applying",
@@ -322,10 +369,10 @@ export function createAutonomousAgent(io) {
         await execute(r);
         return;
       }
-      note(r, "review", waypointWarning ? waypointWarning.message : section
-        ? "Review the corrected proposal before applying." : route || fixedTests
+      note(r, "review", testCorrection
+        ? "Review the proposed test correction. The original test is shown alongside it." : p.tests ? "Review all independent scenarios before applying." : waypointWarning ? waypointWarning.message : route || fixedTests
         ? "Review the corrected movement plan and its fixed tests before applying."
-        : "Review exact edits, test and permitted repairs.");
+        : section || rejectedPlan ? "Review the corrected proposal before applying." : "Review exact edits, test and permitted repairs.");
       r.reviewTimer = setTimeout(() => {
         if (current === r && state.phase === "review") {
           r.abort.abort();
@@ -351,6 +398,8 @@ export function createAutonomousAgent(io) {
           { label: "Build", actions: proposal.actions },
         ],
         multi = !!proposal.stages,
+        scenarioMode = !!proposal.tests,
+        finals=finalSuites(proposal).map(s=>({...s,stage:stages.length,final:true})),
         reached = [],
         all = [],
         created = new Set<number>(),
@@ -369,6 +418,17 @@ export function createAutonomousAgent(io) {
         if (multi && state.stage) e.stage = structuredClone(state.stage);
         state.history.push(e);
         return e;
+      }
+      function scenarioReport(latest) {
+        const reports = state.scenarios.map(s=>s.report);
+        const complete = reports.every(report=>report?.complete===true);
+        return {complete,checks:Object.fromEntries(state.scenarios.map(s=>["scenario"+s.index,s.report?.complete===true?s.report.passed:s.report?false:null])),passed:reports.some(r=>r?.passed===false||r?.complete===false)||latest?.report?.passed===false ? false : complete && reports.every(r=>r.passed===true) ? true : null,
+          scenarios:structuredClone(state.scenarios),latest:latest ? structuredClone(latest) : null};
+      }
+      function resetScenarios() {
+        if(!scenarioMode)return;
+        state.scenarios=state.scenarios.map(s=>({...s,report:null}));
+        state.report=scenarioReport(null);
       }
       async function apply(actions, e, repairing = false) {
         fence(r);
@@ -401,6 +461,7 @@ export function createAutonomousAgent(io) {
         )
           throw Error("Proposed edits exceed the 256-object playtest limit.");
         const ids = stage.batch(actions);
+        if (!repairing) resetScenarios();
         ids.forEach((x, i) => {
           if (x.op === "create") created.add(x.id);
           if (hasScript(actions[i])) {
@@ -438,25 +499,24 @@ export function createAutonomousAgent(io) {
             throw Error("Repair would finish before role contact.");
           const report = checkCollection(rows, io.test(rows, target.test));
           fence(r);
-          state.report = structuredClone(report);
-          if (multi) {
-            (e.checks ??= []).push({
-              stage: target.stage,
-              final: target.final,
-              report: structuredClone(report),
-            });
-          }
+          const checked={stage:target.stage,final:target.final,...(target.scenario?{scenario:target.scenario,label:target.label}:{}),report:structuredClone(report)};
+          if (scenarioMode) {
+            if(target.scenario)state.scenarios[target.scenario-1].report=checked.report;
+            state.report=scenarioReport(checked);
+          } else state.report=structuredClone(report);
+          if (multi || scenarioMode) (e.checks ??= []).push(checked);
           e.report = structuredClone(report);
-          if (report.passed !== true || report.complete === false) {
+          if (report.passed !== true || report.complete === false || (scenarioMode && report.complete !== true)) {
             e.diagnostic =
-              report.complete === false
+              report.complete !== true && (scenarioMode || report.complete === false)
                 ? "Simulation did not complete. Inspect the classified diagnostic."
                 : "One or more approved playtest assertions failed.";
             e.validation = {
               phase: "playtest",
               code:
-                report.complete === false ? "incomplete" : "assertion_failed",
+                (report.complete !== true && (scenarioMode || report.complete === false)) ? "incomplete" : "assertion_failed",
               stage: target.stage,
+              ...(target.scenario ? {scenario:target.scenario,label:target.label} : {}),
               failedChecks: Object.entries(report.checks ?? {})
                 .filter(([, v]) => v === false)
                 .map(([k]) => k),
@@ -468,12 +528,12 @@ export function createAutonomousAgent(io) {
             }
             return target;
           }
-          if (multi)
+          if (multi || scenarioMode)
             note(
               r,
               "testing",
               target.final
-                ? "Final acceptance test passed."
+                ? (target.scenario ? "Independent scenario passed." : "Final acceptance test passed.")
                 : "Checkpoint test passed.",
             );
         }
@@ -496,7 +556,7 @@ export function createAutonomousAgent(io) {
           fence(r);
           let value;
           const approved = scopeFor(reached, r.origin),
-            report = e.report ?? state.report,
+            report = e.report ?? (scenarioMode ? state.report?.latest?.report : state.report),
             currentRows = stage.rows(),
             ids = [
               ...new Set(
@@ -529,10 +589,11 @@ export function createAutonomousAgent(io) {
               }),r.base.rows,currentRows,ids,r.base.revision),
               scope: approved,
               test: failed.test,
+              ...(scenarioMode?{finalTests:proposal.tests, ...(failed.scenario?{scenario:{index:failed.scenario,label:failed.label}}:{})}:{}),
               ...(multi
                 ? {
                     stage: state.stage,
-                    finalTest: proposal.test,
+                    ...(!scenarioMode?{finalTest:proposal.test}:{}),
                     checkpoints: checks
                       .filter((x) => !x.final)
                       .map((x) => ({ stage: x.stage, test: x.test })),
@@ -579,6 +640,7 @@ export function createAutonomousAgent(io) {
             e.validation = { phase: "repair_batch", code: "unchanged_scene" };
             continue;
           }
+          resetScenarios();
           failed = await check(e, checks);
           if (!failed) return;
         }
@@ -616,7 +678,7 @@ export function createAutonomousAgent(io) {
           await verify(e, [target]);
         }
         if (!multi)
-          await verify(e, [{ stage: 1, final: true, test: proposal.test }]);
+          await verify(e, finals);
       }
       if (multi) {
         // Earlier levels of evidence must still hold against the finished game. Re-run
@@ -631,7 +693,7 @@ export function createAutonomousAgent(io) {
         e.outcome = "staged";
         await verify(e, [
           ...checkpointTests,
-          { stage: stages.length, final: true, test: proposal.test },
+          ...finals,
         ]);
       }
       await stepAside();
