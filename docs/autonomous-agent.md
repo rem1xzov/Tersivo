@@ -167,3 +167,21 @@ Two live seven-task rounds per version used DeepSeek Flash with thinking disable
 | 0.0.30 | 11/14 | 19 | 52587 / 5660 | 47742 / 4845 | 1470 |
 
 All committed scenes passed the external checks. Every run restored the original scene through Undo or left it unchanged. Two retries changed retained scenarios and one suite asserted an unsupported inventory item. In each rejected run at least one raw edit batch passed the external gameplay checks when replayed alone. Those edits do not establish that the submitted tests were valid. Small sequential development sample, sensitive to cache and model variation. Token counts are not charges. Separate exploratory variants are excluded.
+
+## Retained scenario suites in 0.0.31
+
+For a single-stage proposal with valid independent tests and rejected edits, the next request can ask for just the complete actions array. The editor keeps the tests and original message, accepts an unchanged suite echoed in full, and rejects conflicting sections. Only the corrected proposal can reach Review after normal validation. A valid suite can still omit a user requirement, so inspect its coverage.
+
+Two distinct failed first replies from 0.0.30 were replayed twice each through the native agent. Only the subsequent correction requests were live DeepSeek Flash calls. The old version recovered 0/4 with 8 calls and 24,465 tokens. The new one recovered 4/4 with 4 calls and 11,796 tokens. All four passed the same independent idle, left and right checks, preserved the exact suite and supported one-step Undo. These selected failures measure recovery only.
+
+Two additional fully live rounds using the reconstructed scenes above passed 14/14 with 17 calls, 47,130 input and 4,057 output tokens, 43,262 cache hits and 3,868 misses in tokens, and a 1,414 ms median. Only two runs used the new actions-only suite recovery. Other changes in outcomes can reflect sampling variation.
+
+A separate live round used the checked-in native replay scenes and strict scene oracles, including the original floor dimensions, marker colours and camera. Results vary with scene details.
+
+| Version | Full passes | Calls | Total tokens | Median ms |
+| --- | ---: | ---: | ---: | ---: |
+| 0.0.29 | 4/7 | 13 | 36171 | 2788 |
+| 0.0.30 | 4/7 | 10 | 30342 | 1648 |
+| 0.0.31 | 5/7 | 9 | 27094 | 1482 |
+
+One 0.0.29 commit failed the independent wrong-order check. Neither later version committed a failing scene in this round. The 0.0.31 failures were a fork assertion and a missed checkpoint. All 21 runs ended with the original scene restored or untouched. These are small development samples with repeated prompts.

@@ -207,6 +207,7 @@ export function createAutonomousAgent(io) {
       });
       for (;;) {
         let data;
+        let retainedSuite;
         try {
           data = await model(r, "plan", {
             request: r.cfg.prompt,
@@ -294,6 +295,7 @@ export function createAutonomousAgent(io) {
             fixedTests = structuredClone(testsOf(p));
             pinnedScenarios = structuredClone(p.tests);
           }
+          if (p.tests && !p.stages) retainedSuite = fixedTests.scenarios;
           scope = scopeFor(p.actions, r.origin);
           scriptPermission(p.actions, r.scriptAuthoring);
           // Structural preflight does not run unapproved scripts. Only scratch rows change.
@@ -440,6 +442,10 @@ export function createAutonomousAgent(io) {
           if (["terminal_conflict","fixed_route_failed","fixed_suite_failed","suggested_test_failed"].includes(validation.code) || !canWork(r) || (route && validation.code !== "failed_route")) throw e;
           if (!section && !route && !fixedTests && e instanceof z.ZodError)
             section = sectionCorrection(data);
+          if (!section && !route && retainedSuite) {
+            // Use the canonical suite after folding repeated terminal observations.
+            section = sectionCorrection({...data,tests:retainedSuite},true);
+          }
           rejectedPlan = { ...validation, detail: safeError(e,data),
             ...(e instanceof z.ZodError ? {fields:proposalIssues(e.issues,data)} : {}) };
           // Compare rejected work, not the wording of a valid human-facing message.

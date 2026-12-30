@@ -81,6 +81,35 @@ const taskMap = new Map([
   [warehouse.id, warehouse],
   [gate.id, fixedGate],
 ]);
+function retainedSuiteCases() {
+  const tests = fork.play.map(({name,...test}) => ({label:name,...test}));
+  const actions = clone(fork.reference);
+  const malformed = clone(actions);
+  malformed[0].unknown = true;
+  const invalidPhysics = clone(actions);
+  Object.assign(invalidPhysics[1], {
+    body:"Off",
+    collider3d:{parts:[{shape:"box",size:[1,1,1]}]},
+  });
+  return [
+    ["suite-recover-schema", malformed, {actions}, "accept"],
+    ["suite-recover-native", invalidPhysics, {actions}, "accept"],
+    ["suite-reject-rewrite", invalidPhysics, {actions,tests:tests.slice(1)}, "reject"],
+    ["suite-deny-review", malformed, {actions}, "deny"],
+  ].map(([id,batch,reply,mode])=>({
+    id, c:fork,
+    replies:[{message:"Independent paths",actions:batch,tests},reply,reply],
+    review:mode==="deny"?"deny":undefined,
+    contract:r=>({
+      narrow:r.calls[1]?.correction?.retainedScenarios===true,
+      bounded:r.calls.length===(mode==="reject"?3:2),
+      retained:mode==="reject"?noGhostReview(r):
+        r.reviews.length===1 && same(r.reviews[0].proposal.tests,tests) &&
+        same(r.reviews[0].proposal.actions,actions),
+      outcome:mode==="accept"?review(r)&&done(r):safe(r),
+    }),
+  }));
+}
 function fieldCases() {
   // Synthetic miniature: a single invalid leaf alongside a valid controller, collider and edited colours.
   const first = {
@@ -494,7 +523,7 @@ async function main() {
       fixtures =
         mode === "history"
           ? histories(process.argv[4])
-          : [...fieldCases(), ...spatialCases(), ...routeCases()],
+          : [...fieldCases(), ...spatialCases(), ...routeCases(), ...retainedSuiteCases()],
       results = [];
     for (const f of fixtures) {
       if (mode === "fixtures") f.verifyUndo = true;

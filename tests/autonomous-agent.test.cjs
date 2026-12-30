@@ -805,6 +805,7 @@ test("Pinned suite uses canonical terminal-folded tests after a later structural
   const x=mock((_cfg,_kind,input)=>input.rejectedPlan?{...source,tests:input.fixedTests.scenarios}:invalid,{test:(_rows,spec)=>({complete:true,passed:true,result:spec.expect?.result,score:1,checks:{result:true}})});
   x.h.start({...cfg,autoApply:true});
   const result=await at(x.h,"review");
+  assert.equal(x.calls[1][2].correction.retainedScenarios,true);
   assert.equal(result.proposal.tests[1].steps.length,1);x.h.stop(result);
 });
 
@@ -1093,5 +1094,27 @@ test("route amendments cannot fit correct-looking checkpoints to the wrong spawn
     if(allowed){assert.deepEqual(result.proposal.tests,plan.tests);assert.equal(result.proposal.geometryCorrections.length,2);
       assert.equal(result.initialPreflight[0].passed,false);assert.equal(result.preflight[0].passed,true);x.h.stop(run);}
     else assert.equal(result.proposal,null);
+  }
+});
+
+test("repair malformed actions without restating or weakening independent scenarios", async()=>{
+  const broken={...fixtureSuite,actions:[{op:"set",id:2,position:[1,.5,0]}]};
+  for(const [reply,expected] of [
+    [{actions:fixtureSuite.actions},"review"],
+    [{actions:fixtureSuite.actions,tests:independent.slice(1)},"failed"],
+    [{actions:fixtureSuite.actions,test:first.test},"failed"],
+    [{actions:fixtureSuite.actions,stages:[]},"failed"],
+  ]){
+    const x=mock((_cfg,_kind,input)=>input.rejectedPlan?reply:broken,
+      {test:(_rows,spec)=>({complete:true,passed:true,result:spec.expect?.result,score:1,checks:{result:true}})});
+    x.h.start({...cfg,autoApply:true});
+    const result=await at(x.h,expected);
+    assert.deepEqual(x.calls[1][2].correction,{replace:"actions",retainedScenarios:true});
+    assert.deepEqual(x.calls[1][2].fixedTests.scenarios,independent);
+    assert.equal(result.committed,false);
+    if(expected==="review"){
+      assert.deepEqual(result.proposal.tests,independent);
+      x.h.stop(result);
+    }
   }
 });

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { singleStagePlan } from "./autonomous-plan";
+import { scenarioTests, singleStagePlan } from "./autonomous-plan";
 import {lockActionFields,actionFieldHint,actionFieldsPreserved} from "./action-field-correction";
 import {prepareFieldPatch,fieldPatchHint,applyFieldPatch,fullReplyMatchesPatch} from "./action-field-patch";
 import { inputStep, playExpectation } from "./playtest-spec";
@@ -11,6 +11,7 @@ import { inputStep, playExpectation } from "./playtest-spec";
 type SectionCorrection = {
   replace: "actions" | "test";
   retained: unknown;
+  suite?: boolean;
   message: string;
   hint: object;
   preserved?: any;
@@ -111,8 +112,21 @@ function preserves(expected: any, candidate: any): boolean {
     );
   return isDeepStrictEqual(expected, candidate);
 }
-export function sectionCorrection(raw: any): SectionCorrection | undefined {
+export function sectionCorrection(raw: any, structuralFailure = false): SectionCorrection | undefined {
   const { message, actions, test } = singleStagePlan.shape;
+  // Preserve the complete independent suite locally on an invalid edit batch.
+  // A full retry remains valid only if it echoes the unchanged suite. No
+  // stage boundaries, mixed envelopes or incomplete tests are reconstructed.
+  if (raw && typeof raw === "object" && !Array.isArray(raw) &&
+      Object.keys(raw).length === 3 &&
+      ["message","actions","tests"].every(k => Object.hasOwn(raw,k)) &&
+      message.safeParse(raw.message).success && scenarioTests.safeParse(raw.tests).success &&
+      (structuralFailure || !actions.safeParse(raw.actions).success)) {
+    return {
+      replace:"actions", suite:true, retained:structuredClone(raw.tests),
+      message:raw.message, hint:{replace:"actions", retainedScenarios:true},
+    };
+  }
   if (
     !raw ||
     typeof raw !== "object" ||
@@ -172,7 +186,7 @@ export function completeSection(c: SectionCorrection, reply: any) {
     reply={actions:applyFieldPatch(c.patch,reply.patch)};
   else if (c.patch && reply && Object.hasOwn(reply,"actions") && !fullReplyMatchesPatch(c.patch,reply.actions))
     throw Error("The full correction changed fields outside the permitted patch slots.");
-  const fixed = c.replace === "test" ? "actions" : "test";
+  const fixed = c.replace === "test" ? "actions" : c.suite ? "tests" : "test";
   if (
     !reply ||
     typeof reply !== "object" ||
