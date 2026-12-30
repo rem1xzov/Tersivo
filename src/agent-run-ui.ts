@@ -8,6 +8,7 @@ registerRussian({
   "Moved the frozen terminal result from an unreachable idle checkpoint to the final assertion. Input and duration are unchanged.":"Проверка того же исхода перенесена из недостижимого шага после конца игры в итоговые условия. Клавиши и длительность не изменены.",
   "Added independent acceptance paths for explicitly requested outcomes; each starts at spawn.":"Для запрошенных исходов предложены независимые проверки. Каждая начинается с точки появления игрока.",
   "Review the corrected finish position. The original route and assertions are unchanged.":"Проверьте новое положение финиша. Исходный маршрут и условия проверки сохранены.",
+  "Edit {n}: new trigger body changed from Static to Off. Review collision behavior.":"Действие {n}: физика нового триггера изменена со Static на Off. Проверьте столкновения.",
   "Edit {n}: finish moved from {from} to {to}.":"Действие {n}: финиш перемещён из {from} в {to}.",
   "Edit {n}: moved from {from} to {to}.":"Действие {n}: перемещено из {from} в {to}.",
   "Fetched a bounded read-only scene observation.":"Прочитана дополнительная часть описания сцены. Изменений нет.",
@@ -330,6 +331,7 @@ export function setupRunUI(config: () => Record<string, unknown>) {
           proposal.tests?t("Each scenario starts from the same initial candidate scene. Every scenario must pass."):"",
           geometry?t("Edit {n}: finish moved from {from} to {to}.",{n:geometry.actionIndex+1,from:j(geometry.from).replace(/\s/g,''),to:j(geometry.to).replace(/\s/g,'')}):"",
           ...corrections.map(c=>t("Edit {n}: moved from {from} to {to}.",{n:c.actionIndex+1,from:j(c.from).replace(/\s/g,''),to:j(c.to).replace(/\s/g,'')})),
+          ...(proposal.sensorCorrections??[]).map(i=>t("Edit {n}: new trigger body changed from Static to Off. Review collision behavior.",{n:i+1})),
           ...(proposal.testCorrection?.details ?? []).map(detail=>t(detail)),
           proposal.actions.some(a=>Object.hasOwn(a,"script"))?t("Script changes require review even with Auto. Repairs may rewrite only the proposed script slots."):"",
           limits?.contextQueries!==undefined

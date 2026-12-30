@@ -41,3 +41,44 @@ test('unrelated failures, skipped inputs, conflicting outcome, wrong role, simul
  for(const tamper of [r=>({...r,complete:false}),r=>({...r,rpg:{hp:15}}),r=>({...r,flagsTotal:1}),r=>({...r,checks:{...r.checks,minScore:false}}),r=>({...r,player:{id:1,p:[10,0,10]}}),r=>({...r,score:0})])assert.equal(correct(hp,[],rows,en,(s,t)=>tamper(probe(s,t))),undefined);
  for(const edit of [s=>s.keys=['KeyE'],s=>s.expect.minScore=1,s=>s.expect.result='lose']){const f=structuredClone(flag);edit(f.test.steps[2]);assert.equal(correct(f,[],rows,en,probe),undefined);}
 });
+
+test("ordered path evidence accumulates explicit vectors and rejects ambiguous timing or intent",()=>{
+  const output=path.join(dir,'route.cjs');
+  require('esbuild').buildSync({entryPoints:[path.resolve(__dirname,'../src/route-evidence.ts')],bundle:true,platform:'node',outfile:output});
+  const {routeEvidence}=require(output);
+  const task="Speed 6. Walk backward 30 frames to set flag quartz. Then walk right for 1 second to win at a zone requiring quartz. Right alone cannot win.";
+  const result=routeEvidence(task);
+  assert.deepEqual(result.walk,{speed:6,turnXZ:[0,3],finishXZ:[6,3]});
+  assert.deepEqual(result.tests[0].steps,[
+    {keys:['KeyS'],frames:30,expect:{flag:'quartz',result:'running'}},
+    {keys:['KeyD'],frames:60},
+  ]);
+  assert.deepEqual(result.tests[1].steps,[{keys:['KeyD'],frames:60}]);
+  assert.equal(result.tests[1].expect.result,'running');
+  const ru="Со скоростью 2 иди влево 1 секунду, установи флаг lock. Затем иди назад 30 кадров до победы с условием lock. Если сначала назад, победы нет.";
+  assert.deepEqual(routeEvidence(ru).walk.finishXZ,[-2,1]);
+  for(const [from,to] of [
+    ['30 frames','30 milliseconds'],['30 frames','60 or 30 frames'],
+    ['backward','backward or forward'],['right for','left for'],['quartz. Right','other. Right'],
+    ['1 second','3 seconds'],['Speed 6','Speed 6, speed 3'],['Right alone cannot win','Right alone wins'],
+    ['zone','static wall'],['30 frames','30 frames to [2,0,6]'],['1 second','0.01 second'],
+    ['Then','Instead'],['backward','not backward'],['set flag','avoid setting flag'],
+  ])assert.equal(routeEvidence(task.replace(from,to)),undefined,from+" => "+to);
+});
+
+test("step-local position observations keep exact assertions and refuse ambiguous inputs",()=>{
+  const {positionTestCorrection:fix}=require(dir+'/bundle.cjs');
+  const scene=[{id:15,kind:'Cube',name:'Slate',p:[0,0,0]}];
+  const p=[2,.5,1], step={frames:3,expect:{objectAt:{id:15,space:'world',p,tolerance:.01}}};
+  const raw={message:'Move',actions:[{op:'set',id:15,p}],test:{steps:[step]}};
+  const suggested=fix(raw,scene);
+  assert.deepEqual(suggested.original,raw.test);
+  assert.deepEqual(suggested.test,{steps:[{...step,keys:[]}]});
+  for(const item of [{...step,keys:['KeyD']},{...step,moveTo:{p}}, {...step,frames:0},
+    {...step,expect:{...step.expect,flag:'proof'}},
+    {...step,expect:{objectAt:{...step.expect.objectAt,id:2}}}]){
+    assert.equal(fix({...raw,test:{steps:[item]}},scene),undefined);
+  }
+  assert.equal(fix(raw,[{...scene[0],body:'Dynamic'}]),undefined);
+  assert.equal(fix({...raw,test:{steps:[step,step]}},scene),undefined);
+});

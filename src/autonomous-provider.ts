@@ -1,3 +1,4 @@
+import { routeEvidence } from "./route-evidence";
 import { suggestedScenarios } from "./evidence-test-correction";
 import { withSceneDefaults } from "./props";
 import { worldGuide } from "./semantic-catalog";
@@ -66,13 +67,17 @@ export async function requestPlan(
       : input.correction ? '\nReturn only the named correction section: {"test":...} or {"actions":[...]}. Preserve correction.preserve (null means fill a valid field). Retained assertions/edits stay unchanged.'
       : "\nReturn a complete corrected proposal, not a delta.") : "";
   const lookup = !projectInstructions && input.canQuery ? '\nMissing scene data? return only {"query":{"name":"beacon"}} or ids (1–8), role, near. For nearest crate to known ID 7: {"query":{"near":7,"name":"crate"}}. near can filter name (substring) and/or role; order:"farthest" optional. Use nextOffset. relationEvidence ranks matching world origins across the scene; tieCount>1 is ambiguous. Reads never authorize edits. Otherwise return plan/repair.' : "";
-  const scenarios = !projectInstructions && kind === "plan" && !input.rejectedPlan && !input.fixedTests && !input.correction && !input.route && typeof input.request === "string"
-    ? suggestedScenarios(input.request) : undefined;
+  const initial = !projectInstructions && kind === "plan" && (!input.rejectedPlan || input.rejectedPlan.code==="invalid_json") && !input.fixedTests && !input.correction && !input.route && typeof input.request === "string";
+  const route = initial && !input.scriptAuthoring ? routeEvidence(input.request) : undefined;
+  const scenarios = route?.tests ?? (initial ? suggestedScenarios(input.request) : undefined);
+  const hints = {suggestedTests:scenarios,...(route?{walk:route.walk}:{})};
   const context = structuredClone(input);
   // Optional advice must not evict any scene object or observation.
-  if (scenarios && Buffer.byteLength(JSON.stringify({...context,suggestedTests:scenarios})) <= 14000)
-    context.suggestedTests = scenarios;
-  const scenarioAdvice = context.suggestedTests ? "\nFor independent outcomes return {message,actions,tests}. See suggestedTests in data. Check against request. No steps after win/lose. Include all necessary edits. Root mesh roles: Player moves, Pickup scores and wins on last pickup, Hazard loses on contact. Do not duplicate or replace role effects with finish triggers. Keep contacts off spawn and inside reach. Walk reach = speed (default "+withSceneDefaults({kind:"Cube"}).speed+") * frames / 60 on flat ground." : "";
+  if (scenarios && Buffer.byteLength(JSON.stringify({...context,...hints})) <= 14000)
+    Object.assign(context,hints);
+  const scenarioAdvice = context.suggestedTests && route
+    ? "\nUse {message,actions,tests}. Check suggestedTests against request. Do not duplicate routes or add redundant checks. walk.turnXZ and finishXZ are cumulative unobstructed [X,Z] offsets from spawn, at walk.speed. Use separate pass-through trigger meshes (body Off, no collider3d) for sensors; Static blocks walking. Keep radius smaller than leg length, clear of spawn. Keep each assertion tied to its producing component."
+    : context.suggestedTests ? "\nFor independent outcomes return {message,actions,tests}. See suggestedTests in data. Check against request. No steps after win/lose. Include all necessary edits. Root mesh roles: Player moves, Pickup scores and wins on last pickup, Hazard loses on contact. Do not duplicate or replace role effects with finish triggers. Keep contacts off spawn and inside reach. Walk reach = speed (default "+withSceneDefaults({kind:"Cube"}).speed+") * frames / 60 on flat ground." : "";
   const instructions = (projectInstructions ?? INSTRUCTIONS[kind]) + scenarioAdvice + correctionAdvice + lookup + (!projectInstructions && input.scriptAuthoring ? "\n"+scriptGuide : "") + (input.teamNotes?.length && !projectInstructions?"\n"+adviceRule:"") + (history.length?"\n"+historyRule:"");
   // Truncate only the candidate object page, never the task, approval scope or assertions.
   while (

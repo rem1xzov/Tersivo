@@ -37,7 +37,15 @@ const staticScene = (rows: any[]) =>
 export function positionTestCorrection(raw: any, rows: any[]) {
   if (!raw || Object.keys(raw).length !== 3 || !Object.hasOwn(raw,"message") ||
       !Object.hasOwn(raw,"actions") || !Object.hasOwn(raw,"test") ||
-      !staticPositionTest(raw.test) || !staticScene(rows)) return;
+      !staticScene(rows)) return;
+  // Validate a lone step observation like a final observation, but never
+  // relocate the assertion or infer keys for any other gameplay input.
+  const step=raw.test?.steps?.[0];
+  const inline=keysOnly(raw.test,["steps"]) && Array.isArray(raw.test.steps) &&
+    raw.test.steps.length===1 && keysOnly(step,["frames","expect"]) &&
+    keysOnly(step.expect,["objectAt"]) && !!step.expect.objectAt;
+  const observer=inline?{steps:[{frames:step.frames}],expect:step.expect}:raw.test;
+  if(!staticPositionTest(observer))return;
   const action = positionAction(raw.actions);
   const target = action && rows.find(o => o.id === action.id);
   if (!target || target.parent || !["Cube","Sphere","Model","Group"].includes(target.kind)) return;
@@ -55,7 +63,7 @@ export function positionTestCorrection(raw: any, rows: any[]) {
     test.expect = { objectAt: { id: target.id, space:"world", p:wanted.p, tolerance:wanted.tolerance } };
     change.push("Suggested observing the edited object rather than a nonexistent player. Verify the target.");
   } else {
-    const wanted = test.expect?.objectAt;
+    const wanted = observer.expect?.objectAt;
     if (!wanted || !equal(wanted.p, action.p) ||
         (wanted.id !== target.id && (wanted.name !== target.name ||
           rows.filter(o => o.name === wanted.name).length !== 1))) return;

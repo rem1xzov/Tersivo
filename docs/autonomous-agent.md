@@ -185,3 +185,20 @@ A separate live round used the checked-in native replay scenes and strict scene 
 | 0.0.31 | 5/7 | 9 | 27094 | 1482 |
 
 One 0.0.29 commit failed the independent wrong-order check. Neither later version committed a failing scene in this round. The 0.0.31 failures were a fork assertion and a missed checkpoint. All 21 runs ended with the original scene restored or untouched. These are small development samples with repeated prompts.
+
+## Timed routes and safety checks in 0.0.32
+
+For an explicit speed, two perpendicular timed legs and a linked flag, the planner can receive estimated XZ offsets from spawn. It must still validate movement against the scene. The hint is omitted when ambiguous or too large. A rejected malformed JSON response can receive fresh planning advice. The original malformed payload is never executed.
+
+If the first leg falls short at a solid trigger, a narrow scratch trial can set the new sensor bodies to Off. The original movement and assertions must pass, including the wrong-order scenario and a witnessed flag at the turn. The trial cannot move the triggers or change their radius, touch existing bodies, or commit silently. Inspect the before and after evidence and body changes in Review. A standalone idle assertion that exactly matches a requested safety check can be supplemented with independently validated outcomes. No assertions are dropped to obtain a pass.
+
+Two live rounds per version used the seven original cases and eight additional cases in tools/agent-transfer-cases.cjs. Each ran the production agent and DeepSeek Flash provider on the pinned WASM engine with programmatic Review, independent checks and Undo. The added cases vary directions, actor identities, English/Russian phrasing, frame counts and movement speeds. They were fixed before development and used during iteration. They are a development benchmark, not a blind holdout.
+
+| Version | Original | Additional | Calls | Input / output tokens | Cache hit / miss tokens | Median ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.0.31 | 13/14 | 7/16 | 42 | 111895 / 9185 | 95605 / 16290 | 1480.5 |
+| 0.0.32 | 13/14 | 14/16 | 34 | 93762 / 8514 | 86770 / 6992 | 1386.5 |
+
+All 60 scenes were restored or untouched. No committed scene failed the independent checks. Replaying raw rejected action batches without their tests found at least one working batch in two old and one new rejected runs. This does not establish that the full proposals were safe to accept. A short movement test, a self-dependent trigger and an invalid parented route remained failures. All 25 successful recorded runs from the baseline and the prior seven-case series still passed offline replay. That replay also recovered the blocked turn.
+
+In a separate targeted trial, the same malformed first response was replayed three times per version. Subsequent live corrections recovered 0/3 versus 2/3. No additional requests were authorized by these changes. Rates and latency can vary with inference and cache conditions.

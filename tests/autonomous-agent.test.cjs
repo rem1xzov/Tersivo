@@ -1118,3 +1118,19 @@ test("repair malformed actions without restating or weakening independent scenar
     }
   }
 });
+
+test("an exact duplicated scenario retains every check and requires review, while a conflict fails",async()=>{
+  const {label,...idle}=independent[0];
+  for(const test of [idle,{...idle,expect:{result:"running",flag:"mustKeep"}},
+      {...idle,steps:[{keys:[],frames:61}]}]){
+    const x=mock(()=>({...fixtureSuite,test}),{test:(_rows,spec)=>({complete:true,passed:true,result:spec.expect?.result,score:1,checks:{result:true}})});
+    x.h.start({...cfg,autoApply:true});
+    const result=await at(x.h,test===idle?"review":"failed");
+    assert.equal(result.committed,false);
+    if(test===idle){
+      assert.deepEqual(result.proposal.tests,independent);
+      assert.equal(x.calls.length,1);
+      x.h.stop(result);
+    }
+  }
+});

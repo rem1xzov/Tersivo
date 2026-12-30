@@ -1,3 +1,4 @@
+import {isDeepStrictEqual} from "node:util";
 import {contactRadius} from './gameplay-rules';
 import {checkCollection} from './plan-gameplay';
 import {finalSuites,framesOf,scenarioTests} from './autonomous-plan';
@@ -103,4 +104,16 @@ export function suggestedScenarios(request:string) {
   if(probes.length<2 || probes.reduce((n,p)=>n+p.frames,0)>LIMITS.frames) return;
   const parsed=scenarioTests.safeParse(probes.map(scenarioFor));
   return parsed.success ? parsed.data : undefined;
+}
+
+// Keep a standalone safety observation verbatim. Add only the other
+// independent paths explicitly evidenced by the request, before first Review.
+export function extendSafetyDraft(raw:any, request:string, rows:any[]) {
+  if(!raw?.test || !Array.isArray(raw.actions) || Object.keys(raw).length!==3 ||
+    !Object.hasOwn(raw,"message") || ambiguousScene(rows) ||
+    raw.actions.some(a=>a?.script||a?.trigger||a?.rpg||a?.timeline||a?.character3d||a?.camera2d||a?.tilemap2d))return;
+  const tests=suggestedScenarios(request);
+  if(!tests?.some(({label,...spec})=>spec.expect?.result==="running" && isDeepStrictEqual(raw.test,spec)))return;
+  const {test,...rest}=raw;
+  return {plan:{...rest,tests},original:structuredClone(test),details:[suiteNote]};
 }

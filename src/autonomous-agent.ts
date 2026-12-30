@@ -1,3 +1,5 @@
+import {extendSafetyDraft} from "./evidence-test-correction";
+import {blockingSensors} from "./route-evidence";
 import { positionTestCorrection, contactTestCorrection, proposeEvidenceCorrection } from "./pre-review-correction";
 import { readContextQuery } from "./context-query";
 import {previewSuite,previewSummary} from "./suite-preflight";
@@ -199,7 +201,7 @@ export function createAutonomousAgent(io) {
       let rejectedPlan, p, scope, probe, fixedTests, route, waypointWarning;
       const rejections = [];
       let scenarioDraft, pinnedScenarios;
-      let testCorrection, geometryCorrections, amendedEvidence;
+      let testCorrection, geometryCorrections, amendedEvidence, sensorCorrections;
       let section: ReturnType<typeof sectionCorrection>;
       const testsOf = plan => ({
         ...(plan.tests ? {scenarios:plan.tests} : {final:plan.test}),
@@ -253,6 +255,18 @@ export function createAutonomousAgent(io) {
           stage: 0,
         };
         try {
+          // An exact mirror of one scenario carries no additional obligation.
+          // Never fold a retry, a staged plan, a differing field or a label.
+          if (!rejectedPlan && !section && !fixedTests && !route && data?.test &&
+              Array.isArray(data.tests) && !data.stages && !r.scriptAuthoring &&
+              scenarioTests.safeParse(data.tests).success &&
+              data.tests.some(({label,...spec})=>isDeepStrictEqual(spec,data.test))) {
+            const {test,...suite}=data;
+            data=suite;
+          }
+          const safety = !r.scriptAuthoring && !rejectedPlan && !fixedTests && !section && !route
+            ? extendSafetyDraft(data,r.cfg.prompt,r.base.rows) : undefined;
+          if(safety)data=safety.plan;
           if (section) data = completeSection(section,data);
           if (data && typeof data==="object" && Object.hasOwn(data,"tests")) scenarioDraft=true;
           if (scenarioDraft && !Array.isArray(data?.tests))
@@ -270,6 +284,7 @@ export function createAutonomousAgent(io) {
             ? positionTestCorrection(data,r.base.rows) : undefined;
           if (testCorrection) data = {...data,test:testCorrection.test};
           p = parseProposal(data, r.cfg.prompt, r.base.rows, r.base.next);
+          if(safety)testCorrection=safety;
           // Validate the original frame budget first. Never normalize a pinned retry.
           if (!fixedTests && !route) {
             try {
@@ -332,7 +347,7 @@ export function createAutonomousAgent(io) {
             prior.push({spec:structuredClone(spec),report}); cache.set(rows,prior);
             return report;
           };
-          if (testCorrection) {
+          if (testCorrection && !p.tests) {
             const confirmation = simulate(candidate,p.test);
             if (confirmation.complete !== true || confirmation.passed !== true) {
               validation.code = "suggested_test_failed";
@@ -382,13 +397,25 @@ export function createAutonomousAgent(io) {
               const samples=previewSuite(p,candidate,stageCheckpoints,simulate);
               state.preflight=previewSummary(samples);
               if(samples.every(s=>s.report.complete===true&&s.report.passed===true)) {
-                if(geometryCorrections.length&&!confirmedGateSequence(candidate,samples)){
+                if((geometryCorrections.length||sensorCorrections)&&!confirmedGateSequence(candidate,samples)){
                   validation.code="fixed_suite_failed";
                   throw Error("The original checkpoint order could not be verified. No changes were committed.");
                 }
                 break;
               }
-              const amendments=!testCorrection?measuredGateAmendments(p,candidate,samples,r.cfg.prompt,r.base.rows):[];
+              if (!sensorCorrections && !geometryCorrections.length && !testCorrection && !r.scriptAuthoring) {
+                const indices=blockingSensors(p,candidate,r.base.rows,samples,r.cfg.prompt);
+                if(indices){
+                  sensorCorrections=indices;
+                  amendedEvidence=state.preflight;
+                  const actions=p.actions.map((a,i)=>indices.includes(i)?{...a,body:"Off"}:a);
+                  p={...p,actions};
+                  probe.close(); probe=null;
+                  probe=io.stage(r.base); probe.batch(actions); candidate=probe.rows();
+                  continue;
+                }
+              }
+              const amendments=!sensorCorrections&&!testCorrection?measuredGateAmendments(p,candidate,samples,r.cfg.prompt,r.base.rows):[];
               if(!amendments.length||geometryCorrections.length+amendments.length>2||
                 amendments.some(a=>geometryCorrections.some(b=>a.actionIndex===b.actionIndex))){
                 validation.code="fixed_suite_failed";
@@ -470,7 +497,7 @@ export function createAutonomousAgent(io) {
         }
       }
       fence(r);
-      state.proposal = { ...p, scope, ...(geometryCorrections?.length?{geometryCorrections}:{}), ...(route?.geometry ? {geometryCorrection:{actionIndex:route.geometry.actionIndex,from:route.geometry.from,to:p.actions[route.geometry.actionIndex].p}} : {}), ...(testCorrection ? {testCorrection:{original:testCorrection.original,details:testCorrection.details}} : {}) };
+      state.proposal = { ...p, scope, ...(sensorCorrections?{sensorCorrections}:{}), ...(geometryCorrections?.length?{geometryCorrections}:{}), ...(route?.geometry ? {geometryCorrection:{actionIndex:route.geometry.actionIndex,from:route.geometry.from,to:p.actions[route.geometry.actionIndex].p}} : {}), ...(testCorrection ? {testCorrection:{original:testCorrection.original,details:testCorrection.details}} : {}) };
       if(amendedEvidence)state.initialPreflight=amendedEvidence;
       if (p.tests) state.scenarios = finalSuites(p).map(({scenario,label})=>({index:scenario,label,report:null}));
       if (r.autoApply && !rejectedPlan && !p.tests && !testCorrection && !section && !waypointWarning && !route && !fixedTests && !p.actions.some(hasScript)) {

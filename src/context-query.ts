@@ -19,7 +19,9 @@ const selector = z.union([
   z.object({role,offset}).strict(),
   z.object({near:entityId,name:name.optional(),role:role.optional(),order:z.enum(["nearest","farthest"]).optional(),offset}).strict(),
 ]);
-const envelope = z.object({query:selector}).strict();
+// Bounded commentary is discarded. It cannot change the lookup, enter
+// observations, or disguise a repeated selector as a fresh request.
+const envelope = z.object({query:selector,message:z.string().max(900).optional()}).strict();
 const bytes = (v:unknown) => new TextEncoder().encode(JSON.stringify(v)).length;
 
 // No arbitrary nested fields, dialogue, script contents, provider config, file

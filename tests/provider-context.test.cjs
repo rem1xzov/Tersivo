@@ -208,6 +208,24 @@ test("actual request uses validator guide and mode-specific correction/repair in
   assert.ok(patch.includes('"remove":true'));
   const fork="Collect the gem on the right to win. A trap on the left loses. Idle should be safe. Move within one second.";
   const payload=()=>JSON.parse(packets.at(-1).messages.at(-1).content);
+  const routeRequest="Speed 3. Move left for 40 frames to set flag token. Then move forward for 1 second to win in a zone requiring token. Forward alone cannot win.";
+  await request("plan",{request:fork,rejectedPlan:{code:"invalid_json"}});
+  assert.equal(payload().suggestedTests.length,3);
+  await request("plan",{request:fork,rejectedPlan:{code:"invalid_json"},fixedTests:{scenarios:[]}});
+  assert.equal(payload().suggestedTests,undefined);
+  const routeGuide=await request("plan",{request:routeRequest});
+  assert.match(routeGuide,/Static blocks walking/);
+  assert.deepEqual(payload().walk,{speed:3,turnXZ:[-2,0],finishXZ:[-2,-3]});
+  assert.equal(payload().suggestedTests[0].steps[0].expect.flag,"token");
+  assert.equal(payload().suggestedTests[1].expect.result,"running");
+  for(const extra of [{fixedTests:{}},{rejectedPlan:{}},{scriptAuthoring:true},{route:{}},
+    {scene:{objects:[{name:"z".repeat(13800)}]}}]){
+    const system=await request("plan",{request:routeRequest,...extra});
+    assert.equal(payload().walk,undefined);
+    assert.equal(payload().suggestedTests,undefined);
+    assert.doesNotMatch(system,/Static blocks walking/);
+    if(extra.scene)assert.deepEqual(payload().scene,extra.scene);
+  }
   const advice=await request("plan",{request:fork});
   assert.match(advice,/Walk reach = speed \(default 4\)/);
   assert.deepEqual(payload().suggestedTests.map(t=>[t.steps[0].keys,t.steps[0].frames,t.expect]),[

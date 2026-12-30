@@ -81,6 +81,66 @@ const taskMap = new Map([
   [warehouse.id, warehouse],
   [gate.id, fixedGate],
 ]);
+function safetyCases() {
+  const plan={message:"Build a contact game",actions:clone(fork.reference),
+    test:{steps:[{keys:[],frames:60}],expect:{result:"running"}}};
+  return ["accept","deny","changed","missing-role"].map(mode=>{
+    const draft=clone(plan);
+    if(mode==="changed")draft.test.expect.flag="keep";
+    if(mode==="missing-role")draft.actions.pop();
+    return {
+      id:"safety-"+mode,c:fork,replies:[draft,draft,draft],
+      review:mode==="deny"?"deny":undefined,
+      contract(r){
+        const p=r.reviews[0]?.proposal;
+        return {
+          outcome:mode==="accept"?review(r)&&done(r):safe(r),
+          retained:["accept","deny"].includes(mode)?
+            p?.tests?.length===3 && same(p.testCorrection?.original,draft.test) &&
+            p.tests.some(({label,...test})=>same(test,draft.test)) && same(p.actions,draft.actions):
+            noGhostReview(r),
+        };
+      },
+    };
+  });
+}
+function sensorCases() {
+  const actions=[
+    {op:"set",id:23,role:"Player",speed:4},
+    {op:"create",kind:"Cube",p:[4,.5,0],s:[1,1,1],body:"Static",trigger:{when:"enter",radius:1,set:"stamp"}},
+    {op:"create",kind:"Cube",p:[4,.5,-4],s:[1,1,1],body:"Static",trigger:{when:"enter",radius:1,require:"stamp",finish:"win"}},
+  ];
+  const tests=[
+    {label:"Route",steps:[{keys:["KeyD"],frames:60},{keys:["KeyW"],frames:60}],expect:{result:"win",flag:"stamp"}},
+    {label:"Reverse",steps:[{keys:["KeyW"],frames:60}],expect:{result:"running"}},
+  ];
+  return [
+    ["verified", "", "accept"],
+    ["declined", "", "deny"],
+    ["explicit", " Both zones must be static solid obstacles.", "reject"],
+    ["fixed-position", " Preserve exact positions.", "reject"],
+    ["bad-assertion", "", "reject"],
+    ["unreachable", "", "reject"],
+  ].map(([id,suffix,mode])=>{
+    const plan=clone({message:"Build sensors",actions,tests});
+    if(id==="bad-assertion")plan.tests[0].expect.minScore=1;
+    if(id==="unreachable")plan.actions[2].p=[9,.5,-4];
+    return {
+      id:"sensor-"+id,c:{...fixedGate,prompt:gate.prompt+suffix},
+      replies:[plan,plan,plan],review:mode==="deny"?"deny":undefined,
+      contract(r){
+        const p=r.reviews[0]?.proposal;
+        return {
+          oneRequest:r.calls.length===1,
+          outcome:mode==="accept"?review(r)&&done(r):safe(r),
+          changes:mode==="reject"?noGhostReview(r):
+            same(p?.sensorCorrections,[1,2]) && same(p.tests,tests) &&
+            same(p.actions,actions.map(a=>a.trigger?{...a,body:"Off"}:a)),
+        };
+      },
+    };
+  });
+}
 function retainedSuiteCases() {
   const tests = fork.play.map(({name,...test}) => ({label:name,...test}));
   const actions = clone(fork.reference);
@@ -523,8 +583,9 @@ async function main() {
       fixtures =
         mode === "history"
           ? histories(process.argv[4])
-          : [...fieldCases(), ...spatialCases(), ...routeCases(), ...retainedSuiteCases()],
+          : [...fieldCases(), ...spatialCases(), ...routeCases(), ...retainedSuiteCases(), ...sensorCases(), ...safetyCases()],
       results = [];
+    if(mode==="fixtures")require("./agent-transfer-cases.cjs").calibrate(rt,native);
     for (const f of fixtures) {
       if (mode === "fixtures") f.verifyUndo = true;
       const r = await probe(rt, native, f);

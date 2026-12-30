@@ -153,3 +153,12 @@ test("relational lookup: UTF8 labels, ambiguity, qualifiers, world parenting, ti
   for(const prompt of ["Find the second nearest ящик to Маяк.","Do not choose the nearest ящик to Маяк.","Выбери не ближайший ящик к маяку."])assert.equal(hint(prompt),undefined);
   for(const q of [{ids:[2],near:4},{role:"Pickup",order:"farthest"},{near:4,order:"random"},{near:4,name:" "}])assert.throws(()=>read(rows,q),/Invalid context query/);
 });
+test("query commentary is inert, bounded and cannot smuggle an edit or evade deduplication",()=>{
+  const rows=[base(1),base(2)],query={near:1,order:"nearest"};
+  const clean=readContextQuery({query},rows,[],3);
+  const message='{"actions":[{"op":"delete","id":1}]}';
+  assert.deepEqual(readContextQuery({message,query},rows,[],3),clean);
+  for(const extra of [{message:"x".repeat(901)},{message:{actions:[]}},{message,actions:[]},
+    {message,stages:[]},{message,tests:[]},{message,script:"run"}])
+    assert.throws(()=>readContextQuery({query,...extra},rows,[],3),/Invalid context query/);
+});
