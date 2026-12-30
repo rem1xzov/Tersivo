@@ -206,6 +206,20 @@ test("actual request uses validator guide and mode-specific correction/repair in
   assert.match(patch,/jumpSpeed\?:1\.\.15/);
   assert.ok(patch.includes('{"patch":[{"index":0,"path":"character3d.jumpSpeed","value":1}]}'));
   assert.ok(patch.includes('"remove":true'));
+  const fork="Collect the gem on the right to win. A trap on the left loses. Idle should be safe. Move within one second.";
+  const payload=()=>JSON.parse(packets.at(-1).messages.at(-1).content);
+  const advice=await request("plan",{request:fork});
+  assert.match(advice,/Walk reach = speed \(default 4\)/);
+  assert.deepEqual(payload().suggestedTests.map(t=>[t.steps[0].keys,t.steps[0].frames,t.expect]),[
+    [[],60,{result:"running"}],[["KeyD"],60,{result:"win",minScore:1}],[["KeyA"],60,{result:"lose"}],
+  ]);
+  for(const extra of [{scene:{objects:[{name:"x".repeat(13900)}]}},{fixedTests:{}},{rejectedPlan:{}},{correction:{}},{route:{}},
+    {request:fork.replace("one second","two seconds")},{request:fork.replace("right","left")}]){
+    await request("plan",{request:fork,...extra});
+    assert.equal(payload().suggestedTests,undefined);
+  }
+  await request("repair",{request:fork});
+  assert.equal(payload().suggestedTests,undefined);
 });
 test("repair keeps contacts and failed intermediate expectations, not just the final waypoint", () => {
   const report = {
@@ -311,4 +325,16 @@ test("a failed named final goal outranks previously passed numeric checks", () =
   const ids = current.repairTargets(rows,test,{checks:{objectAt:false},trace:[]});
   const page = current.editContext(rows,"Fixture",assets,[],false,{}, {compact:true,ids});
   assert.equal(page.objects[0].id,201);
+});
+test("conflicting root sections have precise diagnostics without exposing values",()=>{
+  for(const [a,b] of [["actions","stages"],["test","tests"]]){
+    const draft={message:"private",actions:[],test:{},[a]:"private",[b]:"private"};
+    assert.throws(()=>current.parseProposal(draft,"build"),e=>{
+      const fields=current.proposalIssues(e.issues,draft);
+      assert.equal(fields[0].code,"exclusive_sections");
+      assert.match(fields[0].detail,new RegExp(b));
+      assert(!JSON.stringify(fields).includes("private"));
+      return true;
+    });
+  }
 });

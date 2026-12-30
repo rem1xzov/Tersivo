@@ -1,14 +1,14 @@
 # Tersivo for Codex and Claude Code
 
-The skill can author a new game with the editor closed. **Live MCP tools require a running local Tersivo 0.0.29+ editor** on Windows or Linux. Start the editor at least once after an update: it installs its own version-matched bridge in your OS profile. The Windows installer and Linux builds both refresh the bridge on startup. Install Node.js 24 and ensure the client can find `node`. The Codex launcher uses a fixed Node expression to load that file (some CLI versions do not expand plugin-root placeholders in MCP arguments). Claude launches the packaged server/bridge.cjs. Neither evaluates project content. There are no lifecycle hooks, API keys, analytics or plugin downloads at runtime. Games don't require this plugin to run.
+The skill can author a new game with the editor closed. **Live MCP tools require a running local Tersivo 0.0.30+ editor** on Windows or Linux. Start the editor at least once after an update: it installs its own version-matched bridge in your OS profile. The Windows installer and Linux builds both refresh the bridge on startup. Install Node.js 24 and ensure the client can find `node`. The Codex launcher uses a fixed Node expression to load that file (some CLI versions do not expand plugin-root placeholders in MCP arguments). Claude launches the packaged server/bridge.cjs. Neither evaluates project content. There are no lifecycle hooks, API keys, analytics or plugin downloads at runtime. Games don't require this plugin to run.
 
 ### Install using the official client and the Tersivo repository
 
-Choose **one** client. For v0.0.29, use the commands below in your terminal, or ask your local agent to run the commands for the desired client and reload the plugin. These add the Tersivo project's own catalog, **not an entry in OpenAI's or Anthropic's curated directory**.
+Choose **one** client. For v0.0.30, use the commands below in your terminal, or ask your local agent to run the commands for the desired client and reload the plugin. These add the Tersivo project's own catalog, **not an entry in OpenAI's or Anthropic's curated directory**.
 
 **Codex CLI:**
 ```sh
-codex plugin marketplace add rem1xzov/Tersivo --ref v0.0.29
+codex plugin marketplace add rem1xzov/Tersivo --ref v0.0.30
 codex plugin add tersivo@tersivo-tools
 codex plugin list --marketplace tersivo-tools --json
 ```
@@ -21,7 +21,7 @@ claude plugin list
 ```
 In the interactive client the corresponding commands are `/plugin marketplace add rem1xzov/Tersivo` and `/plugin install tersivo@tersivo-tools`.
 
-**Local/offline catalog** (both CLIs): unpack Tersivo-Plugins-0.0.29.zip or navigate to the release checkout containing `.agents/plugins/marketplace.json` and `.claude-plugin/marketplace.json`; use `codex plugin marketplace add .` or `claude plugin marketplace add ./`, followed by the corresponding install command. When downloading a ZIP, extract it first. Open a new local client session, trust only an intended workspace, and keep normal tool confirmations. An installed listing alone does **not** prove the editor is connected. If a separate manually registered Tersivo server already exists, disable that duplicate in the client's own settings.
+**Local/offline catalog** (both CLIs): unpack Tersivo-Plugins-0.0.30.zip or navigate to the release checkout containing `.agents/plugins/marketplace.json` and `.claude-plugin/marketplace.json`; use `codex plugin marketplace add .` or `claude plugin marketplace add ./`, followed by the corresponding install command. When downloading a ZIP, extract it first. Open a new local client session, trust only an intended workspace, and keep normal tool confirmations. An installed listing alone does **not** prove the editor is connected. If a separate manually registered Tersivo server already exists, disable that duplicate in the client's own settings.
 
 ### Start in Codex or Claude Code; open the game later
 

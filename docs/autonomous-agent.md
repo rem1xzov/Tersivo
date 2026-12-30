@@ -154,3 +154,16 @@ Spatial context is measured from the captured scene and can identify unambiguous
 Script-free independent outcomes are checked on scratch state before approval. A safely correctable, witnessed authoring problem in a newly added goal may produce an explicit position-only correction; all original tests must still pass and the original/proposed positions are shown. Already approved inputs and assertions, absolute user placement instructions, existing objects and uncertain relationships are protected. Preflight cannot prove arbitrary natural-language or visual requirements. Script execution remains behind existing approval gates.
 
 The preceding live DeepSeek comparison found 4/7 full successes in 0.0.27 versus 3/7 in 0.0.28 (23 HTTP 200 in total). These changes address observed failure mechanisms; a fixed-response replay is not evidence that the next live benchmark will improve.
+
+## Independent paths in 0.0.30
+
+Before the first proposal the provider adapter can suggest independent runs from the same request evidence used for pre-review corrections. Each path starts from spawn. Ambiguous controls, unsupported durations, over-budget suites and crowded context pages omit this advice. The suggestion grants no edit authority and never replaces fixed tests. In Review, check whether every requested outcome is actually covered.
+
+Two live seven-task rounds per version used DeepSeek Flash with thinking disabled and JSON mode. The same native Scene, agent, provider, approval and Undo code ran against reconstructed scenes on both versions. Each round included a named edit, three fork games, ordered checkpoints, a reversed Russian fork and a nearest-crate edit among 47 objects. Independent playtests checked each committed scene, including idle, both movement directions and wrong-order routes where applicable. Review approval was automated.
+
+| Version | Full passes | Calls | Input / output tokens | Cache hit / miss tokens | Median ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.0.29 | 7/14 | 23 | 62143 / 7843 | 51327 / 10816 | 2067.5 |
+| 0.0.30 | 11/14 | 19 | 52587 / 5660 | 47742 / 4845 | 1470 |
+
+All committed scenes passed the external checks. Every run restored the original scene through Undo or left it unchanged. Two retries changed retained scenarios and one suite asserted an unsupported inventory item. In each rejected run at least one raw edit batch passed the external gameplay checks when replayed alone. Those edits do not establish that the submitted tests were valid. Small sequential development sample, sensitive to cache and model variation. Token counts are not charges. Separate exploratory variants are excluded.

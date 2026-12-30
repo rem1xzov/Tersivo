@@ -75,8 +75,8 @@ export function proposeEvidenceCorrection(plan:any, baseRows:any[], rows:any[], 
   for(const p of wanted){
     if(changed.some(s=>agrees(s.test,p)))continue;
     if(changed.length===3)return;
-    const label=({win:'Victory from spawn',lose:'Loss from spawn',running:'Safe idle from spawn'})[p.result];
-    changed.push({label,test:{steps:[{keys:p.key?[p.key]:[],frames:p.frames}],expect:{result:p.result,...(p.role==='Pickup'?{minScore:1}:{})}}});details.add(suiteNote);
+    const {label,...test}=scenarioFor(p);
+    changed.push({label,test});details.add(suiteNote);
   }
   if(changed.reduce((total,x)=>total+framesOf(x.test),0)>LIMITS.frames)return;
   // Preserve any original standalone acceptance obligations. Even the lone
@@ -89,4 +89,18 @@ export function proposeEvidenceCorrection(plan:any, baseRows:any[], rows:any[], 
   if(!reruns.every(pass)||!wanted.every(p=>changed.some(({test},i)=>agrees(test,p)&&onRightTarget(rows,reruns[i],p))))return;
   const {test:_single,tests:_suite,...rest}=plan;
   return {plan:{...rest,...(tests.length>1?{tests}:{test:changed[0].test})},original,details:[...details],frames};
+}
+
+function scenarioFor(p:OutcomeProbe) {
+  const label=({win:'Victory from spawn',lose:'Loss from spawn',running:'Safe idle from spawn'})[p.result];
+  return {label,steps:[{keys:p.key?[p.key]:[],frames:p.frames}],
+    expect:{result:p.result,...(p.role==='Pickup'?{minScore:1}:{})}};
+}
+
+// Advisory only. Never replace a draft, a user-approved test or a repair.
+export function suggestedScenarios(request:string) {
+  const probes=observableRequirements(request);
+  if(probes.length<2 || probes.reduce((n,p)=>n+p.frames,0)>LIMITS.frames) return;
+  const parsed=scenarioTests.safeParse(probes.map(scenarioFor));
+  return parsed.success ? parsed.data : undefined;
 }
